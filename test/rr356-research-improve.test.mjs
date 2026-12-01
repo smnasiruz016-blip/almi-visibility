@@ -83,11 +83,11 @@ test("RR-356 · 3 · search what is missing: the regulator's own page is read an
     const before = Object.keys(store).length; await searchMissing({ questions: again, subject: "OET", reader: { read: () => { throw new Error("read again"); }, on: ON }, cache, budget: { left: 5 }, now: `${ON}T12:00:00Z` });
     assert.equal(Object.keys(store).length, before); assert.ok(again.find((q) => q.id === "score:New Zealand").answer);
     const none = connectByMeaning({ questions: professionQuestions({ subject: "OET", prof: "nursing", destinations: destinationsFor("nursing", list) }), facts: [], prof: "nursing" });
-    await searchMissing({ questions: none, subject: "OET", reader, cache: { get: () => null, set: () => {} }, budget: { left: 0 } });
+    await searchMissing({ questions: none, subject: "OET", reader, cache: { get: () => null, set: () => {} }, budget: { left: 0 }, now: `${ON}T12:00:00Z` }); /* RR-429: the test's own day */
     assert.match(none[0].searched[0].why, /not searched yet — Visibility reads it on the next run/);
     /* a page that says it accepts the exam but states no scores answers no score question */
     const yes = professionQuestions({ subject: "OET", prof: "nursing", destinations: destinationsFor("nursing", list) }).slice(0, 1);
-    await searchMissing({ questions: yes, subject: "OET", reader, cache: { get: () => ({ on: ON, ok: true, url: "https://x", scores: { text: "NMC names OET on its own page among the English tests it accepts.", link: "https://x", readOn: ON } }), set: () => {} }, budget: { left: 1 } });
+    await searchMissing({ questions: yes, subject: "OET", reader, cache: { get: () => ({ on: ON, ok: true, url: "https://x", scores: { text: "NMC names OET on its own page among the English tests it accepts.", link: "https://x", readOn: ON } }), set: () => {} }, budget: { left: 1 }, now: `${ON}T12:00:00Z` }); /* RR-429: the test's own day, not the real clock */
     assert.equal(yes[0].answer, null); assert.match(yes[0].searched[0].why, /says it accepts OET but states no scores/);
     /* the ledger: each question, how it was answered, where Visibility searched */
     const L = ledgerOf(qs); assert.equal(L.length, qs.length); assert.ok(L.every((r) => ["answered", "open"].includes(r.status) && r.how));

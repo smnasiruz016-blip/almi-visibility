@@ -9,7 +9,8 @@
  *   6 go live by itself (desktop/go-live.mjs: preview → scan → merge → production)
  *   7 live scan (desktop/site-scan.mjs)
  *   8 tell Google and Bing (the sitemap the site really serves; IndexNow where the site allows it; Search Console where connected)
- *   9 report: every cycle saved; once a week a short report naming no data source
+ *   9 links (RR-429): once a week up to 10 real link ideas, one honest e-mail each as a Gmail DRAFT (never sent), listings, results
+ *  10 report: every cycle saved; once a week a short report naming no data source
  * MONEY (owner rule, notes item 7): before a paid job the WHOLE job's cost is worked out. Show me first: shown once ("This job: about $X.
  * Your limit leaves $Y."). Autopilot: it never starts a part it cannot finish inside the budget — it runs the part that fits and leaves the
  * rest for next month; a job never stops halfway asking for more. The limit is the client's Monthly AI limit; code never raises it.
@@ -22,7 +23,7 @@ export const EVERY_MS = 24 * 3600 * 1000; // once a day (what the current hostin
 export const STEPS = Object.freeze([
   /* new pages are approved FIRST, so this same cycle makes them (the first real proof approved 40 after the pages were made: made only a day later) */
   ["newPages", "New pages"], ["answers", "Find answers"], ["truth", "Check every new line"], ["rebuild", "Rebuild the pages that changed"],
-  ["gate", "Publish gate"], ["goLive", "Go live"], ["liveScan", "Scan the live site"], ["engines", "Tell Google and Bing"], ["report", "Report"],
+  ["gate", "Publish gate"], ["goLive", "Go live"], ["liveScan", "Scan the live site"], ["engines", "Tell Google and Bing"], ["links", "Links"] /* RR-429: once a week the real search; every day the same numbers */, ["report", "Report"],
 ].map(([key, name]) => Object.freeze({ key, name })));
 
 export const apState = (raw) => ({ mode: raw?.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, since: raw?.since ?? null, last: raw?.last ?? null, next: raw?.next ?? null, lease: raw?.lease ?? null, server: raw?.server ?? null });
@@ -60,6 +61,11 @@ export async function runCycle({ mode, steps, estimate, budget, approved = false
   return cycle;
 }
 
+/** RR-429 · the week's Links section, from the LAST links step of the week (the same numbers the app and the phone page show) */
+export function linksWeek(week) {
+  const n = [...week].reverse().map((r) => r.steps?.find((x) => x.key === "links")?.data).find(Boolean); if (!n) return null;
+  return `Links: ${n.foundThisWeek} idea${n.foundThisWeek === 1 ? "" : "s"} found, ${n.waitingInGmail} draft${n.waitingInGmail === 1 ? "" : "s"} waiting in your Gmail (you send them yourself), ${n.listingsDone} of ${n.listingsTotal} listings done, ${n.won} link${n.won === 1 ? "" : "s"} won so far${n.linkingSites != null ? `; ${n.linkingSites} sites link to you (${String(n.measuredOn).slice(0, 10)})` : ""}.`;
+}
 /** the weekly report: pages added, pages now in Google, pages held and why, money against the budget — NO data source named */
 export function weeklyReport(runs, { since, now = Date.now(), budget }) {
   const week = runs.filter((r) => Date.parse(r.on) >= since && Date.parse(r.on) <= now), last = week.at(-1) ?? null, step = (r, k) => r.steps?.find((x) => x.key === k);
@@ -69,6 +75,7 @@ export function weeklyReport(runs, { since, now = Date.now(), budget }) {
   const lines = [`Your week (${new Date(since).toISOString().slice(0, 10)} to ${new Date(now).toISOString().slice(0, 10)}): ${week.length} cycle${week.length === 1 ? "" : "s"} ran by themselves.`,
     `Pages added: ${added}. Pages taken live: ${live}.`, indexedNow === null ? null : `Pages for Google now (6 or more checked answers): ${indexedNow}.`, inGoogle === null ? "Pages in Google: connect Search Console to see it." : `Pages in Google: ${inGoogle}.`,
     held.size ? `Pages held (${held.size}): ${[...held].slice(0, 8).map(([u, w]) => `${u} — ${w}`).join("; ")}${held.size > 8 ? "; …" : ""}.` : "No page was held.",
-    `Money: $${usd.toFixed(2)} this week; your monthly limit is $${Number(budget?.cap ?? 0).toFixed(2)}, $${Number(budget?.left ?? 0).toFixed(2)} left this month.`].filter(Boolean);
+    `Money: ${usd.toFixed(2)} this week; your monthly limit is ${Number(budget?.cap ?? 0).toFixed(2)}, ${Number(budget?.left ?? 0).toFixed(2)} left this month.`,
+    linksWeek(week)].filter(Boolean);
   return { on: new Date(now).toISOString(), cycles: week.length, added, live, indexedNow, inGoogle, held: held.size, usd, text: lines.join("\n") };
 }

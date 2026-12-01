@@ -42,7 +42,7 @@ test("RR-356 · R4 + G1 · Google's results through the paid service — OFF by 
   const calls = [], ledger = { spent: [], cache: {} };
   const got = await searchGoogle({ keyword: "oet for nurses", settings: { on: true }, ledger, login: "l", password: "p", now: `${ON}T10:00:00Z`, fetchImpl: async (u, init) => { calls.push(u); return { json: async () => ANSWER }; } });
   assert.equal(got.ok, true); assert.deepEqual(calls, [SERP.url]); assert.equal(ledger.spent.length, 1);
-  assert.equal((await searchGoogle({ keyword: "oet for nurses", settings: { on: true }, ledger, login: "l", password: "p", fetchImpl: () => { throw new Error("bought twice"); } })).cached, true);
+  assert.equal((await searchGoogle({ keyword: "oet for nurses", settings: { on: true }, ledger, login: "l", password: "p", now: `${ON}T11:00:00Z` /* RR-429: the test's own day, not the real clock (the 30-day cache expired on 1 Dec 2026) */, fetchImpl: () => { throw new Error("bought twice"); } })).cached, true);
 });
 
 test("RR-356 · G5 + G6 · read what ranks → the coverage list (diagnostic only); the second-search test", () => {

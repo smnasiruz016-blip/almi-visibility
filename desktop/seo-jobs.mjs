@@ -321,6 +321,8 @@ export function seoJobs(d) {
     kinds,
     /** RR-382 item 1a: the daily review watch (→ the new bad reviews) and the alerts waiting */
     reviewsDue: (id) => more.reviewsDue(id), alerts: (id) => more.alerts(id),
+    /** RR-429: the weekly links step (autopilot), its cost line and its numbers */
+    links: more.links,
     moneyLines() { const l = d.dfs.ledger(), n = new Date(now()).toISOString(), rows = ["aso", "local", "rank", "aiv", "reviews", "backlinks", "shop"].map((j) => { const s = jobSpent(l, j, n); return { what: `${JOBS[j].title} (search data)`, today: $(s.today, 4), month: $(s.month, 4), cap: `at most ${$(RUN_BUDGET[j])} a run, inside your search-data caps` }; }); return [...rows, { what: "AI assistants checked (ChatGPT, Perplexity, Gemini; your own keys)", today: "–", month: $(engineSpent()), cap: `${$(d.engines.cap())} a month` }]; },
   });
 }

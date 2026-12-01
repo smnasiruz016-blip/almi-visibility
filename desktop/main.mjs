@@ -36,6 +36,7 @@ import { SOCIAL_NETWORKS, socialFrom, socialShare, AUTO_POST_LINE } from "./soci
 import { readSite, readShell, addressOpens, USER_AGENT } from "./site-read.mjs";
 import { scoreCard, foundInfo, fixForMe } from "./product-check.mjs";
 import { googleConnect, importExport } from "./google-connect.mjs";
+import { draftRaw } from "./links-autopilot.mjs"; // RR-429: Gmail DRAFTS only
 import { seoPages, articleOfDay, socialFor, monthReport, inSiteLook, answersFromSite } from "./seo-pages.mjs";
 import { demandPlanPages } from "./demand-plan.mjs"; // RR-389 Part 1
 import { setupSteps, refusalFix } from "./setup-guide.mjs"; // RR-389 Part 5
@@ -517,6 +518,7 @@ function apEstimate(id) {
   if (questions) parts.push({ name: `finding the missing answers (${questions} for ${need.size} pages; free sources first)`, usd: Math.round(questions * AP_ANSWER_USD * 100) / 100, divisible: true, unitUsd: AP_ANSWER_USD, units: questions });
   if (te?.lines) parts.push({ name: `checking ${te.lines} new lines on their own source pages`, usd: te.usd, divisible: true, unitUsd: te.perLineUsd ?? 0.0088, units: te.lines });
   if (rejudgeDue(id)) parts.push({ name: "the planned full re-judge of every shown answer on its source page", usd: REJUDGE.usd, divisible: true, unitUsd: 0.0088, units: Math.round(REJUDGE.usd / 0.0088) }); /* RR-387b */
+  parts.push(...JOBS_RUN().links.estimate(id)); /* RR-429: the week's AI e-mails, shown before the cycle like every paid part */
   void counts; return parts;
 }
 const AP_ANSWER_USD = 0.02; /* one missing answer: an AI web search and its extraction on the full page, Sonnet (measured on RR-377/385 runs, rounded up) */
@@ -580,6 +582,9 @@ function autopilotSteps(id) {
     },
     liveScan: async (ctx) => { const s = ctx.live ?? await scanFor(id, null, { preview: false }); if (ctx.live) pwrite(id, SCAN_FILE, s); const bad = (s.rows ?? []).filter((r) => !r.ok); return { ok: s.ok === true, line: s.why ?? (s.ok ? `The live site passed every check (${s.crawled} pages read).` : `The live site failed ${bad.length} check${bad.length === 1 ? "" : "s"}: ${bad.map((r) => `${r.check} (${r.count})`).join(", ")}. Fixed in the next cycle.`), data: { crawled: s.crawled, failed: bad.map((r) => r.key), serious: s.serious ?? [] } }; },
     engines: async () => { const x = await submitAll(id).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) })), c = await pageCounts(id, { fresh: true }).catch(() => null); if (x.ok === false && /Nothing is published yet/.test(x.why ?? "")) return { ok: true, line: "Nothing is live yet: Google and Bing are told after the next go-live.", data: { inGoogle: c?.inGoogle ?? null } }; return { ok: x.ok !== false, line: x.ok === false ? x.why : x.line ?? "Google and Bing were told.", data: { inGoogle: c?.inGoogle ?? null } }; },
+    /* 🔴 RR-429 · LINKS: the real search once a week (free sources first; the AI e-mails inside the Monthly AI limit, worked out in the cost
+     * line first); Gmail drafts only in the client's own app — in the server's runner (secretsFromEnvOnly) the ideas wait for the app */
+    links: async () => { CURRENT_JOB_PRODUCT = id; const usd0 = LEDGER.month()?.usd ?? 0; const r = await JOBS_RUN().links.step(id, { where: CONFIG.secretsFromEnvOnly === true ? "runner" : "app" }); return { ...r, usd: Math.max(0, Math.round(((LEDGER.month()?.usd ?? 0) - usd0) * 10000) / 10000) }; },
     report: async () => ({ ok: true, line: "Saved." }),
   };
 }
@@ -832,6 +837,13 @@ const hostOfSite = (id) => { try { return new URL(store.read(id)?.product?.site)
 /* 🔴 RR-379: the six new SEO jobs, on this app's own stores, keys, ledgers and connections */
 const jobBusy = new Set(), ENGINES_FILE = join(DATA, "ai-engines-usage.json");
 const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === true && !CONFIG.testJobBases,
+  /* 🔴 RR-429 · Gmail DRAFTS for the links step — the client's own Google sign-in, on this computer only (never in the server's runner); a draft
+   * is created and checked, never sent: there is no send call anywhere (test/rr429-links.test.mjs) */
+  /* RR-429: the sites the client's OTHER products already offered (never two e-mails to one site); the runner has one product only, so the
+   * app checks again before every draft */
+  otherOffered: (id) => (CONFIG.secretsFromEnvOnly === true ? null : new Set(store.list().filter((p) => p.id !== id).flatMap((p) => { try { return Object.keys(pread(p.id, "links-autopilot.json", null)?.offered ?? {}); } catch { return []; } }))),
+  gmail: CONFIG.secretsFromEnvOnly === true ? null : { allowed: () => CONFIG.googleCanGmail === true && GOOGLE.status().signedIn, why: () => (GOOGLE.status().signedIn ? "Gmail drafts are not allowed yet: press Allow Gmail drafts (one Google consent)." : "Sign in to Google first (Settings → Google), then press Allow Gmail drafts."),
+    createDraft: (m) => { let raw; try { raw = draftRaw(m); } catch (e) { return { ok: false, why: `The contact address is not one plain e-mail address (${String(e.message)}).` }; } return GOOGLE.createDraft(raw); }, exists: (draftId) => GOOGLE.draftExists(draftId) },
   bingKey: (id) => (KEYS.status(bingKeyName(id)).saved ? KEYS.get(bingKeyName(id)) : null) /* RR-381: Backlinks reads Bing's link counts with the client's own key */,
   productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s) }; },
   sitePages: (id) => (pread(id, "site-read.json")?.pages ?? []).map((p) => p.url).filter(Boolean), gscSite: (id) => { const sc = searchConsoleOf(id); return sc?.kind === "CONNECTED" ? sc.site ?? null : null; },
@@ -2039,7 +2051,7 @@ const server = createServer((req, res) => {
             store.remove(id);
             return send(200, { ok: true, line: `${s.product?.name} was deleted from this computer, with its saved data.` });
           }
-          if (r[2] === "google/start" && req.method === "POST") { const g = GOOGLE.start(`http://127.0.0.1:${server.address().port}/oauth/google`, { submit: json().submit === true, merchant: json().merchant === true /* RR-382 item 1b */ }); if (g.ok) { CONFIG.googlePendingProduct = id; gsLog({ started: new Date().toISOString(), port: server.address().port, callback: null, result: null, sites: null }); } return send(g.ok ? 200 : 400, g.ok ? { ...g, opened: openInBrowser(g.url) } : { refused: g.why }); }
+          if (r[2] === "google/start" && req.method === "POST") { const g = GOOGLE.start(`http://127.0.0.1:${server.address().port}/oauth/google`, { submit: json().submit === true, merchant: json().merchant === true /* RR-382 item 1b */, gmail: json().gmail === true /* RR-429: Gmail drafts */ }); if (g.ok) { CONFIG.googlePendingProduct = id; gsLog({ started: new Date().toISOString(), port: server.address().port, callback: null, result: null, sites: null }); } return send(g.ok ? 200 : 400, g.ok ? { ...g, opened: openInBrowser(g.url) } : { refused: g.why }); }
           if (r[2] === "google/site" && req.method === "POST") { const q = await GOOGLE.queries(json().site); if (!q) return send(400, { refused: "Google did not give the searches for that site — press Connect again." }); pwrite(id, "search-console.json", q); return send(200, { ok: true, line: `Connected ✓ — ${q.queries.length} searches read from Google Search Console (${q.window}).` }); }
           if (r[2] === "google/export" && req.method === "POST") { const x = importExport(json().files ?? [], { exportedOn: new Date().toISOString().slice(0, 10), source: `${s.product?.name} Search Console` }); if (!x.ok) return send(400, { refused: x.why }); pwrite(id, "search-console.json", x.data); return send(200, { ok: true, line: x.line }); }
           if (r[2].startsWith("feature/") && req.method === "POST") {
@@ -2571,7 +2583,7 @@ const server = createServer((req, res) => {
         const pid = CONFIG.googlePendingProduct ?? "";
         let sitesLine = null; if (r.ok) { const sites = await GOOGLE.sites().catch(() => null); sitesLine = sites ? `${sites.length} Search Console site${sites.length === 1 ? "" : "s"} listed` : `the sites could not be listed: ${GOOGLE.lastError() ?? "no reason given"}`; }
         gsLog({ ...gsRead(), result: r.ok ? "signed in" : `${r.step ?? "?"}: ${r.why}`, sites: sitesLine, on: new Date().toISOString() });
-        if (r.ok) { CONFIG.googleCanSubmit = r.canSubmit === true; saveConfig(); }
+        if (r.ok) { CONFIG.googleCanSubmit = r.canSubmit === true; if (r.canGmail === true) CONFIG.googleCanGmail = true; saveConfig(); } /* RR-429: kept once given (a later sign-in without the tick keeps Google's earlier grant: include_granted_scopes) */
         return send(200, `<!doctype html><meta charset="utf-8"><title>AlmiVisibility</title><body style="font:16px system-ui;padding:40px"><h2>${r.ok ? "Signed in to Google ✓" : "Not connected"}</h2><p>${r.ok ? `Go back to AlmiVisibility and pick your site (${String(sitesLine).replace(/</g, "&lt;")}).` : String(r.why).replace(/</g, "&lt;")}</p><p><a href="/#google=${encodeURIComponent(pid)}">Back to AlmiVisibility</a></p></body>`, "text/html; charset=utf-8");
       }
       if (req.method === "GET" && u.pathname === "/api/google/sites") { const sites = await GOOGLE.sites(); /* 🔴 RR-386 item 1: the real reason, and Connect again */ return send(sites ? 200 : 400, sites ? { sites } : { refused: GOOGLE.lastError() ? `${GOOGLE.lastError()} Press Connect to sign in again.` : "Not signed in to Google — press Connect.", connect: true }); }

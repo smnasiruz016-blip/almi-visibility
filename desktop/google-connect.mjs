@@ -21,11 +21,15 @@ export const SUBMIT_SCOPE = "https://www.googleapis.com/auth/webmasters";
 /* 🔴 RR-382 item 1b: the client's own Merchant Center, read through the same Google sign-in, only when he ticks it (Merchant API, read only in
  * Visibility: products and their problems; Google offers no narrower scope than "content") */
 export const MERCHANT_SCOPE = "https://www.googleapis.com/auth/content";
-export const GOOGLE = Object.freeze({ auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/webmasters/v3/", inspect: "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", merchant: "https://merchantapi.googleapis.com/" });
+/* 🔴 RR-429: Gmail DRAFTS for the links step's outreach e-mails, asked only when the client presses "Allow Gmail drafts". Google offers no
+ * drafts-only permission: gmail.compose ("manage drafts and send email") is the NARROWEST one that makes a draft. Visibility only ever
+ * creates a draft and checks whether it is still there — it has NO code that sends (test/rr429-links.test.mjs scans every file for one). */
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
+export const GOOGLE = Object.freeze({ auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/webmasters/v3/", inspect: "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", merchant: "https://merchantapi.googleapis.com/", gmail: "https://gmail.googleapis.com/gmail/v1/users/me/drafts" });
 export const KEYS = Object.freeze({ secret: "GOOGLE_CLIENT_SECRET", refresh: "GOOGLE_REFRESH_TOKEN" });
 const b64url = (b) => Buffer.from(b).toString("base64url");
 /* only Google's own addresses — or, in tests, a stand-in on this computer */
-const allowed = (u) => /^https:\/\/(accounts\.google\.com|oauth2\.googleapis\.com|www\.googleapis\.com|searchconsole\.googleapis\.com|merchantapi\.googleapis\.com)\//.test(u) || /^http:\/\/127\.0\.0\.1:\d+\//.test(u);
+const allowed = (u) => /^https:\/\/(accounts\.google\.com|oauth2\.googleapis\.com|www\.googleapis\.com|searchconsole\.googleapis\.com|merchantapi\.googleapis\.com|gmail\.googleapis\.com)\//.test(u) || /^http:\/\/127\.0\.0\.1:\d+\//.test(u);
 /** the Merchant API's documented products (products_v1) → the client's products with their problems */
 export function merchantIssues(products) {
   const byCode = new Map(); let disapproved = 0;
@@ -101,12 +105,12 @@ export function googleConnect({ keys, config, fetchImpl = (u, i) => fetch(u, { .
     /** RR-386 item 1: the real reason of the last failure (Google's own words), or null */
     lastError: () => lastError,
     /** the address of Google's own sign-in page, opened in the client's browser */
-    start(redirect, { submit = false, merchant = false } = {}) {
+    start(redirect, { submit = false, merchant = false, gmail = false } = {}) {
       if (!ready()) return { ok: false, why: "Google sign-in is not set up in this copy of AlmiVisibility yet (AlmiWorld's Google sign-in client is missing). Meanwhile, add a Search Console export file — it works today." };
       const verifier = b64url(randomBytes(32)), state = b64url(randomBytes(16));
       pending.set(state, { verifier, redirect, at: now() });
       const u = new URL(ep.auth);
-      for (const [k, v] of Object.entries({ client_id: clientId(), redirect_uri: redirect, response_type: "code", scope: [SCOPE, ...(submit ? [SUBMIT_SCOPE] : []), ...(merchant ? [MERCHANT_SCOPE] : [])].join(" "), include_granted_scopes: "true" /* RR-382: adding Merchant Center keeps what was given before */, access_type: "offline", prompt: "select_account consent", state, code_challenge: b64url(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" })) u.searchParams.set(k, v);
+      for (const [k, v] of Object.entries({ client_id: clientId(), redirect_uri: redirect, response_type: "code", scope: [SCOPE, ...(submit ? [SUBMIT_SCOPE] : []), ...(merchant ? [MERCHANT_SCOPE] : []), ...(gmail ? [GMAIL_SCOPE] : [])].join(" "), include_granted_scopes: "true" /* RR-382: adding Merchant Center keeps what was given before */, access_type: "offline", prompt: "select_account consent", state, code_challenge: b64url(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" })) u.searchParams.set(k, v);
       return { ok: true, url: u.href };
     },
     /** Google sends the browser back here with a one-time code; it is exchanged for the read-only access, kept in the secure store */
@@ -122,7 +126,7 @@ export function googleConnect({ keys, config, fetchImpl = (u, i) => fetch(u, { .
       const k = keys.set(KEYS.refresh, j.refresh_token); if (!k.ok) return { ok: false, step: "save", why: `The sign-in worked, but Windows' secure store did not keep it: ${k.why}` };
       expired = false; lastError = null;
       access = { token: j.access_token, until: now() + (j.expires_in ?? 3600) * 1000 };
-      return { ok: true, canSubmit: String(j.scope ?? "").split(/\s+/).includes(SUBMIT_SCOPE), canMerchant: String(j.scope ?? "").split(/\s+/).includes(MERCHANT_SCOPE) };
+      return { ok: true, canSubmit: String(j.scope ?? "").split(/\s+/).includes(SUBMIT_SCOPE), canMerchant: String(j.scope ?? "").split(/\s+/).includes(MERCHANT_SCOPE), canGmail: String(j.scope ?? "").split(/\s+/).includes(GMAIL_SCOPE) };
     },
     /** RR-382 item 1b: the Merchant Center accounts this sign-in may read, then one account's products with their problems (read only) */
     async merchantAccounts() {
@@ -194,6 +198,21 @@ export function googleConnect({ keys, config, fetchImpl = (u, i) => fetch(u, { .
     async analytics(siteUrl, { startDate, endDate, dimensions = ["query"], rowLimit = 5000, filters = null }) {
       const j = await api(`sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, { method: "POST", body: JSON.stringify({ startDate, endDate, dimensions, rowLimit, type: "web", ...(filters ? { dimensionFilterGroups: [{ filters }] } : {}) }) });
       return j ? (j.rows ?? []).map((r) => ({ keys: r.keys, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })) : null;
+    },
+    /** RR-429 · ONE Gmail DRAFT in the client's own Gmail (raw = desktop/links-autopilot.mjs draftRaw). It is a draft: nothing is sent. */
+    async createDraft(raw) {
+      const t = await token(); if (!t) return { ok: false, why: "Not signed in to Google." };
+      const r = await fetchImpl(ep.gmail, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify({ message: { raw } }) }).catch(() => null);
+      if (!r) return { ok: false, why: "Gmail did not answer." };
+      if (r.ok) { const j = await r.json().catch(() => ({})); return j.id ? { ok: true, id: String(j.id) } : { ok: false, why: "Gmail answered without a draft id." }; }
+      const e = await r.json().catch(() => ({})), m = String(e.error?.message ?? "");
+      return { ok: false, status: r.status, why: /has not been used|is disabled|SERVICE_DISABLED/i.test(m) ? "The Gmail API is not switched on in AlmiWorld's Google project: Google Cloud Console → APIs & Services → Library → Gmail API → Enable, then press Put the e-mails in my Gmail drafts again." : r.status === 403 || r.status === 401 ? "Google refused: Gmail drafts were not allowed in this sign-in — press Allow Gmail drafts and tick it on Google's page." : `Gmail answered with an error (${r.status}): ${m.slice(0, 160)}` };
+    },
+    /** is the draft still in Gmail? true / false (sent or deleted by the client) / null (not known) */
+    async draftExists(id) {
+      const t = await token(); if (!t) return null;
+      const r = await fetchImpl(`${ep.gmail}/${encodeURIComponent(id)}?format=minimal`, { headers: { authorization: `Bearer ${t}` } }).catch(() => null);
+      return r ? (r.ok ? true : r.status === 404 ? false : null) : null;
     },
     signOut() { keys.remove(KEYS.refresh); access = null; },
   });

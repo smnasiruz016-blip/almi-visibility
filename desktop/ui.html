@@ -1161,7 +1161,7 @@ async function overview() {
 const AIW_KIND = (r) => (r.block === "organization" ? "organization" : r.label === "New page title" ? "new page" : ["title", "meta description", "FAQ answer"].includes(r.kind) ? r.kind : null);
 const AIW_LABEL = { title: "Write better with AI", "meta description": "Write better with AI", "FAQ answer": "Write better with AI", "new page": "Write its opening answer with AI", organization: "Write its description with AI" };
 function aiwBtn(r) { const k = AIW_KIND(r); if (!k) return ""; const q = k === "FAQ answer" ? String(r.text).split("\n")[0] : k === "new page" ? r.text : ""; return `<p><button class="ghost" type="button" data-aiw="${esc(k)}" data-aiw-page="${esc(r.for ?? "")}" data-aiw-q="${esc(q)}" data-aiw-present="${esc(k === "new page" ? "" : r.text)}">${esc(AIW_LABEL[k])}</button> <span class="meta aiwmsg"></span></p><div class="aiwbox"></div>`; }
-function readyHtml(r) { return `<div class="opt"><b>${esc(r.label)}</b>${r.for ? ` <span class="meta">for ${esc(r.for)}</span>` : ""} ${copyBtn(r.text)}<pre>${esc(r.text)}</pre><div class="src">From: ${esc(r.source)}</div>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}${aiwBtn(r)}</div>`; }
+function readyHtml(r) { return `<div class="opt"><b>${esc(r.label)}</b>${r.for ? ` <span class="meta">for ${esc(r.for)}</span>` : ""} ${copyBtn(r.text)}<pre>${esc(r.text)}</pre><div class="src">From: ${esc(r.source)}</div>${r.mailto ? `<p><a href="${esc(r.mailto)}">Open in my mail app</a> <span class="meta">(nothing is sent until you press Send there)</span></p>` : ""}${r.open ? `<p><a href="${esc(r.open)}" target="_blank" rel="noopener">Open their contact page ↗</a></p>` : ""}${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}${aiwBtn(r)}</div>`; } /* RR-429: mailto / open */
 function wireAIW(root = document) {
   root.querySelectorAll("[data-aiw]").forEach((b) => (b.onclick = async () => {
     const box = b.parentElement.nextElementSibling, msg = b.parentElement.querySelector(".aiwmsg");
@@ -1761,7 +1761,7 @@ function chartSvg(c) {
   const lines = series.map((s, i) => { const pts = s.points.filter((p) => p.rank != null).map((p) => `${x(p.on).toFixed(1)},${y(p.rank).toFixed(1)}`); return `<polyline fill="none" stroke="${COLORS[i]}" stroke-width="2" points="${pts.join(" ")}"/>${pts.map((p) => `<circle r="3" fill="${COLORS[i]}" cx="${p.split(",")[0]}" cy="${p.split(",")[1]}"/>`).join("")}`; }).join("");
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="chart"><text x="4" y="${pad}" font-size="11" fill="currentColor">${c.invert ? lo : hi}</text><text x="4" y="${H - pad}" font-size="11" fill="currentColor">${c.invert ? hi : lo}</text><text x="${pad}" y="${H - 6}" font-size="11" fill="currentColor">${esc(days[0] ?? "")}</text><text x="${W - pad - 70}" y="${H - 6}" font-size="11" fill="currentColor">${esc(days[days.length - 1] ?? "")}</text>${lines}</svg><p class="meta">${series.map((s, i) => `<span style="color:${COLORS[i]}">●</span> ${esc(s.name)}`).join(" &nbsp; ")}</p>`;
 }
-const jobSectionHtml = (s) => `<div class="card"><h3>${esc(s.title)}</h3>${s.read ? `<p class="meta">${esc(s.read)}</p>` : ""}${s.chart ? chartSvg(s.chart) : ""}${s.lines?.length ? `<ul class="lines">${s.lines.map(lineHtml).join("")}</ul>` : ""}${s.table ? `<div style="overflow-x:auto"><table class="jobtable"><tr>${s.table.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${s.table.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(String(v ?? ""))}</td>`).join("")}</tr>`).join("")}</table></div>` : ""}${s.ready?.length ? `<div class="opts">${s.ready.map(readyHtml).join("")}</div>` : ""}${s.note ? `<p class="meta">${esc(s.note)}</p>` : ""}</div>`;
+const jobSectionHtml = (s) => `<div class="card"><h3>${esc(s.title)}</h3>${s.read ? `<p class="meta">${esc(s.read)}</p>` : ""}${s.chart ? chartSvg(s.chart) : ""}${s.lines?.length ? `<ul class="lines">${s.lines.map(lineHtml).join("")}</ul>` : ""}${s.table ? `<div style="overflow-x:auto"><table class="jobtable"><tr>${s.table.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${s.table.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(String(v ?? ""))}</td>`).join("")}</tr>`).join("")}</table></div>` : ""}${s.ticks?.length ? `<ul class="lines">${s.ticks.map((t) => `<li><label class="check"><input type="checkbox" data-tick="${esc(t.key)}" ${t.done ? "checked" : ""}> ${esc(t.label)}</label> <a href="${esc(t.href)}" target="_blank" rel="noopener">open ↗</a></li>`).join("")}</ul>` : ""}${s.ready?.length ? `<div class="opts">${s.ready.map(readyHtml).join("")}</div>` : ""}${s.note ? `<p class="meta">${esc(s.note)}</p>` : ""}</div>`; /* RR-429: ticks */
 const JOB_KEYS = { aiv: [["OPENAI_API_KEY", "OpenAI key (ChatGPT)"], ["PERPLEXITY_API_KEY", "Perplexity key"], ["GEMINI_API_KEY", "Google Gemini key"]], tech: [["PAGESPEED_API_KEY", "PageSpeed Insights key (optional, for a higher daily limit)"]], shop: [["ETSY_API_KEY", "Etsy app key (optional: to read your Etsy listing; otherwise paste it)"]] /* RR-381 */ };
 async function jobScreen(job) {
   if (!(await here("jobScreen", [job]))) return;
@@ -1774,16 +1774,21 @@ async function jobScreen(job) {
     <form id="jobform">${V.fields.map(field).join("")}</form>
     <div class="twochoice">${V.buttons.map((b) => `<button type="button" data-press="${esc(b.press)}">${esc(b.label)}</button>`).join("")}</div>
     <p class="meta">${V.buttons.map((b) => `${esc(b.label)}: ${esc(b.cost)}`).join(" · ")}</p><p id="jobmsg" class="meta"></p>
+    ${V.gmail?.canAsk && !V.gmail.allowed ? `<p><button type="button" id="gmailgo" class="ghost">Allow Gmail drafts</button> <span class="meta">One Google consent. The app asks only to make drafts in your Gmail; it never sends — you send each e-mail yourself.</span></p>` : ""}
     <p><a href="/guide/seo-${esc(job)}" data-guide="seo-${esc(job)}" class="guide">How this works ↗</a></p></div>
     <div id="jobout">${V.sections.map(jobSectionHtml).join("") || `<p class="meta">Nothing yet — press the first button.</p>`}</div>`;
   wireKeyBoxes(); wireCopy($("#jobout"));
+  /* RR-429: a listing's "done" tick, saved at once; the Gmail drafts consent (Google's own page, in the browser) */
+  const wireTicks = () => document.querySelectorAll("[data-tick]").forEach((c) => (c.onchange = async () => { const r = await post(`/api/products/${encodeURIComponent(P)}/job/${job}/tick`, { key: c.dataset.tick, done: c.checked }); note($("#jobmsg"), r.refused ?? r.line ?? "Saved.", r.refused ? "err" : "ok"); }));
+  wireTicks();
+  if ($("#gmailgo")) $("#gmailgo").onclick = async () => { const r = await post(`/api/products/${encodeURIComponent(P)}/google/start`, { gmail: true }); /* Gmail drafts only; Google keeps what was given before (include_granted_scopes) */ if (r.refused) return note($("#jobmsg"), r.refused, "err"); signinOpened($("#jobmsg"), r, "Tick the Gmail line on Google's page (it lets the app make drafts).", async () => Boolean((await get(`/api/products/${encodeURIComponent(P)}/job/${job}`)).gmail?.allowed), () => jobScreen(job)); };
   document.querySelectorAll("[data-press]").forEach((b) => (b.onclick = async () => {
     const input = Object.fromEntries([...$("#jobform").querySelectorAll("input,textarea")].map((e) => [e.name, e.value]));
     document.querySelectorAll("[data-press]").forEach((x) => (x.disabled = true)); note($("#jobmsg"), "Working… (some steps take a few minutes)");
     const r = await post(`/api/products/${encodeURIComponent(P)}/job/${job}/${b.dataset.press}`, input);
     document.querySelectorAll("[data-press]").forEach((x) => (x.disabled = false)); if (P !== pid) return;
     note($("#jobmsg"), r.refused ?? r.line ?? "Done.", r.refused ? "err" : "ok");
-    if (r.view) { $("#jobout").innerHTML = r.view.sections.map(jobSectionHtml).join("") || ""; wireCopy($("#jobout")); }
+    if (r.view) { $("#jobout").innerHTML = r.view.sections.map(jobSectionHtml).join("") || ""; wireCopy($("#jobout")); wireTicks(); }
   }));
 }
 async function searchScreen() {

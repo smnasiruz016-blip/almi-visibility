@@ -14,6 +14,7 @@ import { MORE, RULES, ADVICE, trustpilotDomain, tripadvisorPath, businessReviewR
 import { groupReviews, draftReplies } from "./aso.mjs";
 import { merchantIssues } from "./google-connect.mjs"; // RR-382 item 1b
 import { countryName } from "./rank-track.mjs";
+import { linksJob } from "./links-job.mjs"; // RR-429: the weekly links step and its place on this screen
 
 export const MORE_IDS = Object.freeze(["reviews", "image", "video", "pinterest", "podcast", "entity", "news", "backlinks", "shop"]);
 export const MORE_BUDGET = Object.freeze({ reviews: 0.3, backlinks: 0.3, shop: 0.2 });
@@ -27,7 +28,7 @@ export const MORE_JOBS = Object.freeze({
   podcast: { title: "Podcasts", does: "Reads your podcast's feed, checks the show and every episode, and checks your Apple Podcasts and Spotify links.", youGet: "Each problem with its fix, PodcastEpisode markup per episode, and whether Apple Podcasts lists you.", time: "A minute. Free." },
   entity: { title: "Brand facts (knowledge panel)", does: "Checks that search engines can tell who you are: your markup, your profiles (sameAs) and your Wikidata item, with the same facts everywhere.", youGet: "Each gap with its fix, Organization markup to copy, and what Wikidata needs (never a fact you cannot source).", time: "A minute. Free (Wikidata's own service)." },
   news: { title: "News and Discover", does: "Checks your articles for Google News and Discover: article markup, author and date, large images, honest titles.", youGet: "Each problem with its fix and a news sitemap (articles of the last two days).", time: "A minute. Free." },
-  backlinks: { title: "Backlinks", does: "Finds the sites that link to you: new, lost and suspicious links, and sites that link to your competitors but not to you.", youGet: "Your links with what changed, a disavow file only if you need one, link ideas and outreach emails you send yourself.", time: "A minute. Links data uses your search-data account (about 4 cents a check); Search Console and Bing are free." } /* RR-361 ruling 3: an outside client's cards never name a data source (CI caught it) */,
+  backlinks: { title: "Backlinks", does: "Finds the sites that link to you: new, lost and suspicious links, and sites that link to your competitors but not to you. With autopilot on, once a week up to 10 real sites in your field where a page of yours helps their readers, one honest e-mail each as a Gmail DRAFT you send yourself, and places to list your product (RR-429).", youGet: "Your links with what changed, a disavow file only if you need one, link ideas and outreach emails you send yourself.", time: "A minute. Links data uses your search-data account (about 4 cents a check); Search Console and Bing are free." } /* RR-361 ruling 3: an outside client's cards never name a data source (CI caught it) */,
   shop: { title: "Shop and marketplaces", does: "Checks your Google Merchant Center feed, your product pages' markup and your Amazon, Etsy or eBay listing.", youGet: "Each feed and markup problem with its fix, where your Amazon product stands, and a better listing written from your own listing.", time: "A minute. Amazon data uses your search-data account (about a cent); writing uses your AI." },
 });
 /** the formats the AI reads (Anthropic: JPEG, PNG, GIF, WebP); a Next.js /_next/image address carries the real file in its url= */
@@ -253,7 +254,8 @@ export function moreJobs(c) {
     if (x.emails?.rows?.length) sections.push({ title: "Outreach emails (you send them yourself)", read: "Written by your AI from your own page only; nothing is offered for a link.", ready: x.emails.rows.map((e) => readyOf(`To ${e.domain}`, `Subject: ${e.subject}\n\n${e.body}`, "your AI, from your page")), note: x.emails.refused.length ? `Refused: ${x.emails.refused.join(" · ")}` : null });
     return { job: "backlinks", ...MORE_JOBS.backlinks, money: moneyLine("backlinks"),
       fields: [{ name: "scCsv", label: "Search Console → Links → Top linking sites → Export: paste the CSV (free)", value: "", kind: "area" }, { name: "competitors", label: "Competitors' websites (comma between, up to 5)", value: (x.competitors ?? []).join(", ") }, { name: "page", label: "Your page to suggest in emails", value: "" }],
-      buttons: [{ press: "check", label: "Check my links", cost: "About $0.04 (your search-data account); Search Console and Bing free" }, { press: "ideas", label: "Find link ideas", cost: "About $0.03 (your search-data account)" }, { press: "emails", label: "Draft outreach emails", cost: "About $0.02 (your AI)" }], sections };
+      buttons: [{ press: "linksnow", label: "Find this week's link ideas now", cost: "Free sources (up to 10 a week); your AI writes one e-mail each (about $0.01 each)" }, { press: "drafts", label: "Put the e-mails in my Gmail drafts", cost: "Free; nothing is sent — you send each one yourself" }, { press: "check", label: "Check my links", cost: "About $0.04 (your search-data account); Search Console and Bing free" }, { press: "ideas", label: "Find link ideas", cost: "About $0.03 (your search-data account)" }, { press: "emails", label: "Draft outreach emails", cost: "About $0.02 (your AI)" }],
+      gmail: { allowed: Boolean(d.gmail?.allowed?.()), canAsk: Boolean(d.gmail) }, sections: [...links.sections(id), ...sections] }; /* RR-429: the links autopilot first */
   }
 
   /* ───────────── SHOP AND MARKETPLACES ───────────── */
@@ -314,7 +316,8 @@ export function moreJobs(c) {
     ];
   }
 
+  const links = linksJob({ d, load, keep, getHtml, ask, readyOf, now, linksCheck, linksIdeas, pace, fetchImpl }); // RR-429
   const VIEW = { reviews: reviewsView, image: imageView, video: videoView, pinterest: pinView, podcast: podcastView, entity: entityView, news: newsView, backlinks: linksView, shop: shopView };
-  const PRESS = { reviews: { save: reviewsSave, read: (id, i) => reviewsRead(id, i), replies: reviewsReplies, seen: reviewsSeen, watch: reviewsWatch }, image: { check: imageCheck, alt: imageAlt, save: imageSave }, video: { check: videoCheck, chapters: videoChapters, markup: videoMarkup }, pinterest: { write: pinWrite }, podcast: { check: podcastCheck }, entity: { check: entityCheck }, news: { check: newsCheck }, backlinks: { check: linksCheck, ideas: linksIdeas, emails: linksEmails }, shop: { merchant: shopMerchant, feed: shopFeed, pages: shopPages, listing: shopListing, write: shopWrite } };
-  return { VIEW, PRESS, summary, reviewsDue, alerts: (id) => load(id, "reviews").alerts ?? [] };
+  const PRESS = { reviews: { save: reviewsSave, read: (id, i) => reviewsRead(id, i), replies: reviewsReplies, seen: reviewsSeen, watch: reviewsWatch }, image: { check: imageCheck, alt: imageAlt, save: imageSave }, video: { check: videoCheck, chapters: videoChapters, markup: videoMarkup }, pinterest: { write: pinWrite }, podcast: { check: podcastCheck }, entity: { check: entityCheck }, news: { check: newsCheck }, backlinks: { check: async (id, i) => { const r = await linksCheck(id, i); if (!r.refused) await links.afterCheck(id); return r; }, ideas: linksIdeas, emails: linksEmails, linksnow: async (id) => links.step(id, { where: "app", force: true }), drafts: (id) => links.drafts(id), tick: (id, i) => links.tick(id, i), refuse: (id, i) => links.refuse(id, i) }, shop: { merchant: shopMerchant, feed: shopFeed, pages: shopPages, listing: shopListing, write: shopWrite } };
+  return { VIEW, PRESS, summary, reviewsDue, alerts: (id) => load(id, "reviews").alerts ?? [], links };
 }

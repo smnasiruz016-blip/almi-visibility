@@ -217,7 +217,10 @@ export const HELP_GUIDES = Object.freeze({
     "Fix each article: Article markup with headline, image, dates and author; large image previews allowed; an image at least 1200 px wide; a title that says what the article is.",
     "If you publish news, copy the news sitemap (only articles of the last two days) and submit it in Search Console.",
   ] },
-  "seo-backlinks": { title: "Backlinks: who links to you", for: "New, lost and suspicious links, and link ideas. You write to sites yourself; nothing is offered for a link.", steps: [
+  "seo-backlinks": { title: "Backlinks: who links to you, and the weekly links autopilot", for: "New, lost and suspicious links; up to 10 real link ideas a week with one honest e-mail each as a Gmail draft; listings; results. You send every e-mail yourself; nothing is offered for a link.", steps: [
+    "RR-429 · Links autopilot: with autopilot on, once a week it finds up to 10 real sites in your field where a page of yours helps their readers (never the same site twice), with the contact the site publishes, and your AI writes one short e-mail each (about 1 cent each, inside your Monthly AI limit).",
+    "Press Allow Gmail drafts once (Google's own page; tick the Gmail line). The app then puts each e-mail in your Gmail → Drafts. It can only make drafts: you read, change and send each one yourself. Without it, copy each e-mail, or press Open in my mail app.",
+    "Listings: add your product yourself to each place on the list (the ready text is quoted from your home page), then tick it. Results are measured every 2 weeks; a new link from a site you wrote to, or a place you listed on, is shown as won.",
     "Open Every kind of SEO → More kinds of SEO → Backlinks and press Check my links (DataForSEO's links data, about 4 cents). For free data, paste Search Console's Top linking sites export, and add your Bing key in Bing's screen.",
     "Read the new and lost links. Suspicious links: Google ignores most by itself; use the disavow file only after a manual action.",
     "Give up to 5 competitors and press Find link ideas: sites that link to them and not to you.",

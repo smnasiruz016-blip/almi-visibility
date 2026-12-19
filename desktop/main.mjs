@@ -47,7 +47,8 @@ import { productStore, productCard } from "./products.mjs";
 import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, publishPagesGithub, testGithubConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
 import { FIT, fitRowsOf, fitJudgeAll, registerFit, fitOf } from "./answer-fit.mjs"; // RR-387 A1
 import { findIssues, issuesMerge, bugReport, issuesWeek, ISSUES_FILE, BUG_DIR, WHO } from "./issues.mjs"; // RR-387 PART D
-import { apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
+import { aiKeyWatch, REFUSED_FILE } from "./ai-key.mjs"; // RR-474b: one watch over every AI call
+import { oneCycle, nextDue, apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
 import { githubApi, goLive } from "./go-live.mjs"; // RR-386
 import { apClient, packFiles, unpackFiles, joinBundles, hashesOf, baseOf } from "./autopilot-sync.mjs"; // RR-386
 import { LICENCE_HEADER, licenceHeaderOf } from "./keyword-service.mjs"; // RR-386
@@ -219,7 +220,14 @@ const checking = new Map(); // product id → a running check (one at a time per
 /* RR-307 (owner, 22 Oct): a running check says how far it is — never a second "Check my product now" while one runs */
 const progress = new Map(); // product id → { stage, done, of, secondsLeft, started }
 /* 🔴 RR-362 item 6 · ONE BOARD OF EVERY WAIT (desktop/jobs.mjs); a long job that ended tells Windows, for a closed window */
-const BOARD = jobBoard({ onFinish: (j) => { if (j.tookSeconds >= LONG_SECONDS && CONFIG.toasts !== false && !allowLocal) windowsToast({ title: `AlmiVisibility: ${j.label}`, line: j.line ?? (j.ok ? "Done." : "It stopped. Open the app to see why.") }); } });
+/* 🔴 RR-474b: every call to the client's AI passes here; a refused key is known once, shown everywhere, and stops the AI work */
+const AI_KEY = aiKeyWatch({ fetchImpl: globalThis.fetch, bases: [CONFIG.aiApiBase ?? "https://api.anthropic.com", CONFIG.aiApiBase ? "https://api.anthropic.com" : null, CONFIG.testJobBases ? `${CONFIG.testJobBases.origin}/api.anthropic.com` : null], where: CONFIG.secretsFromEnvOnly === true ? "runner" : "app", ...(Number.isInteger(CONFIG.testAiRetryMs) ? { retryMs: CONFIG.testAiRetryMs } : {}),
+  load: () => { try { const x = JSON.parse(readFileSync(join(DATA, REFUSED_FILE), "utf8")); return x?.on ? { kind: x.kind === "credit" ? "credit" : "key", on: x.on } : null; } catch { return null; } }, save: (x) => { try { if (x) writeFileSync(join(DATA, REFUSED_FILE), JSON.stringify(x)); else rmSync(join(DATA, REFUSED_FILE), { force: true }); } catch { /* shown all the same until the app closes */ } } });
+globalThis.fetch = AI_KEY.fetch;
+const AI_JOBS = new Set(["make", "improve", "autopilot"]);
+/* tests hand in made-up keys: they are asked about only where the test brings its own stand-in for Anthropic */
+const aiKeyGood = async (key) => (CONFIG.testSecretsInMemory === true && CONFIG.testAiKeyCheck !== true ? null : AI_KEY.check(key));
+const BOARD = jobBoard({ overrule: (j) => (AI_JOBS.has(j.kind) && AI_KEY.hitSince(j.started) ? AI_KEY.line() : null), onFinish: (j) => { if (j.tookSeconds >= LONG_SECONDS && CONFIG.toasts !== false && !allowLocal) windowsToast({ title: `AlmiVisibility: ${j.label}`, line: j.line ?? (j.ok ? "Done." : "It stopped. Open the app to see why.") }); } });
 /** CHECK NOW: read the site (robots obeyed) and/or the confirmed YouTube channel; keep the facts (never the pages' HTML) and the score card */
 async function checkProduct(id) {
   if (checking.has(id)) return checking.get(id);
@@ -520,7 +528,7 @@ async function buildPlan(id, say = () => {}) {
 /** RR-376 item 3, made a function for RR-386: the topic plans from "topics others have pages on and we do not", kept with their approvals */
 function topicPlansFresh(id) { const held = pread(id, PLANS_FILE, { plans: [] }), was = Object.fromEntries(held.plans.map((p) => [p.key, p])), pg = preadMemo(id, "pages.json"), kwFile = pread(id, ALMISEO_KEYWORDS, null), a = pread(id, ALMISEO_FILE, null), plans = plansFromTopics({ topics: pg?.examPlan?.theyHave ?? [], keywords: kwFile?.rows ?? [], bank: [...(Array.isArray(a?.questions) ? a.questions : []), ...(Array.isArray(a?.asked) ? a.asked : []), ...[...new Set(Object.values(dfsLedger().serpCache ?? {}).flatMap((v) => v?.paa ?? []))].map((question) => ({ question }))], existing: (pg?.drafts ?? []).map((d) => d.title), subject: seedOf(store.read(id)), on: new Date().toISOString().slice(0, 10), was }); pwrite(id, PLANS_FILE, { plans }); return plans; }
 /* ───────────── 🔴 RR-386 · AUTOPILOT (desktop/autopilot.mjs): the cycle's steps are the app's own functions ───────────── */
-const AP_BUSY = new Set(), SCAN_FILE = "site-scan.json", vercelBypassName = (id) => `VERCEL_BYPASS_${String(id).toUpperCase().replace(/[^A-Z0-9]/g, "_")}`.slice(0, 64);
+const AP = oneCycle({ nameOf: (id) => { try { return store.read(id).product?.name ?? id; } catch { return id; } } }), AP_TRIED = new Map(), SCAN_FILE = "site-scan.json", vercelBypassName = (id) => `VERCEL_BYPASS_${String(id).toUpperCase().replace(/[^A-Z0-9]/g, "_")}`.slice(0, 64);
 const apRead = (id) => apState(pread(id, AP_FILE, null));
 const apBudget = () => { const cap = Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD), spent = LEDGER.month()?.usd ?? 0; return { cap, spent, left: Math.max(0, cap - spent) }; };
 /** the whole job's paid parts, before it starts (Q&A LAW 8; owner rule 7 Nov 01:03) */
@@ -602,29 +610,52 @@ function autopilotSteps(id) {
 }
 /** one cycle now (the schedule, the server's runner, or the client's "Run one cycle now") */
 async function runAutopilot(id, { approved = false, where = "app" } = {}) {
-  if (AP_BUSY.has(id)) return { ok: false, busy: true, line: "A cycle is running now." };
-  const st = apRead(id); AP_BUSY.add(id); const key = `autopilot:${id}`; BOARD.start(key, { product: id, kind: "autopilot", label: "Autopilot: one cycle", what: "Working out the whole job's cost first", long: true });
+  if (!AP.take(id)) return { ...AP.ask(id), ok: false, busy: true };
+  let c = null; try { c = await cycleNow(id, { approved, where }); return c; } finally { AP.release(id, c); }
+}
+/** 🔴 RR-474b: is our server running a cycle at this moment (for any product it keeps)? No answer = not known, and this app goes on */
+async function serverCycle() {
+  const ids = store.list().map((p) => p.id).filter((id) => { try { return apRead(id).server?.on === true; } catch { return false; } }); if (!ids.length || CONFIG.secretsFromEnvOnly === true) return null;
+  const c = apServer(); if (!c) return null;
+  const held = await Promise.all(ids.map((id) => Promise.race([c.info(id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000).unref())]).then((i) => (i?.lease?.by === "runner" && !(Date.parse(i.lease.until) <= Date.now()) ? id : null)))), id = held.find(Boolean); if (!id) return null;
+  return { id, line: `Our server is running a cycle for ${store.read(id).product?.name ?? id} now. Only one cycle runs at a time: try again when it is done.` };
+}
+const KEY_NOT_KEPT = "Anthropic refused this key, so it was not saved. Copy the whole key again from the Anthropic Console (API keys), or make a new one, and paste it here.";
+const usesClaude = (id) => { try { return aiOf(store.read(id))?.provider === "anthropic"; } catch { return false; } };
+async function cycleNow(id, { approved, where }) {
+  const st = apRead(id), key = `autopilot:${id}`; BOARD.start(key, { product: id, kind: "autopilot", label: "Autopilot: one cycle", what: "Working out the whole job's cost first", long: true });
   pwrite(id, AP_FILE, { ...st, lease: { by: where, until: new Date(Date.now() + 6 * 3600000).toISOString() } });
+  let end = { ok: false, line: "The Autopilot cycle stopped before its end: see Autopilot." };
   try {
+    /* the key is asked about first, at no cost: a refused one stops the AI steps before the first of them */
+    if (usesClaude(id)) { const good = await aiKeyGood(aiOf(store.read(id)).key); if (good === false) AI_KEY.refuse(); else if (good === true && AI_KEY.state()?.kind === "key") AI_KEY.clear(); }
     await pageCounts(id, { fresh: true }).catch(() => null);
-    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), estimate: async () => apEstimate(id), steps: autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
-    if (c.waiting) return c;
+    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
+    if (c.waiting) { end = { ok: true, line: c.line }; return c; }
+    end = { ok: c.ok, line: c.aiStopped ?? (c.ok ? "Autopilot cycle finished: see Autopilot." : "Autopilot cycle finished, but a step needs you: see Autopilot.") };
     const runs = [...pread(id, AP_RUNS, []), c].slice(-60); pwrite(id, AP_RUNS, runs);
     const w = pread(id, AP_WEEKLY, null); if (!w || Date.now() - Date.parse(w.on) >= 7 * 864e5 - 3600000) { const since = w ? Date.parse(w.on) : Date.now() - 7 * 864e5, wk = weeklyReport(runs, { since, budget: apBudget() }), list = await issuesNow(id).catch(() => []); wk.text = `${wk.text}\n${issuesWeek(list, new Date(since).toISOString().slice(0, 10))}`; pwrite(id, AP_WEEKLY, wk); } /* RR-387 D1: the week's report says only what changed and what still needs the owner */
-    pwrite(id, AP_FILE, { ...apRead(id), last: { on: c.on, ok: c.ok, usd: c.usd, where }, next: new Date(Date.parse(c.on) + EVERY_MS).toISOString(), lease: null });
-    didIt(id, `Autopilot cycle: ${c.steps.filter((s) => s.ok).length} of ${c.steps.length} steps ok, $${c.usd.toFixed(2)}.`);
+    pwrite(id, AP_FILE, { ...apRead(id), last: { on: c.on, ok: c.ok, usd: c.usd, where, ...(c.aiStopped ? { aiStopped: true } : {}) }, next: new Date(Date.parse(c.on) + EVERY_MS).toISOString(), lease: null });
+    didIt(id, c.aiStopped ? `Autopilot cycle stopped: ${c.aiStopped}` : `Autopilot cycle: ${c.steps.filter((s) => s.ok).length} of ${c.steps.length} steps ok, $${c.usd.toFixed(2)}.`);
     return c;
-  } finally { AP_BUSY.delete(id); const now = apRead(id); if (now.lease?.by === where) pwrite(id, AP_FILE, { ...now, lease: null }); BOARD.finish(key, { ok: true, line: "Autopilot cycle finished: see Autopilot." }); }
+  } finally { const now = apRead(id); if (now.lease?.by === where) pwrite(id, AP_FILE, { ...now, lease: null }); BOARD.finish(key, end); }
 }
 /** while the app is open: a due product's cycle runs here too (the server's runner does it while the computer is off) */
-function autopilotTick() { if (CONFIG.testSecretsInMemory === true && CONFIG.testAutopilotTick !== true) return; for (const p of store.list()) { try { const st = apRead(p.id); if (isDue(st) && !AP_BUSY.has(p.id) && !(st.server?.on && CONFIG.autopilotLocal !== true)) runAutopilot(p.id, { where: "app" }).catch((e) => writeLastError(DATA, "autopilot", e)); } catch { /* a product without its folder */ } } }
+/* 🔴 RR-474b: one product, then the next that is due — never all of them at once. A product stopped by a refused key is due again as soon as a new key is saved */
+async function autopilotTick() {
+  if ((CONFIG.testSecretsInMemory === true && CONFIG.testAutopilotTick !== true) || AP.busy()) return;
+  const rows = []; for (const p of store.list()) { try { const st = apRead(p.id); if (st.server?.on && CONFIG.autopilotLocal !== true) continue; rows.push({ id: p.id, st, tried: AP_TRIED.get(p.id) ?? 0, again: st.mode === MODES.AUTO && st.last?.aiStopped === true && !AI_KEY.state() && usesClaude(p.id) }); } catch { /* a product without its folder */ } }
+  const next = nextDue(rows); if (!next || await serverCycle() || AP.busy()) return;
+  AP_TRIED.set(next.id, Date.now());
+  try { const r = await runAutopilot(next.id, { where: "app" }); if (!r?.busy) setTimeout(autopilotTick, Number.isInteger(CONFIG.testAutopilotNextMs) ? CONFIG.testAutopilotNextMs : 5000).unref(); } catch (e) { writeLastError(DATA, "autopilot", e); }
+}
 /* 🔴 RR-386 §2.4: the product kept on our server too, so its cycle runs while this computer is off (site/autopilot-server.mjs; the runner: desktop/autopilot-runner.mjs) */
 const AP_SYNC_DIR = join(DATA, "autopilot-sync"), apSyncFile = (id) => join(AP_SYNC_DIR, `${String(id).replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
 const apServer = () => { const signed = currentLicence(); if (!signed) return null; return apClient({ base: CONFIG.autopilotServerUrl ?? CONFIG.keywordServiceUrl ?? LICENCE_URL, headers: { [LICENCE_HEADER]: licenceHeaderOf(signed) } }); };
 const AP_SYNCING = new Set();
 /** pull what the server holds (if newer), join it with this app's copy, send the joined copy back — the two sides equal after */
 async function apSyncProduct(id) {
-  if (AP_SYNCING.has(id) || AP_BUSY.has(id)) return { ok: false, why: "busy" };
+  if (AP_SYNCING.has(id) || AP.running(id)) return { ok: false, why: "busy" };
   const c = apServer(); if (!c) return { ok: false, why: "No licence: the server cannot keep your product." };
   AP_SYNCING.add(id);
   try {
@@ -1761,7 +1792,7 @@ const server = createServer((req, res) => {
       if (req.method === "GET" && u.pathname === "/company-logo") { const c = store.company(); const f = c?.logoFile ? join(DATA, c.logoFile) : null; return f && existsSync(f) ? send(200, readFileSync(f), "image/png") : send(404, { refused: "no company logo" }); }
       /* the home screen: the company, its products, the plan limit */
       /* RR-362 item 6: every wait, for the bar on every screen */
-      if (req.method === "GET" && u.pathname === "/api/jobs") { const c = unseenCrash(DATA); return send(200, { version: VERSION, jobs: BOARD.list(), crash: c ? { line: crashLine(c), support: supportText(c) } : null }); }
+      if (req.method === "GET" && u.pathname === "/api/jobs") { const c = unseenCrash(DATA); return send(200, { version: VERSION, jobs: BOARD.list(), ai: (() => { const s = AI_KEY.state(); return s ? { line: s.line, on: s.on, product: store.list()[0]?.id ?? null } : null; })() /* RR-474b: the red line on every screen */, crash: c ? { line: crashLine(c), support: supportText(c) } : null }); }
       if (req.method === "POST" && u.pathname === "/api/crash/seen") { crashSeen(DATA); return send(200, { ok: true }); }
       if (req.method === "GET" && u.pathname === "/api/home") {
         const st = await licenceNow();
@@ -1838,7 +1869,9 @@ const server = createServer((req, res) => {
           if (step === "product" && value) { if ("subject" in value) { const t = String(value.subject ?? "").trim(); if (t && subjectProblem(t)) return send(400, { refused: subjectProblem(t) }); if (t) value.subject = t; else delete value.subject; } else if (s.setup?.product?.subject) value.subject = s.setup.product.subject; }
           if (step === "product" && value) { const typed = "ctaLabel" in value || "ctaHref" in value, c = ctaFrom(value); if (typed && c.refused) return send(400, { refused: c.refused, field: "cta" }) /* RR-389 Part 5: a refusal is said, never dropped */; delete value.ctaLabel; delete value.ctaHref; if (typed ? c.cta : s.setup?.product?.cta) value.cta = typed ? c.cta : s.setup.product.cta; }
           /* RR-306 A3: a pasted key goes to Windows' secure store; the product's setup keeps only which key it uses */
-          const keep = (name, key) => { if (!String(key ?? "").trim()) return null; const r = KEYS.set(name, key); return r.ok ? null : r.why; };
+          const keep = (name, key) => { if (!String(key ?? "").trim()) return null; const r = KEYS.set(name, key); if (r.ok && name === KEY_NAMES.ai.anthropic) AI_KEY.clear(); return r.ok ? null : r.why; };
+          /* 🔴 RR-474b: a new Anthropic key is tried before it is kept (it costs nothing): a refused one never replaces the one you have */
+          if (!value?.skipped && step === "aiConnection" && value.provider === "anthropic" && String(value.key ?? "").trim() && (await aiKeyGood(String(value.key).trim())) === false) return send(400, { refused: KEY_NOT_KEPT });
           if (!value?.skipped && step === "aiConnection" && value.provider) { const p = AI_PROVIDERS.find((x) => x.id === value.provider); const bad = keep(p.keyName, value.key); if (bad) return send(400, { refused: bad }); value = { provider: p.id, keyName: p.keyName }; }
           if (!value?.skipped && step === "searchData") { if (Number(value.option) === 1) { const bad = keep(KEY_NAMES.search, value.key); if (bad) return send(400, { refused: bad }); } value = { option: Number(value.option) }; }
           if (step === "youtube" && !value?.skipped && value.handle) { const bad = keep(KEY_NAMES.youtube, value.key); if (bad) return send(400, { refused: bad }); const r = YT.saveSettings(id, { handle: value.handle }); if (!r.ok) return send(400, { refused: r.why }); s = store.read(id); }
@@ -1894,9 +1927,10 @@ const server = createServer((req, res) => {
       /* ── 🔴 RR-386 · AUTOPILOT: the switch, one cycle now (its cost first), the scan ("Check my site now"), the preview's bypass secret ── */
       { const r = /^\/api\/products\/([^/]+)\/(autopilot|autopilot\/run|autopilot\/secret|autopilot\/server|scan|issues|setup-guide)$/.exec(u.pathname);
         if (r && store.list().some((p) => p.id === decodeURIComponent(r[1]))) { const id = decodeURIComponent(r[1]);
-          if (r[2] === "autopilot" && req.method === "GET") { await pageCounts(id).catch(() => null); const st = apRead(id), cost = costPlan(apEstimate(id), apBudget().left); return send(200, { state: st, mode: st.mode, busy: AP_BUSY.has(id), cost, budget: apBudget(), cycle: pread(id, "autopilot-cycle.json", null), runs: pread(id, AP_RUNS, []).slice(-10).reverse().map((c) => ({ on: c.on, ok: c.ok, usd: c.usd, where: c.where, steps: c.steps.map((s) => ({ name: s.name, ok: s.ok, line: s.line })) })), weekly: pread(id, AP_WEEKLY, null), scan: pread(id, SCAN_FILE, null), bypassSaved: KEYS.status(vercelBypassName(id)).saved, goLive: pread(id, "go-live.json", null) }); }
-          if (r[2] === "autopilot" && req.method === "POST") { const v = json(), mode = v.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, st = apRead(id); pwrite(id, AP_FILE, { ...st, mode, since: mode !== st.mode ? new Date().toISOString() : st.since }); didIt(id, mode === MODES.AUTO ? "Autopilot: on." : "Autopilot: off (Show me first)."); return send(200, { ok: true, mode, line: mode === MODES.AUTO ? "Autopilot is on: once a day the app finds answers, rebuilds, checks, publishes, takes the pages live after the preview passes the scan, tells Google and Bing, and reports — inside your Monthly AI limit. One press turns it off." : "Show me first: nothing goes out until you press it. Autopilot is off." }); }
-          if (r[2] === "autopilot/run" && req.method === "POST") { const v = json(); if (AP_BUSY.has(id)) return send(409, { refused: "A cycle is running now." }); const st = apRead(id); if (st.mode !== MODES.AUTO && v.start !== true) { const cost = costPlan(apEstimate(id), apBudget().left); return send(200, { ok: false, waiting: true, cost, line: `${cost.line} Press Start to run it.` }); }
+          if (r[2] === "autopilot" && req.method === "GET") { await pageCounts(id).catch(() => null); const st = apRead(id), cost = costPlan(apEstimate(id), apBudget().left); return send(200, { state: st, mode: st.mode, busy: AP.running(id), busyOther: AP.busy() && !AP.running(id) ? AP.ask(id).line : null, ai: usesClaude(id) ? AI_KEY.state() : null, target: (() => { const t = withKnownFolder(pread(id, "publish.json")); return t?.kind ? { kind: t.kind, site: t.site ?? null, repo: t.repo ?? null, branch: t.branch ?? null, preview: t.kind === "github" && Boolean(previewOf(t)) } : null; })(), cost, budget: apBudget(), cycle: pread(id, "autopilot-cycle.json", null), runs: pread(id, AP_RUNS, []).slice(-10).reverse().map((c) => ({ on: c.on, ok: c.ok, usd: c.usd, where: c.where, aiStopped: c.aiStopped ?? null, steps: c.steps.map((s) => ({ name: s.name, ok: s.ok, line: s.line })) })), weekly: pread(id, AP_WEEKLY, null), scan: pread(id, SCAN_FILE, null), bypassSaved: KEYS.status(vercelBypassName(id)).saved, goLive: pread(id, "go-live.json", null) }); }
+          if (r[2] === "autopilot" && req.method === "POST") { const v = json(), mode = v.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, st = apRead(id); pwrite(id, AP_FILE, { ...st, mode, since: mode !== st.mode ? new Date().toISOString() : st.since }); didIt(id, mode === MODES.AUTO ? "Autopilot: Go live (on)." : "Autopilot: Review first (off)."); return send(200, { ok: true, mode, line: mode === MODES.AUTO ? "Go live is chosen. Autopilot is on: once a day the app finds answers, rebuilds, checks, publishes, takes the pages live after the preview passes the scan, tells Google and Bing, and reports — inside your Monthly AI limit. One press turns it off." : "Review first is chosen: nothing runs or goes out by itself. Autopilot is off." }); }
+          if (r[2] === "autopilot/run" && req.method === "POST") { const v = json(), a = AP.ask(id); if (a.joined) return send(200, v.wait === true ? (await AP.ended(id)) ?? { ok: false, joined: true, line: a.line } : { ok: true, joined: true, line: a.line }); if (!a.ok) return send(409, { refused: a.line }); const st = apRead(id); if (st.mode !== MODES.AUTO && v.start !== true) { const cost = costPlan(apEstimate(id), apBudget().left); return send(200, { ok: false, waiting: true, cost, line: `${cost.line} Press Start to run it.` }); }
+            const sv = await serverCycle(); if (sv) return send(409, { refused: sv.line }); { const b = AP.ask(id); if (!b.ok) return b.joined ? send(200, { ok: true, joined: true, line: b.line }) : send(409, { refused: b.line }); }
             const p = runAutopilot(id, { approved: v.start === true, where: v.where === "runner" ? "runner" : "app" }).catch((e) => ({ ok: false, line: scrub(e?.message ?? e) })); if (v.wait === true) return send(200, await p); return send(200, { ok: true, started: true, line: "One cycle started: its steps show here as they finish." }); }
           if (r[2] === "autopilot/secret" && req.method === "POST") { const v = json(); if (!String(v.vercelBypass ?? "").trim()) { KEYS.remove(vercelBypassName(id)); return send(200, { ok: true, line: "Removed." }); } const k = KEYS.set(vercelBypassName(id), String(v.vercelBypass).trim()); return send(k.ok ? 200 : 400, k.ok ? { ok: true, line: "Saved: the scan now reads the preview itself, through Vercel's protection. It is never shown again." } : { refused: k.why }); }
           if (r[2] === "scan" && req.method === "GET") return send(200, { scan: pread(id, SCAN_FILE, null) });
@@ -2654,7 +2688,8 @@ const server = createServer((req, res) => {
         if (k && req.method === "POST") {
           if (!KEY_ALLOWED.has(k[1])) return send(400, { refused: "not a key this app uses" });
           if (k[2]) { KEYS.remove(k[1]); return send(200, { ok: true, status: KEYS.status(k[1]) }); }
-          const r = KEYS.set(k[1], json().key);
+          const typed = json().key; if (k[1] === KEY_NAMES.ai.anthropic && String(typed ?? "").trim() && (await aiKeyGood(String(typed).trim())) === false) return send(400, { refused: KEY_NOT_KEPT });
+          const r = KEYS.set(k[1], typed); if (r.ok && k[1] === KEY_NAMES.ai.anthropic) AI_KEY.clear();
           return r.ok ? send(200, { ok: true, status: KEYS.status(k[1]) }) : send(400, { refused: r.why });
         } }
       /* RR-348 b · TikTok & Instagram: the client's handle and niche, the plan (checks, ideas, hooks, hashtag sets, advice, best times from their

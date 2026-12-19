@@ -172,7 +172,7 @@ test("F3: ONE spend ledger: the AI, top pages and research, each with its cap, f
   const seo = seoMemoryStore(), cf = cfMemoryStore();
   await cf.addSpend(DAY, { aiUsd: 1.25, reads: 10 }); await seo.addSpend(DAY, "top-pages", { usd: 0.02, units: 10 });
   const l = await spendLedger({ cf, seo, env: { COUNTRY_FACTS_AI_USD_PER_DAY: "5" }, now });
-  assert.equal(l.jobs[0].today, 1.25); assert.match(l.jobs[0].cap, /^\$5 a day/);
+  assert.equal(l.jobs[0].today, 1.25); assert.match(l.jobs[0].cap, /^\$3 a day/, "RR-474 item 14: a setting of $5 is held at the $3 wall");
   assert.equal(l.jobs[1].today, 0.02); assert.match(l.jobs[1].cap, /^\$50 in total, \$1 a day/); assert.equal(l.jobs[2].today, 0); assert.match(l.jobs[2].units, /not built yet/);
 });
 

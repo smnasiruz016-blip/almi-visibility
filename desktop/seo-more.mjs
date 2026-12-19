@@ -6,6 +6,7 @@
  * Pure: every fetch and every AI call is handed in. Official APIs and lawful open data only; nothing reads a Google, Bing, Maps or store page.
  */
 import { AI } from "./ai-write.mjs";
+import { GUARANTEE } from "../src/page/guarantee.mjs";
 
 export const MORE = Object.freeze({ model: "claude-sonnet-5-5", checked: "2026-11-06" });
 /** the sources of every rule used below (each read on 2026-11-06) */
@@ -36,7 +37,7 @@ const pass = (area, line) => ({ ok: true, area, line });
 const note = (area, line) => ({ ok: null, area, line });
 const src = (r) => `${r.name} (${r.url}, read ${r.checked})`;
 const nums = (t) => (String(t ?? "").match(/\d[\d,.]*\d|\d/g) ?? []).map((n) => n.replace(/,/g, ""));
-const PROMISE = /\bguarantee[ds]?\b|\b#1\b|\bnumber one\b|\b100% (?:pass|success)|\bbest in the world\b/i;
+const PROMISE = GUARANTEE; // RR-474 item 5: the same one rule as every filter
 /** the JSON-LD nodes of a page (graph and arrays flattened) */
 export function ldNodes(html) {
   const out = [], re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi; let m;

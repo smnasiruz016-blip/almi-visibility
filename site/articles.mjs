@@ -13,15 +13,16 @@ import { FAMILY } from "./family.mjs";
 import { PRODUCT_FACTS } from "../desktop/product-facts.mjs";
 import { numbersOf, quoteOnPage, hostOf, governmentHost, SHOWN_STATUS, blockedSource } from "../desktop/country-facts.mjs";
 import { NEVER_SOURCES } from "./cf-ai.mjs";
+import { GUARANTEE } from "../src/page/guarantee.mjs";
 
-/* RR-335 · F40's two judged criteria and F37's promise rule, word for word — the site does not load the engine's page builder, so the
+/* RR-335 · F40's two judged criteria, word for word, and the one guarantee rule (RR-474) — the site does not load the engine's page builder, so the
  * test (rr335) holds these equal to src/page/quality-judgements.mjs CRITERIA and src/page/draft-render.mjs PROMISE */
 export const JUDGE_CRITERIA = Object.freeze({
   engaging: Object.freeze({ id: "f40-engaging-v1", criterion: "Engaging: a reader who arrives with the page's central question is drawn to read on, judged by a declared agent on the rendered draft." }),
   hookable: Object.freeze({ id: "f40-hookable-v1", criterion: "Hookable: the title, the direct answer and the headings state the page's value in the reader's own terms, judged by a declared agent on the rendered draft." }),
 });
 const AI_JUDGED = Object.keys(JUDGE_CRITERIA);
-export const PROMISE = /\b(guarantee[sd]?|rank(s|ed|ing)? (#?1|first|top)|top of (google|search)|cited by (ai|chatgpt|gemini)|will (rank|be indexed|be cited))\b/i;
+export const PROMISE = GUARANTEE; // RR-474 item 5: the same one rule
 const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: AI_JUDGED, properties: Object.fromEntries(AI_JUDGED.map((n) => [n,
   { type: "object", additionalProperties: false, required: ["verdict", "observation"], properties: { verdict: { type: "string", enum: ["PASS", "FAIL"] }, observation: { type: "string" } } }])) };
 /** the AI judge's one question: F40's two criteria and the page itself, nothing else */

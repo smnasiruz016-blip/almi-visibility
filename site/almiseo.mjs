@@ -56,7 +56,7 @@ const tplOf = (id) => templateOf(id) ?? FALLBACK_TEMPLATE;
 /** AlmiWorld's own products as topics (their subject words and seeds from the seed list the owner keeps) */
 export function ownTopics(groups = []) {
   const seedsOf = (p, d) => groups.find((g) => g.kind === "product" && g.key === p)?.seeds ?? d;
-  return [...FACT_PRODUCTS.map((p) => ({ id: p, name: PRODUCT_NAMES[p] ?? p, subject: PRODUCT_FACTS[p].name, words: PRODUCT_FACTS[p].subject, seeds: seedsOf(p, PRODUCT_FACTS[p].subject), countries: [], languages: ["en"], jobs: [...LIVE_JOBS], owner: "almiworld", paused: false })),
+  return [...FACT_PRODUCTS.filter((p) => p !== VIS.id /* RR-474: it has its facts now, and its own line below */).map((p) => ({ id: p, name: PRODUCT_NAMES[p] ?? p, subject: PRODUCT_FACTS[p].name, words: PRODUCT_FACTS[p].subject, seeds: seedsOf(p, PRODUCT_FACTS[p].subject), countries: [], languages: ["en"], jobs: [...LIVE_JOBS], owner: "almiworld", paused: false })),
     ...[VIS, WORLD].map((t) => ({ ...t, words: [...t.words], seeds: seedsOf(t.id, [...t.words]), countries: [], languages: ["en"], jobs: ["keywords", "questions", "top-pages"], owner: "almiworld", paused: false })), { ...PATH, words: [...PATH.words], seeds: [...PATH.words], countries: [], languages: ["en"], jobs: ["pathway"], owner: "almiworld", paused: false }];
 }
 /** the owner's one line: Name | seed, seed | countries (or empty for the first 15) | jobs (or empty for all that are built) */

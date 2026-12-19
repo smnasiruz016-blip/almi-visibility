@@ -44,7 +44,7 @@ test("RR-338 · the mode: sales is its own; the Vercel function fixes it; only t
   assert.equal(modeOf({ VISIBILITY_SITE_MODE: "anything" }), "public-lite");
   assert.match(FUNCTION_SALES, /createApp\(\{ mode: "sales" \}\)/);
   for (const [m, p] of [["GET", "/pricing"], ["POST", "/api/billing/checkout"], ["POST", "/api/webhooks/stripe"], ["GET", "/v1/licence"], ["GET", "/updates/manifest.json"], ["GET", "/updates/packages/AlmiVisibility-1.15.0.zip"]]) assert.ok(isSalesPath(m, p), `${m} ${p}`);
-  for (const [m, p] of [["GET", "/admin"], ["POST", "/admin/login"], ["GET", "/admin/sales"], ["GET", "/free-test"], ["GET", "/features"], ["GET", "/unsubscribe"], ["GET", "/updates/../x"]]) assert.ok(!isSalesPath(m, p), `${m} ${p}`);
+  for (const [m, p] of [["GET", "/admin"], ["POST", "/admin/login"], ["GET", "/admin/sales"], ["GET", "/free-test"], ["GET", "/features"], ["GET", "/updates/../x"]]) assert.ok(!isSalesPath(m, p), `${m} ${p}`);
 });
 
 test("RR-338 · checkout: Stripe Tax on, the address and a VAT number asked, a promotion-code field; still no trial and a card always", () => {
@@ -90,8 +90,9 @@ test("RR-338 · THE BUYER'S PATH on the sales site (local, Stripe and the router
     assert.equal(pk.headers.get("location"), `${ENV.VISIBILITY_UPDATE_BASE_URL}AlmiVisibility-1.15.0.zip`);
     assert.equal((await fetch(`${a.base}/updates/manifest.json`, { redirect: "manual" })).headers.get("location"), `${ENV.VISIBILITY_UPDATE_BASE_URL}manifest.json`);
     assert.match(await (await fetch(`${a.base}/sitemap.xml`)).text(), /\/pricing<\/loc>[\s\S]*\/download<\/loc>/);
-    /* admin, the old free test and unsubscribe stay hidden */
-    for (const p of ["/admin", "/admin/sales", "/free-test", "/features", "/unsubscribe?t=x"]) assert.equal((await fetch(`${a.base}${p}`, { redirect: "manual" })).status, 404, p);
+    /* admin and the old free test stay hidden; RR-474: unsubscribe answers, because each report email carries its link */
+    assert.equal((await fetch(`${a.base}/unsubscribe?t=x`, { redirect: "manual" })).status, 200);
+    for (const p of ["/admin", "/admin/sales", "/free-test", "/features"]) assert.equal((await fetch(`${a.base}${p}`, { redirect: "manual" })).status, 404, p);
     assert.equal((await fetch(`${a.base}/admin/login`, form({ email: "a@b.c", password: "x" }))).status, 404);
   } finally { a.close(); }
 });

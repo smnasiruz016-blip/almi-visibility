@@ -523,12 +523,6 @@ export function richPage(b, m, on, hrefOf = () => null) {
   return { ...b, html };
 }
 
-/** The day's ARTICLE: the best draft not made before (one a day). */
-export function articleOfDay({ pages, earlier = [], day }) {
-  const next = (pages.drafts ?? []).find((d) => !earlier.includes(d.url));
-  return next ? { day, ...next } : { day, none: "No new article today — every planned page is already a draft. New searches and questions bring new ones." };
-}
-
 /** SOCIAL POSTS for a draft: written from its sourced answers only (the engine's own rule). */
 export function socialFor(draft, planRow) {
   if (!draft || !planRow) return { posts: [], refused: [{ why: "no article yet" }] };

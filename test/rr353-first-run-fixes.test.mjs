@@ -115,13 +115,13 @@ test("RR-353 · 8 · Bing Webmaster Tools: in Setup step 4; Bing's rows read onc
 });
 
 test("RR-353 · 9 · social media pages: each on its own network; the posts are the article's CHECKED posts with Copy and Open; posting by itself is said as not in this version", () => {
-  assert.deepEqual(SOCIAL_NETWORKS.map((n) => n.id), ["facebook", "linkedin", "instagram", "tiktok", "x", "youtube"]);
+  assert.deepEqual(SOCIAL_NETWORKS.map((n) => n.id), ["facebook", "linkedin", "pinterest" /* RR-474 item 8 */, "instagram", "tiktok", "x", "youtube"]);
   assert.deepEqual(socialFrom({ facebook: "facebook.com/almioet", x: "https://twitter.com/almioet", tiktok: "" }), { links: { facebook: "https://facebook.com/almioet", x: "https://twitter.com/almioet" } });
   assert.match(socialFrom({ instagram: "https://evil.example/instagram.com" }).refused, /^Instagram: give your page's full address on instagram\.com/);
   assert.match(checkStep("product", { name: "P", site: "https://x.example", what: "W", social: { linkedin: "https://facebook.com/x" } }), /^LinkedIn:/);
   const post = { posts: [{ network: "Facebook", text: "How long is the OET?\n\nIt takes about 3 hours. (Source: oet.com, checked 2026-10-31)\n\nRead the full answer: https://x.example/how-long" }, { network: "LinkedIn", text: "A question we hear often: How long is the OET?\n\nIt takes about 3 hours.\n\nThe full answer, with every source: https://x.example/how-long" }] };
   const draft = socialShare({ post, links: { facebook: "https://facebook.com/almioet" } });
-  assert.deepEqual(draft.map((p) => [p.network, p.open]), [["facebook", "https://facebook.com/almioet"], ["linkedin", "https://www.linkedin.com/feed/"], ["instagram", "https://www.instagram.com/"], ["tiktok", "https://www.tiktok.com/upload"], ["x", "https://x.com/compose/post"], ["youtube", "https://studio.youtube.com/"]], "a draft is not live: no share page points at it");
+  assert.deepEqual(draft.map((p) => [p.network, p.open]), [["facebook", "https://facebook.com/almioet"], ["linkedin", "https://www.linkedin.com/feed/"], ["pinterest", "https://www.pinterest.com/pin-creation-tool/"], ["instagram", "https://www.instagram.com/"], ["tiktok", "https://www.tiktok.com/upload"], ["x", "https://x.com/compose/post"], ["youtube", "https://studio.youtube.com/"]], "a draft is not live: no share page points at it");
   const live = socialShare({ post, links: {}, url: "https://x.example/how-long/" });
   assert.equal(live[0].open, "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fx.example%2Fhow-long%2F");
   assert.ok(live.every((p) => post.posts.some((c) => c.text === p.text) || p.network === "x"), "never a new claim — the checked text");

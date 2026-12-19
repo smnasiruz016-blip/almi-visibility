@@ -257,7 +257,7 @@ test("T93-C6 · F93 C6 THE BOUND, ONE TENANT, READ-ONLY: no real tenant's invent
 
 /* ================= C7 ================= */
 const OTHER_ROWS = Object.freeze({
-  "src/page/draft-render.mjs": "fa5ebe27a4dbc8499be502bdfc302b8f584b0ca12b436f95f99f962a99c54a3b",
+  "src/page/draft-render.mjs": "a5f9b25ef6c4aeb4f617df56447912746a756a23422ab6285f51035009df8b9d", // RR-474 (owner ruling, 19 Dec): the one guarantee rule replaced the wider PROMISE list
   "bin/build-page.mjs": "3826a9ad9cda3d5571501c18175bc3f8a570afe436c304fd8ac25cbd1c39b6e3", /* RR-294: the five page gates are its acceptance step */ /* RR-294: the five page gates are its acceptance step */ /* RR-294: the five page gates are its acceptance step */ /* RR-292: F76 C2 (beta-g decision A) — --all-slugs reads the approved plan only; this row unchanged */ /* RR-289: F91 C20 (Amendment 7) — the population filter, F93 unchanged */ /* RR-249: F34 re-proved under its same acceptance — C6: F35's stop is recorded (existingPageDecisions / the runner's record) — restated, this row unchanged */
   "src/page/quality-judgements.mjs": "4437ed09725c7ff9c5d8c4856313260ac30dc6d706abd12e5a6a9ec2985f39be", /* RR-335: F40 a gate of the live builder (the frozen rules for technical and distinct value; waiting for the AI judge) — this row unchanged */
   "src/page/content-brief.mjs": "5771c6955fcc621430391b9c34a525a74673e81a3ff4d3b05cf429d358ad5c06",

@@ -81,7 +81,7 @@ test("VIDEO: a site video without VideoObject or captions is said; markup needs 
 test("PINTEREST: Pinterest's own 100-character title limit (with its page); a number the page lacks or a promise is refused", () => {
   const p = { title: "Wool scarves", description: "", text: "Hand-knitted wool scarves in 3 colours." };
   assert.deepEqual(pinFaults({ title: "Hand-knitted wool scarves", description: "Three colours of soft wool." }, p), []);
-  const f = pinFaults({ title: "x".repeat(101), description: "Guaranteed 50% warmer" }, p).join(" ");
+  const f = pinFaults({ title: "x".repeat(101), description: "Guaranteed first page, 50% warmer" }, p).join(" ");
   assert.match(f, /101 characters/); assert.match(f, /50/); assert.match(f, /promise/);
   assert.equal(RULES.pinterest.title, 100); assert.match(RULES.pinterest.url, /pinterest\.com/);
 });

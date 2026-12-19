@@ -92,7 +92,7 @@ test("B · RR-331: one run — OET and IELTS for Pakistan and India: dates kept 
   /* the day's AI budget already spent by the country facts → the dates wait (said plainly) */
   const s2 = cfMemoryStore(); await s2.addSpend(ON, { aiUsd: 9.95, reads: 0, searches: 0 });
   const poor = await runTestDates({ store: s2, reader: reader(), ai: datesAi().ai, env: ENV_AI, now: () => T0, budgetMs: 1e9, countries: ["Pakistan"], tests: ["oet"] });
-  assert.equal(poor.stoppedBy, "AI_BUDGET"); assert.match(poor.why, /Today's AI budget \(\$10\.00\) is used/);
+  assert.equal(poor.stoppedBy, "AI_BUDGET"); assert.match(poor.why, /Today's AI budget \(\$3\.00\) is used/);
 });
 
 /* ── C ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */

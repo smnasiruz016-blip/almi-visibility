@@ -39,12 +39,14 @@ const TEST = ["fee", "questions", "centres", "offices", "rules"];
 /* each product: the name pages use, the words its questions contain (the keyword database), its own brand words (never skipped as a
  * "competitor"), the official sites of its test owner (a fee or centre page there is official) */
 export const PRODUCT_FACTS = Object.freeze({
-  oet: { name: "OET", kind: "test", subject: ["oet"], own: /\boet\b/, sites: ["oet.com"], parts: ["fee", "questions", "centres", "councils", "rules"] },
+  oet: { name: "OET", kind: "test", subject: ["oet"], own: /\boet\b/, sites: ["oet.com", "occupationalenglishtest.org", "cambridgeenglish.org"], files: ["https://cdn-aus.aglty.io/oet/"], parts: ["fee", "questions", "centres", "councils", "rules"] },
   cv: { name: "CV", kind: "service", subject: ["cv", "resume", "curriculum vitae"], own: /\b(cv|resume)\b/, sites: [], parts: ["questions", "cvNorms", "employment", "workRules"] },
   jobs: { name: "jobs", kind: "service", subject: ["jobs", "job", "vacancies", "vacancy"], own: /\bjobs?\b/, sites: [], parts: ["questions", "employment", "workPermit", "recognition"] },
   study: { name: "study abroad", kind: "service", subject: ["study", "university", "universities", "scholarship", "scholarships", "admission"], own: /\b(study|universit\w*)\b/, sites: [], parts: ["questions", "universities", "admission", "studentVisa", "scholarships"] },
   salary: { name: "salary", kind: "service", subject: ["salary", "salaries", "wage", "wages"], own: /\b(salar\w*|wages?)\b/, sites: [], parts: ["questions", "minimumWage", "averageSalary", "tax", "currency"] },
-  prep: { name: "IELTS", kind: "test", subject: ["ielts"], own: /\b(ielts|idp|british council)\b/, sites: ["ielts.org", "britishcouncil.org", "idp.com", "ieltsusa.org"], parts: TEST },
+  /* RR-474 item 13 (owner, 27 Oct and 19 Dec 2026): AlmiVisibility is a product in EVERY collector, second after AlmiOET. It is software: its one country part is the questions people there ask */
+  visibility: { name: "getting found on Google and in AI answers", kind: "software", subject: ["seo", "ai seo", "rank on google", "rank in chatgpt", "youtube seo", "tiktok seo", "instagram seo", "keyword finder", "keyword research"], own: /\b(seo|rank(ing)?|keywords?|google|chatgpt|perplexity|gemini)\b/, sites: ["developers.google.com", "support.google.com", "blog.google", "bing.com", "help.openai.com", "support.tiktok.com", "help.instagram.com"], parts: ["questions"] },
+  prep: { name: "IELTS", kind: "test", subject: ["ielts"], own: /\b(ielts|idp|british council)\b/, sites: ["ielts.org", "britishcouncil.org", "idp.com", "ieltsusa.org", "cambridgeenglish.org", "ielts.com.au", "ielts.co.nz", "ieltsidpindia.com", "ieltsireland.com"], brand: /(^|\.)britishcouncil(\.(?:com|org|or|co))?\.[a-z]{2}$/, parts: TEST },
   pte: { name: "PTE Academic", kind: "test", subject: ["pte"], own: /\b(pte|pearson)\b/, sites: ["pearsonpte.com", "pearson.com"], parts: TEST },
   toefl: { name: "TOEFL", kind: "test", subject: ["toefl"], own: /\btoefl\b/, sites: ["ets.org"], parts: TEST },
   det: { name: "Duolingo English Test", kind: "test", subject: ["duolingo english test", "duolingo test"], own: /\bduolingo\b/, sites: ["englishtest.duolingo.com", "duolingo.com"], parts: TEST },
@@ -73,5 +75,9 @@ export const partsOfProduct = (p) => templateOf(p)?.parts ?? [];
 /** the AI-searched parts of a product other than AlmiOET (the questions come from the keyword database; the currency is known) */
 export const searchedParts = (p) => partsOfProduct(p).filter((k) => ["quote", "body"].includes(PART_INFO[k]?.kind));
 export const bodyParts = (p) => partsOfProduct(p).filter((k) => PART_INFO[k]?.kind === "body");
-/** an official site of the product's test owner */
-export const ownerSite = (p, host) => (templateOf(p)?.sites ?? []).some((s) => host === s || String(host).endsWith(`.${s}`));
+/** an official site of the product's test owner (RR-474: its partners' national sites, and the owner's own files on its file server) */
+export const ownerSite = (p, host, url = null) => { const T = templateOf(p), h = String(host ?? ""); return (T?.sites ?? []).some((s) => h === s || h.endsWith(`.${s}`)) || Boolean(T?.brand?.test(h)) || (T?.files ?? []).some((f) => String(url ?? "").startsWith(f)); };
+/* RR-474 item 14 · a fact found once serves every product that needs the same one (the same country, the same official page) — never asked twice */
+export const SAME_PART = Object.freeze({ workPermit: "workRules" });
+export const canonPart = (k) => SAME_PART[k] ?? k;
+export const SHARED_PARTS = Object.freeze(["employment", "workRules", "currency", "minimumWage", "tax"]);

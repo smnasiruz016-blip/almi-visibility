@@ -31,6 +31,7 @@ import { assessPage, STATE as MARKUP } from "./structured-data.mjs";
 import { isChosenCreate } from "./action-decision.mjs";
 import { PURPOSE, SPEC_KIND, GENERATED } from "./spec-compiler.mjs";
 import { UNUSABLE as F94_UNUSABLE } from "./site-plan.mjs";
+import { GUARANTEE } from "./guarantee.mjs";
 
 export const WRITER = "deterministic construction (src/page/draft-render.mjs); no writing-AI provider is connected or registered (D4)";
 export const CHECK = Object.freeze({ PASS: "PASS", FAIL: "FAIL", NOT_MEASURED: "NOT MEASURED" });
@@ -67,7 +68,7 @@ export const DRAFT_REFUSAL = Object.freeze({
   ATTRIBUTION: "a heading or title attributes a research-derived question to people without observed evidence (F16 C29, P13c)",
 });
 /* copy that would promise a result — never written (P21, D3) */
-export const PROMISE = /\b(guarantee[sd]?|rank(s|ed|ing)? (#?1|first|top)|top of (google|search)|cited by (ai|chatgpt|gemini)|will (rank|be indexed|be cited))\b/i;
+export const PROMISE = GUARANTEE; // RR-474 item 5: one rule — only a guaranteed outcome is refused
 const TIER_LABEL = Object.freeze({ OBSERVED: "Asked publicly (observed)", "RESEARCH-DERIVED": "Research-derived question" });
 const present = (v) => typeof v === "string" && v.trim() !== "";
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

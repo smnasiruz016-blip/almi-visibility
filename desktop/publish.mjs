@@ -152,9 +152,11 @@ export async function publishDraft({ draft, target, key, fetchImpl = fetch, down
   }
   if (target.kind === "wordpress") {
     const base = testBase ?? new URL(target.site).origin;
-    const r = await send(`${base}/wp-json/wp/v2/pages`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title, content: mainOf(html), status: "publish", slug }) });
+    /* RR-474 item 10: an article is a blog POST, never a page; the theme prints its headline, so it is not said twice */
+    const blog = draft.kind === "blog", type = blog ? "posts" : "pages", content = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html);
+    const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}) }) });
     if (!r.ok) return clean(r);
-    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id } };
+    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) } };
   }
   if (target.kind === "github") {
     const api = testBase ?? "https://api.github.com";
@@ -271,7 +273,7 @@ export async function improveExisting({ target, key, url, section, fetchImpl = f
 export async function unpublish({ record, target, key, fetchImpl = fetch, allowLocal = false, testBase = null }) {
   const go = async (url, init) => { if (!keyMayGo(target, url, { allowLocal })) return { ok: false, why: "Refused: the key may go only to your own site's address." }; try { const r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20000) }); return r.ok ? { ok: true } : { ok: false, why: `Your site answered with an error (${r.status}) — nothing was changed.` }; } catch { return { ok: false, why: "Your site did not answer — nothing was changed." }; } };
   if (target.kind === "download") { const d = record.remote?.dir; if (d && existsSync(d)) renameSync(d, `${d}.removed-${Date.now()}`); return { ok: true }; }
-  if (target.kind === "wordpress") return go(`${testBase ?? new URL(target.site).origin}/wp-json/wp/v2/pages/${record.remote.id}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ status: "draft" }) });
+  if (target.kind === "wordpress") return go(`${testBase ?? new URL(target.site).origin}/wp-json/wp/v2/${record.remote.type === "posts" ? "posts" : "pages"}/${record.remote.id}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ status: "draft" }) });
   if (target.kind === "github") {
     const api = testBase ?? "https://api.github.com";
     /* the file's current version is asked first — a delete needs it */

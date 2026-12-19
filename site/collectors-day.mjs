@@ -6,7 +6,10 @@
  *   cfAi: country facts + answers (cf_day) · dataforseo: top pages + the ten (seo_spend top-pages, dfs-*) · research (seo_spend research) ·
  *   creators (its own day counter in the KV store)
  */
-export const collectorsCapOf = (env = process.env) => (Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) > 0 ? Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) : 2);
+/* 🔴 RR-474 item 14c (owner: "spend above $3/day must be impossible") · $2 unless the setting says more, and NEVER above HARD_CAP_USD whatever the setting says
+ * (measured 19 Dec 2026: the setting let every day of five weeks reach about $4.95) */
+export const HARD_CAP_USD = 3;
+export const collectorsCapOf = (env = process.env) => Math.min(HARD_CAP_USD, Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) > 0 ? Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) : 2);
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 /** today's money of every collector → { cfAi, dataforseo, research, creators, total } (a part that cannot be read counts 0 and is said) */
 export async function collectorsSpentToday({ seo = null, cf = null, kv = null, today }) {

@@ -5,7 +5,8 @@
  */
 import { queueOf, progressOf, etaOf, raiseAdvice, FRONT, DEFAULT_QUEUE } from "./queue.mjs";
 import { daysOf, redLine, weekOf } from "./health.mjs";
-import { finishedIn, costKey, capsOf, CF_COLLECTOR } from "./cf-collector.mjs";
+import { finishedIn, costKey, capsOf, CF_COLLECTOR, RECHECK } from "./cf-collector.mjs";
+import { HARD_CAP_USD } from "./collectors-day.mjs"; // RR-474
 import { currentGroups, plan, storageLimitOf, COLLECTOR } from "./kw-collector.mjs";
 import { unitsOf, LOCATIONS } from "./kw-seeds.mjs";
 import { FACT_PRODUCTS, PRODUCT_FACTS } from "../desktop/product-facts.mjs";
@@ -13,6 +14,7 @@ import { doneIn, pageCounts, waiting as stillToLook } from "../desktop/country-f
 import { visibilityPages, VIS_GROUPS } from "../desktop/visibility-pages.mjs";
 import { gscConfigured } from "./gsc.mjs";
 
+const dayBefore = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 /* RR-332 · the owner's review: Pakistan and India (the collector's confirmed facts he has not decided yet), and everything not verified */
 export const REVIEW_COUNTRIES = Object.freeze(["Pakistan", "India"]);
 export function reviewQueueOf(facts) {
@@ -20,10 +22,28 @@ export function reviewQueueOf(facts) {
   return { total: local + unverified, local, unverified };
 }
 
+/* 🔴 RR-474 item 14d · the owner's report is RED when: more than the cap was spent today or yesterday; more than 25% of the week's new facts failed
+ * their check; the first 30 countries of every product would take more than 30 days at the measured pace. Until then "Problems: none" was said
+ * while about $5 a day went out (19 Dec 2026) */
+export const FACT_LIMITS = Object.freeze({ failShare: 0.25, minFacts: 20, finishDays: 30 });
+/** the week's NEW facts and how many failed: the daily fee rows (the same fee again) and the second look at old refusals are not new facts */
+export function weekFactsOf(facts, today) {
+  const since = dayBefore(today, 6), mine = facts.filter((f) => f.by === "collector" && f.part !== "fee" && f.part !== "currency" && f.value?.recheck !== RECHECK && String(f.at ?? "").slice(0, 10) >= since);
+  const failed = mine.filter((f) => f.status === "unconfirmed").length;
+  return { saved: mine.length, failed, share: mine.length ? failed / mine.length : 0 };
+}
+export function factReds({ week, days = [], todayUsd = null, cap, eta = [], today }) {
+  const red = [], usd = (v) => `$${Number(v).toFixed(2)}`, yesterday = days.find((d) => d.day === dayBefore(today, 1))?.aiUsd ?? 0, t = Math.max(todayUsd ?? 0, days.find((d) => d.day === today)?.aiUsd ?? 0);
+  if (t > cap + 0.005 || yesterday > HARD_CAP_USD + 0.005) red.push({ collector: "facts", code: "OVER_CAP", line: `The collectors spent more than the daily cap: ${t > cap + 0.005 ? `${usd(t)} today (cap ${usd(cap)})` : `${usd(yesterday)} yesterday (the most allowed is ${usd(HARD_CAP_USD)})`}.`, fix: "Tell CC: the code's wall did not hold. To stop the spending now, remove ANTHROPIC_API_KEY in Vercel and redeploy." });
+  if (week.saved >= FACT_LIMITS.minFacts && week.share > FACT_LIMITS.failShare) red.push({ collector: "facts", code: "FACTS_FAIL", line: `${Math.round(week.share * 100)}% of this week's new facts failed their check (${week.failed} of ${week.saved}; the limit is ${Math.round(FACT_LIMITS.failShare * 100)}%).`, fix: "Open Countries → a red fact shows its reason. Tell CC if one reason repeats." });
+  const last = eta.filter((e) => e.left > 0).at(-1);
+  if (last && last.days > FACT_LIMITS.finishDays) red.push({ collector: "facts", code: "TOO_SLOW", line: `The first 30 countries of every product finish in about ${last.days} days (by ${last.date}) at ${usd(cap)} a day — later than the ${FACT_LIMITS.finishDays}-day target.`, fix: `${cap < HARD_CAP_USD ? `Set COUNTRY_FACTS_AI_USD_PER_DAY to ${HARD_CAP_USD} in Vercel, ` : ""}${last.readDays > last.aiDays ? "raise COUNTRY_FACTS_READS_PER_DAY in Vercel (page reads cost nothing), " : ""}or move the products that matter most up in the queue.` });
+  return red;
+}
+
 export const QUEUE_KEY = "av:queue";
 /* the keyword collector's requests a day until enough days are measured: 8 runs of about 4 minutes at Google's pace */
 export const KW_DEFAULT_PER_DAY = 1500;
-const dayBefore = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 /** the owner's saved order (KV), merged with the default */
@@ -38,7 +58,7 @@ export const PRODUCT_NAMES = Object.freeze({ oet: "AlmiOET", cv: "AlmiCV", jobs:
   french: "AlmiFrench", goethe: "AlmiGoethe", spanish: "AlmiSpanish", italian: "AlmiItalian", portuguese: "AlmiPortuguese", dutch: "AlmiDutch", japanese: "AlmiJapanese", korean: "AlmiKorean", danish: "AlmiDanish", norwegian: "AlmiNorwegian", swedish: "AlmiSwedish", icelandic: "AlmiIcelandic", swiss: "AlmiSwiss", visibility: "AlmiVisibility" });
 export const productName = (p) => PRODUCT_NAMES[p] ?? p;
 
-export async function ownerStatus({ kv, db = null, cf = null, env = process.env, now = () => Date.now() }) {
+export async function ownerStatus({ kv, db = null, cf = null, env = process.env, now = () => Date.now(), allUsdToday = null /* RR-474: every collector's money today, not the country facts' alone */ }) {
   const today = new Date(now()).toISOString().slice(0, 10), queue = await queueNow(kv), caps = capsOf(env);
   const out = { today, queue, red: [], facts: null, keywords: null, spend: null, storage: null, week: null, advice: null };
   const [kwDays, cfDays, dateDays, gscDays] = await Promise.all([daysOf(kv, "keywords", today, 8), daysOf(kv, "facts", today, 8), daysOf(kv, "dates", today, 8), daysOf(kv, "gsc", today, 8)]);
@@ -63,7 +83,11 @@ export async function ownerStatus({ kv, db = null, cf = null, env = process.env,
     out.facts = eta.map((e) => ({ ...e, name: productName(e.product), ...progressOf(e.product, { queue, finished }) }));
     out.advice = raiseAdvice({ eta, perDayUsd: caps.aiUsd, today, readsPerDay: caps.reads });
     const month = today.slice(0, 8) + "01", days = await cf.spendSince(month);
-    out.spend = { today: days.find((d) => d.day === today)?.aiUsd ?? 0, month: Math.round(days.reduce((a, d) => a + d.aiUsd, 0) * 100) / 100, cap: caps.aiUsd, days: days.slice(-7) };
+    out.factWeek = weekFactsOf(all, today);
+    out.red.push(...factReds({ week: out.factWeek, days, todayUsd: allUsdToday, cap: caps.aiUsd, eta, today }));
+    /* RR-474 item 14 · official pages this reader is refused: opened by a person's own browser, never forced */
+    out.refused = [...new Map(all.filter((f) => f.status === "unconfirmed" && f.sourceUrl && /could not be read/.test(f.why ?? "")).map((f) => [f.sourceUrl, { url: f.sourceUrl, country: f.country, product: f.product ?? "oet", what: f.part, why: f.why }])).values()];
+    out.spend = { all: allUsdToday, today: days.find((d) => d.day === today)?.aiUsd ?? 0, month: Math.round(days.reduce((a, d) => a + d.aiUsd, 0) * 100) / 100, cap: caps.aiUsd, days: days.slice(-7) };
     /* RR-332 (beta-g decision, the owner may change it): a fact whose quote and every number stand on its official page is approved by
      * itself ("confirmed"); the owner reviews only Pakistan and India, and what was NOT verified on an official page (never shown) */
     const facts = all, review = reviewQueueOf(facts); waiting = review.total; unconfirmed = facts.filter(stillToLook).length;
@@ -90,6 +114,6 @@ export async function ownerStatus({ kv, db = null, cf = null, env = process.env,
     let tables = null; try { tables = (await db.tableSizes?.()) ?? null; } catch { tables = null; }
     out.storage = { tables, mb, limit, growth: growth === null ? null : Math.round(growth * 10) / 10, fullOn: fullIn === null ? null : addDays(today, fullIn), fullIn };
   }
-  out.week = weekOf({ keywords: kwDays.slice(0, 7), facts: cfDays.slice(0, 7), waiting, unconfirmed, problems: out.red.map((r) => r.line) });
+  out.week = { ...weekOf({ keywords: kwDays.slice(0, 7), facts: cfDays.slice(0, 7), waiting, unconfirmed, problems: out.red.map((r) => r.line) }), newFacts: out.factWeek ?? null };
   return out;
 }

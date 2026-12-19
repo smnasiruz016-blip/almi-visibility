@@ -13,7 +13,7 @@
  *               where no official page says it — may state no number at all. What fails is stored "unconfirmed" (never shown) with why.
  *   4 COUNTED   per country: questions asked, groups, groups a page may carry (desktop/real-questions.mjs pageable) — kept in the task.
  */
-import { numbersOf, quoteOnPage, hostOf, governmentHost, SHOWN_STATUS, blockedSource } from "../desktop/country-facts.mjs";
+import { numbersOf, standsOnPage, hostOf, governmentHost, SHOWN_STATUS, blockedSource } from "../desktop/country-facts.mjs";
 import { groupQuestions, questionsInComment, isQuestionForm, pageable, REDDIT, notASearch } from "../desktop/real-questions.mjs";
 import { youtubeApi } from "../src/video/youtube.mjs";
 import { feeShown } from "../desktop/rates.mjs";
@@ -54,7 +54,7 @@ const daysAgo = (iso, today) => (iso ? Math.floor((Date.parse(`${today}T00:00:00
  * One (product, country). `ctx` comes from the collector run: { store, kwStore, env, reader, room(needAi), askOne(q), put(fact), today, at(),
  * fetchImpl, youtube }. → { state: "done"|"searching"|"waiting"|"retry", note, stats: { asked, groups, pageable, sources }, why }
  */
-export async function collectQuestions({ country, location, subject, subjectWords = subject, subjectSite, skip, fee = null, lines = [], bodies = [], keyOf = (g) => `question|${country}|${slug(g.id)}`, product = "oet", youtube = true }, ctx) {
+export async function collectQuestions({ country, location, subject, subjectWords = subject, subjectSite, isOwner = () => false, skip, fee = null, lines = [], bodies = [], keyOf = (g) => `question|${country}|${slug(g.id)}`, product = "oet", youtube = true }, ctx) {
   const { store, kwStore, reader, room, askOne, put, today } = ctx;
   /* 1 · asked: keywords, YouTube, the owner */
   const items = [];
@@ -86,7 +86,7 @@ export async function collectQuestions({ country, location, subject, subjectWord
   const r = await askOne(officialAnswerQuestion({ country, subject, subjectSite, groups: ask, facts: lines, bodies: bodies.map((b) => b.name) }));
   if (!r.ok) return { state: "retry", note: r.why, why: r.why, stats };
   const officialHosts = new Set([hostOf(subjectSite), ...bodies.map((b) => hostOf(b.website))].filter(Boolean));
-  const official = (h) => Boolean(h && (governmentHost(h) || officialHosts.has(h) || [...officialHosts].some((o) => h.endsWith(`.${o}`))));
+  const official = (h, url) => Boolean(h && (governmentHost(h) || isOwner(h, url) || officialHosts.has(h) || [...officialHosts].some((o) => h.endsWith(`.${o}`))));
   const allowedNumbers = new Set(numbersOf(lines.join(" ")));
   for (const g of ask) {
     const a = (r.data.answers ?? []).find((x) => x.group === g.id); if (!a?.answer) continue;
@@ -105,8 +105,8 @@ export async function collectQuestions({ country, location, subject, subjectWord
     }
     if (!room()) return { state: null, stats };
     const page = await reader.read(a.sourceUrl), h = hostOf(page.ok ? page.url : a.sourceUrl), text = page.ok ? `${page.title ?? ""} ${page.h1 ?? ""} ${page.text}` : "";
-    const onPage = page.ok && a.quote && quoteOnPage(a.quote, page.text), numbersOk = said.every((n) => numbersOf(text).includes(n));
-    const why = !official(h) ? "its source page is not official (the subject's own site, a council's or a government's)" : !page.ok ? `its source page could not be read (${page.why})` : !onPage ? "the quoted words are not on its source page" : !numbersOk ? `the answer states ${said.filter((n) => !numbersOf(text).includes(n)).join(", ")}, which its source page does not` : !question ? "no question in words we may show" : null;
+    const onPage = page.ok && a.quote && standsOnPage(a.quote, page.text), numbersOk = said.every((n) => numbersOf(text).includes(n));
+    const why = !official(h, page.ok ? page.url : a.sourceUrl) ? "its source page is not official (the subject's own site, a council's or a government's)" : !page.ok ? `its source page could not be read (${page.why})` : !onPage ? "the quoted words are not on its source page" : !numbersOk ? `the answer states ${said.filter((n) => !numbersOf(text).includes(n)).join(", ")}, which its source page does not` : !question ? "no question in words we may show" : null;
     const shown = !why;
     await put({ key: keyOf(g), product, country, part: "questions", kind: "question", value: value(g, { question, answer, answerKind: "official", quote: a.quote, pageable: pageable(g, { kind: "official", shown }) }), sourceUrl: page.ok ? page.url : a.sourceUrl, sourceTitle: page.title ?? null, readOn: page.checkedOn ?? today, aiWritten: true, proposedBy: "ai", status: shown ? "confirmed" : "unconfirmed", why });
   }

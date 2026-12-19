@@ -53,7 +53,7 @@ test("SOCIAL POSTS: 2–3 ready-to-copy posts per article, each with the article
   for (const a of r.posts) {
     assert.ok(a.posts.length >= 2 && a.posts.length <= 3, a.url);
     assert.equal(a.refused.length, 0);
-    for (const p of a.posts) assert.ok(["Facebook", "LinkedIn"].includes(p.network) && p.text.includes(a.url) && /Source: Widgetry Licensing Board, checked 2026-10-18/.test(p.text), p.text);
+    for (const p of a.posts) assert.ok(["Facebook", "LinkedIn"].includes(p.network) && p.text.includes(a.url) && !/Source:|checked \d{4}/.test(p.text) /* RR-474 item 7: the source stands in the article */, p.text);
   }
   const art = { url: "https://x.example/a", question: "What score?", items: [{ claims: [{ claimId: "k", text: "An overall score of 1400 with no part below 300 is needed.", source: "A board", link: "https://board.example/s", readOn: "2026-10-18" }] }] };
   const c = art.items[0].claims[0];
@@ -61,8 +61,11 @@ test("SOCIAL POSTS: 2–3 ready-to-copy posts per article, each with the article
   assert.equal(good.posts.length, 2);
   assert.equal(checkPost({ network: "Facebook", fact: c, said: "An overall score of 1400", text: `An overall score of 1400 is enough. (Source: A board, checked 2026-10-18) ${art.url}` }, art).ok, false, "a dropped condition passed");
   assert.match(checkPost({ network: "Facebook", fact: c, said: "An overall score of 1400", text: `An overall score of 1400 is enough. (Source: A board, checked 2026-10-18) ${art.url}` }, art).why, /no part below 300/);
-  assert.match(checkPost({ network: "Facebook", fact: c, text: `${c.text} ${art.url}` }, art).why, /source and checked date/);
-  assert.match(checkPost({ network: "LinkedIn", fact: c, text: `${c.text} (Source: A board, checked 2026-10-18) ${art.url} — you will rank first.` }, art).why, /promises/);
+  assert.equal(checkPost({ network: "Facebook", fact: c, text: `${c.text} ${art.url}` }, art).ok, true);
+  assert.match(checkPost({ network: "Facebook", fact: { ...c, readOn: null }, text: `${c.text} ${art.url}` }, art).why, /no recorded source/);
+  assert.match(checkPost({ network: "Facebook", fact: c, text: `${c.text} (Source: A board, checked 2026-10-18) ${art.url}` }, art).why, /source written in the post/);
+  assert.match(checkPost({ network: "LinkedIn", fact: c, text: `${c.text} ${art.url} — you will rank first.` }, art).why, /promises/);
+  assert.equal(checkPost({ network: "LinkedIn", fact: c, text: `${c.text} This is the mistake that will cost you a pass. ${art.url}` }, art).ok, true, "RR-474 item 5: an honest warning was refused");
   assert.match(AUTO_POSTING, /^DEFERRED — posting is the client's own action/);
   const src = readFileSync(join(REPO, "src/page/social-posts.mjs"), "utf8");
   assert.doesNotMatch(src, /\bfetch\(|node:https?|node:net|token|password|oauth/i, "the posts module can post or holds a credential");

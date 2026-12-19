@@ -268,7 +268,7 @@ test("E + D · RR-329: /owner on a phone — the numbers first (This week, the q
     assert.match(page, /<h1>Owner<\/h1>/); assert.match(page, /<h2>This week<\/h2>/); assert.match(page, /facts in your review queue \(Pakistan and India: \d+ · not verified on an official page: \d+, never shown\)/, "RR-332: only Pakistan, India and the unverified");
     assert.match(page, /class="red" role="alert"><b>The country-facts collector has failed 3 days in a row — last reason: ANTHROPIC_API_KEY is not set in Vercel<\/b><br>Fix: The AI key is missing or refused/);
     assert.match(page, /<h2>Country facts — the queue<\/h2><p class="big">AlmiOET: 0 of 30 first countries done \(all five parts\) · about \d+ days \(by 2026-\d\d-\d\d\)/);
-    assert.match(page, /AI spend: today <b>\$0\.00<\/b> of \$2\.00 · this month <b>\$0\.00<\/b>/);
+    assert.match(page, /AI spend: today <b>\$0\.00<\/b> of the \$2\.00 cap (?:\(all collectors; country facts \$0\.00\) )?· this month <b>\$0\.00<\/b>/);
     assert.ok(page.indexOf("This week") < page.indexOf("<summary>Google and the keyword collector</summary>"), "numbers before the tables");
     assert.match(page, /<details><summary>Google and the keyword collector<\/summary>/, "closed until tapped"); assert.match(page, /<details id="queue"><summary>The queue — move a product or a country up<\/summary>/);
     assert.doesNotMatch(page, /sk-ant-test/, "a key is never shown");
@@ -325,7 +325,7 @@ test("E · RR-329: the owner's status — progress per product for both collecto
   assert.equal(s.storage.mb, 300); assert.equal(s.storage.limit, 1024); assert.equal(s.storage.growth, 50); assert.equal(s.storage.fullOn, "2026-11-08", "(972.8 − 300) / 50 a day = 13 days");
   assert.equal(s.keywords.products[0].product, "oet"); assert.equal(s.keywords.products[0].first, 30, "all locations and the 29 of the first 30 Google can target (not Iran)"); assert.equal(s.keywords.perDay, 1000); assert.equal(s.keywords.measured, true);
   assert.equal(s.facts[0].product, "oet"); assert.equal(s.facts[0].name, "AlmiOET"); assert.equal(s.facts.length, FACT_PRODUCTS.length);
-  assert.deepEqual(s.red.map((r) => [r.collector, r.code]), [["facts", "NO_RUN"], ["dates", "NO_RUN"]], "the keyword collector is well; the country-facts and test-dates collectors never ran — said, never silent (RR-333: every collector has its alert)");
+  assert.deepEqual(s.red.map((r) => [r.collector, r.code]), [["facts", "NO_RUN"], ["dates", "NO_RUN"], ["facts", "TOO_SLOW"]], "RR-474: nothing collected yet, so the first 30 of every product are more than 30 days away · the keyword collector is well; the country-facts and test-dates collectors never ran — said, never silent (RR-333: every collector has its alert)");
   assert.equal(s.week.keywords, 150000);
 });
 

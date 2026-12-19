@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_QUEUE } from "../site/queue.mjs";
 import { queueNow, QUEUE_KEY } from "../site/owner-status.mjs";
 import { visibilityPages, VIS_GROUPS } from "../desktop/visibility-pages.mjs";
-import { FACT_PRODUCTS } from "../desktop/product-facts.mjs";
+import { FACT_PRODUCTS, PRODUCT_FACTS } from "../desktop/product-facts.mjs";
 import { DEFAULT_SEEDS } from "../site/kw-seeds.mjs";
 import { memoryStore } from "../site/kw-store.mjs";
 import { cfMemoryStore } from "../site/cf-store.mjs";
@@ -24,7 +24,9 @@ test("D · RR-333: AlmiVisibility SECOND in the queue (a queue the owner saved b
   K.m.set(QUEUE_KEY, JSON.stringify({ products: ["cv", "oet", "visibility"], countries: [], rr333: true, rr362: true }));
   assert.deepEqual((await queueNow(K.kv)).products.slice(0, 3), ["cv", "oet", "visibility"], "his own later order is kept");
   assert.match(DEFAULT_SEEDS, /product:visibility \| AlmiVisibility \| keyword research tool, free seo checker, website audit, seo site checker, ai search visibility, rank in chatgpt/);
-  assert.equal(FACT_PRODUCTS.includes("visibility"), false, "software: no country five-part pages");
+  /* RR-474 item 13 (owner, 19 Dec 2026: AlmiVisibility is added everywhere the products are listed) REPLACES "not in FACT_PRODUCTS" — still software: its questions, no five-part country pages */
+  assert.equal(FACT_PRODUCTS.includes("visibility"), true); assert.deepEqual([...PRODUCT_FACTS.visibility.parts], ["questions"], "software: no country five-part pages");
+  for (const s of ["seo tool", "ai seo", "rank on google", "youtube seo", "tiktok seo", "instagram seo", "keyword finder"]) assert.ok(DEFAULT_SEEDS.split("\n").find((l) => l.startsWith("product:visibility")).includes(s), `the owner's seed: ${s}`);
 });
 
 test("D · RR-333: AlmiVisibility's own page families — ready / waiting / why from collected data only; locations where demand is shown", async () => {

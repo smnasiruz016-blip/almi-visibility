@@ -15,7 +15,7 @@ import { BADGE as MS_BADGE } from "./ms-store.mjs"; // RR-409
 import { articleHtml, ARTICLE_PRODUCTS } from "./articles.mjs";
 import { publishToWordPress, wpConfigured, WP_KEYS, todayArticle } from "./wp-publish.mjs"; // RR-344
 import { testableUrl, runFreeTest, dailyLimiter } from "./free-test.mjs";
-import { checkLead, testRecord, siteStore, adminSessions, dailyCounts, leadsCsv, KEY_NAMES } from "./leads.mjs";
+import { keep, isVisit, visitTotals, checkLead, testRecord, siteStore, adminSessions, dailyCounts, leadsCsv, KEY_NAMES } from "./leads.mjs";
 import { reportEmail, sendEmail, sendingOn, EMAIL_KEY_NAMES } from "./email.mjs";
 import { createCheckout, BILLING_KEY_NAMES, portalSession, PORTAL_CONFIG_NAME, ensurePortalConfig, portalStatus } from "./billing.mjs";
 import { applyEvent, signedLicence, ownerRecord, verifyRouterSignature, verifyStripeSignature, ROUTER_KEY_NAME, KEY_NAMES as LICENCE_KEYS, PRICE_ENV } from "../services/licence/service.mjs";
@@ -125,7 +125,7 @@ export const SITE_MEDIA = Object.freeze({ "/img/app-home.jpg": { file: "img/app-
 /** RR-338 · a third: "sales" = everything public-lite has, PLUS selling (SALES_PATHS, served by the full handler). */
 export const modeOf = (env = process.env, mode = null) => { const m = mode ?? env.VISIBILITY_SITE_MODE ?? (env.VERCEL ? "public-lite" : "full"); return m === "full" || m === "sales" ? m : "public-lite"; };
 /* RR-338 · the selling routes the sales site adds to public-lite (admin, the old free test and unsubscribe stay hidden) */
-export const SALES_PATHS = Object.freeze({ GET: ["/pricing", "/download", "/download/AlmiVisibility-Setup.exe", "/buy/success", "/v1/licence", "/manage"], POST: ["/api/billing/checkout", "/api/webhooks/stripe", "/manage", "/v1/manage", "/v1/licence"] }); // RR-342: the licence check, key in the body
+export const SALES_PATHS = Object.freeze({ GET: ["/pricing", "/download", "/download/AlmiVisibility-Setup.exe", "/buy/success", "/v1/licence", "/manage", "/unsubscribe" /* RR-474: each report email carries it */], POST: ["/unsubscribe", "/api/billing/checkout", "/api/webhooks/stripe", "/manage", "/v1/manage", "/v1/licence"] }); // RR-342: the licence check, key in the body
 export const isSalesPath = (method, path) => (SALES_PATHS[method] ?? []).includes(path) || (method === "GET" && /^\/updates\/(manifest\.json|packages\/[\w.-]+)$/.test(path));
 
 export function createApp({ env = process.env, dataDir = join(HERE, "..", ".site-data"), setupFile = null, now = () => Date.now(), fetchImpl = fetch, freeTest = runFreeTest, mode = null, kvFetch = fetch, resolve = null, adsFetch = fetch, kwStore = null, apStore = null /* RR-386 */, sleep = null, cfStore = null, cfReader = null, cfAi = null, gscFetch = null, stripeFetch = null, wpFetch = null, titleAi = null, creatorAi = null, ytFetch = null, seoStore = null, tpFetch = null, tpReader = null, emailFetch = null, finderPublicForOldTests = false /* never passed by the live function */ } = {}) {
@@ -399,6 +399,7 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
   const preview = legalPreview(env), dns = resolve ? { resolve } : {};
   const who = (req) => String(req.headers["x-real-ip"] ?? "").trim() || String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket?.remoteAddress || "unknown";
   const owner = (req) => isOwner(req, env, now());
+  const emailOn = () => Boolean(sales && adminStore && sendingOn(env)); // RR-474: an email is asked for only while a report can really be sent
   /* each form gets its own one-use ticket */
   const home = async (req, o = {}) => {
     let ticket = null, finderTicket = null;
@@ -409,9 +410,10 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
     /* RR-348 (owner): the Download button high on the home — the Store once it is set, else the latest Setup (VISIBILITY_SETUP_URL), else the page */
     /* 🔴 RR-409: Microsoft's Store badge always; the installer (the second choice) only when it can be downloaded */
     const installer = httpsUrl(env[SITE_KEY_NAMES.setupUrl]) ? "/download/AlmiVisibility-Setup.exe" : null;
-    return P.liteHome({ sales, installer, scoreOn: Boolean(ticket), ticket, owner: owner(req) || finderPublicForOldTests, ...o, finder: { on: Boolean(finderTicket), ticket: finderTicket, ...(o.finder ?? {}) }, title: { on: Boolean(titleTicket), ticket: titleTicket, ...(o.title ?? {}) } });
+    return P.liteHome({ emailOn: emailOn(), sales, installer, scoreOn: Boolean(ticket), ticket, owner: owner(req) || finderPublicForOldTests, ...o, finder: { on: Boolean(finderTicket), ticket: finderTicket, ...(o.finder ?? {}) }, title: { on: Boolean(titleTicket), ticket: titleTicket, ...(o.title ?? {}) } });
   };
   const published = () => [...["/privacy", "/terms"].filter((p) => (p === "/privacy" ? P.privacy() : P.terms()) !== null), ...(sales ? ["/pricing", "/download", ...Object.keys(P.HELP)] : [])]; // RR-353: the help guides
+  const visitPaths = () => new Set(["/", ...published()]); // RR-474
   const groupNames = async () => { try { return (await currentGroups(db)).groups; } catch { return []; } };
   /* RR-331 · the one-line summary of the other collectors on each owner page (keywords today, first 15, questions, test dates, Search Console) */
   const summaryOf = async ({ all = null, first15 = null } = {}) => {
@@ -425,17 +427,19 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
   };
   const ownerPage = async (o = {}) => {
     const d = new Date(now()).toISOString().slice(0, 10);
-    let counts = null, usage = null, last = null, list = null, dbError = null;
+    let counts = null, usage = null, last = null, list = null, dbError = null, weekly = null;
+    /* RR-474 item 15 · the weeks since the start, counted once a day (it reads every stored run) */
+    if (db?.weekly) { const k = `av:kw:weekly:${d}`; try { const [w] = kv ? await kv.run([["GET", k]]) : [null]; weekly = w ? JSON.parse(w) : await db.weekly(); if (!w && kv) await kv.run([["SET", k, JSON.stringify(weekly), "EX", 86400]]); } catch { weekly = null; } }
     if (db) { try { counts = await db.counts(d); list = await db.seedList(); } catch { dbError = "The keyword database could not be read just now."; } }
     if (ads) { try { usage = await ads.usage(); } catch { usage = null; } }
     if (kv) { try { const [l] = await kv.run([["GET", "av:collector:last"]]); last = l ? JSON.parse(l) : null; } catch { last = null; } }
     /* RR-329: what matters first on his phone — red lines, this week, progress, ETA, spend, the database */
-    let status = null; try { status = await ownerStatus({ kv, db, cf, env, now }); } catch { status = null; }
+    let status = null; try { status = await ownerStatus({ kv, db, cf, env, now, allUsdToday: await collectorsSpentToday({ seo, cf, kv, today: d }).then((x) => x.total).catch(() => null) }); } catch { status = null; }
     /* RR-342 (owner: the button "showed no visible result"): the Manage-plan portal's state, read-only from Stripe, beside its button */
     const portal = o.portal ?? (env[BILLING_KEY_NAMES.stripeSecret] ? await portalStatus({ env, fetchImpl: stripeFetch ?? fetch }) : null);
     /* RR-344 A3 · today's article in one line: published (its link) · ready — approve · none today, and why */
     let article = null; if (cf?.articles) { try { article = todayArticle({ articles: await cf.articles(), today: d, aiOn: aiConfigured(env), blogOn: wpConfigured(env) }); } catch { article = null; } }
-    return P.ownerPage({ article, portal, portalPressed: Boolean(o.portal), launch: launchVarsOf(env), /* RR-337 */ licenceKey: publicKeyState(env), /* RR-327 */ connected: Boolean(ads?.configured()), missing: ads ? ads.missing() : ["KV_REST_API_URL", "KV_REST_API_TOKEN"], dbOn: Boolean(db), dbError, counts, usage, last, groups: db ? await groupNames() : [], seedText: list?.text ?? DEFAULT_SEEDS, seedAt: list?.at ?? null, status, names: PRODUCT_NAMES, summary: await summaryOf(), ...o });
+    return P.ownerPage({ weekly, article, portal, portalPressed: Boolean(o.portal), launch: launchVarsOf(env), /* RR-337 */ licenceKey: publicKeyState(env), /* RR-327 */ connected: Boolean(ads?.configured()), missing: ads ? ads.missing() : ["KV_REST_API_URL", "KV_REST_API_TOKEN"], dbOn: Boolean(db), dbError, counts, usage, last, groups: db ? await groupNames() : [], seedText: list?.text ?? DEFAULT_SEEDS, seedAt: list?.at ?? null, status, names: PRODUCT_NAMES, summary: await summaryOf(), ...o });
   };
   return async function handle(req, res) {
     const send = (code, body, type = "text/html; charset=utf-8", extra = {}) => { res.writeHead(code, { "content-type": type, ...SECURITY, ...extra }); res.end(body); };
@@ -449,6 +453,8 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
       const u = new URL(req.url, "http://127.0.0.1");
       if (req.method === "POST" && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(403, "Forbidden", "text/plain");
       const form = () => (/json/.test(req.headers["content-type"] ?? "") ? JSON.parse(body || "{}") : Object.fromEntries(new URLSearchParams(body)));
+      /* RR-474 item 16 · one more view of this page today — the owner's own browser and programs are not counted */
+      if (sales && adminStore?.addVisit && isVisit(req) && visitPaths().has(u.pathname) && !owner(req)) await keep("page view", () => adminStore.addVisit({ day: new Date(now()).toISOString().slice(0, 10), path: u.pathname }));
       /* RR-348: /?tab=tiktok (or instagram) opens the checker on that tab — the NEW band's and the TikTok + Instagram band's links */
       if (req.method === "GET" && u.pathname === "/") return send(200, await home(req, u.searchParams.has("tab") ? { title: { values: { platform: u.searchParams.get("tab") } } } : {}), undefined, { "cache-control": "no-store" });
       /* RR-348 owner change: the home's pictures — a FIXED list, files from site/img only (no path from the request reaches the disk) */
@@ -466,18 +472,26 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
       if (req.method === "GET" && u.pathname === "/sitemap.xml") return send(200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/", ...published(), ...(await ownPageSlugs({ env, fetchImpl }).catch(() => [])).map((x) => `/${x}`) /* RR-388 A2 */].map((p) => `<url><loc>${P.ORIGIN}${p}</loc></url>`).join("")}</urlset>\n`, "application/xml");
       if (req.method === "POST" && u.pathname === "/score") {
         const f = form();
-        const values = { url: typeof f.url === "string" ? f.url.slice(0, 300) : "" };
+        const values = { url: typeof f.url === "string" ? f.url.slice(0, 300) : "", email: typeof f.email === "string" ? f.email.slice(0, 254) : "" };
         const again = async (code, error) => send(code, await home(req, { error, values }), undefined, { "cache-control": "no-store" });
         if (!limits) return again(503, "The free score is being switched on. Please come back soon.");
         if (f.homepage) return again(400, "Please use the form on this page.");
+        if (emailOn()) { const e = checkLead({ email: f.email }); if (!e.ok) return again(400, e.why); }
         const tk = await limits.useTicket(f.ticket); if (!tk.ok) return again(400, tk.why);
         const t = await testableUrl(f.url, dns); if (!t.ok) return again(400, t.why);
         const take = owner(req) ? { ok: true, left: null } : await limits.take(who(req)); if (!take.ok) return again(429, take.why); // RR-326 D: the owner has no limit
         const result = await freeTest({ url: t.url, fetchImpl: publicOnly(fetchImpl, dns), deadlineMs: LITE_LIMITS.checkDeadlineMs, linksAndSecurity: true });
         /* RR-414 (owner, 24 Nov 2026: the admin panel lists "free site-test submissions with their score and date") · on the sales site the
          * test is logged — the tested site, its score, the pages read, the date (leads.mjs testRecord). NEVER the visitor or their address. */
-        if (sales && adminStore && result) { try { await adminStore.addTest(testRecord(result)); } catch { /* the visitor still gets the result */ } }
-        return send(200, await home(req, { result, left: take.left, values }), undefined, { "cache-control": "no-store" });
+        if (sales && adminStore && result) await keep("free test", () => adminStore.addTest(testRecord(result))); // RR-474: a test that cannot be stored is said in the log
+        /* RR-474 item 16 · the optional email: stored only when the visitor typed one, the full report sent to it at once (as the full site does, RR-302 decision 2) */
+        const lead = emailOn() && result ? checkLead({ email: f.email, marketing: f.marketing === "yes", testedUrl: result.url, score: result.score }).lead : null; let emailed = null;
+        if (lead) {
+          await keep("lead email", () => adminStore.addLead(lead));
+          const unsubscribeUrl = `${env.VERCEL ? P.ORIGIN : `http://${req.headers.host}`}/unsubscribe?t=${encodeURIComponent(lead.unsubToken)}`, s = await sendEmail({ to: lead.email, ...reportEmail({ result, unsubscribeUrl }), unsubscribeUrl, env, fetchImpl: emailFetch ?? fetch });
+          await keep("report sent", async () => { await adminStore.markEmailed(lead.email, lead.testedUrl, s.sent); }); emailed = { to: lead.email, sent: s.sent };
+        }
+        return send(200, await home(req, { result, left: take.left, values: { url: values.url }, emailed }), undefined, { "cache-control": "no-store" });
       }
       /* RR-347 ADD-2 · the free YouTube title checker (sales home only): the checks always; the AI titles inside the tool's daily dollar cap */
       if (sales && req.method === "POST" && u.pathname === "/title-check") {
@@ -545,10 +559,10 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
         const rowsNow = async () => { const [accounts, st] = await Promise.all([adminStore.accounts(), subsNow()]); return { rows: licenceRows({ accounts, subs: st.subs, env, now: now() }), st }; };
         const customers = async (o = {}) => { const { rows, st } = await rowsNow(); return send(o.code ?? 200, AP.adminCustomers({ view: pageOf(rows, { q: u.searchParams.get("q") ?? "", page: u.searchParams.get("page") ?? 1 }), message: o.message, error: o.error, granted: o.granted, salesWhy: st.ok ? null : st.why, today }), undefined, priv); };
         if (req.method === "GET" && u.pathname === "/admin") {
-          const [{ rows, st }, leads, tests] = await Promise.all([rowsNow(), adminStore.listLeads(), adminStore.listTests()]);
+          const [{ rows, st }, leads, tests, visits] = await Promise.all([rowsNow(), adminStore.listLeads(), adminStore.listTests(), adminStore.listVisits ? adminStore.listVisits().then(visitTotals).catch(() => null) : null]);
           let spend = null; if (cf) { try { const days = await cf.spendSince(today.slice(0, 8) + "01"); spend = { today: days.find((d) => d.day === today)?.aiUsd ?? 0, month: Math.round(days.reduce((a, d) => a + d.aiUsd, 0) * 100) / 100, cap: capsOf(env).aiUsd }; } catch { spend = null; } }
           const s = statsOf({ rows, sales: null, now: now() });
-          return send(200, AP.adminHome({ sales: st.ok ? salesOf(st.subs, now()) : null, salesWhy: st.ok ? null : st.why, licences: rows.length, activeLicences: s.licencesActive, freeLicences: s.freeLicences, leads: leads.length, tests: tests.length, spend }), undefined, priv);
+          return send(200, AP.adminHome({ sales: st.ok ? salesOf(st.subs, now()) : null, salesWhy: st.ok ? null : st.why, licences: rows.length, activeLicences: s.licencesActive, freeLicences: s.freeLicences, leads: leads.length, tests: tests.length, visits, spend }), undefined, priv);
         }
         if (req.method === "GET" && u.pathname === "/admin/customers") return customers();
         if (req.method === "GET" && u.pathname === "/admin/licences/revoke") {
@@ -840,7 +854,7 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
       if (req.method === "GET" && (u.pathname === "/cron/test-dates" || u.pathname === "/cron/search-console")) {
         if (!cronAuth()) return send(401, JSON.stringify({ ok: false }), "application/json", { "cache-control": "no-store" });
         if (!cf) return send(200, JSON.stringify({ ok: false, why: "The database is not connected." }), "application/json", { "cache-control": "no-store" });
-        const r = u.pathname === "/cron/test-dates" ? await runTestDates({ store: cf, kv, env, reader: cfReader ?? officialReader({ fetchImpl: cfFetch, on: new Date(now()).toISOString() }), ...(cfAi ? { ai: cfAi } : {}), now, queue: await queueNow(kv) })
+        const r = u.pathname === "/cron/test-dates" ? await runTestDates({ store: cf, kv, env, reader: cfReader ?? officialReader({ fetchImpl: cfFetch, on: new Date(now()).toISOString() }), ...(cfAi ? { ai: cfAi } : {}), now, queue: await queueNow(kv), otherUsd: await collectorsSpentToday({ seo, cf: null, kv, today: new Date(now()).toISOString().slice(0, 10) }).then((d) => d.total) /* RR-474 item 14 */ })
           : await runSearchConsole({ env, kv, kwStore: db, cfStore: cf, fetchImpl: gscFetch ?? fetchImpl, now });
         if (u.pathname === "/cron/test-dates") await seoAfterFacts(); // RR-360 F: a changed date raises its flag
         return send(200, JSON.stringify(r), "application/json", { "cache-control": "no-store" });

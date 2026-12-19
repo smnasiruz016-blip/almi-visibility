@@ -142,7 +142,7 @@ test("item 14: what the app searched is saved on the server; the collector does 
 
 test("item 9: AlmiWorld's products first; a client's subject only by the owner's switch, after them, inside its plan's limit", async () => {
   const who = accountHash("c1"), client = { id: "c-pets", name: "Pets", subject: "Pets", words: ["pets"], seeds: ["pets"], countries: [], languages: ["en"], jobs: ["top-pages"], owner: "client", clients: [who], planOf: { [who]: "visibility_1" }, intents: ["Pets in Ireland"], paused: false };
-  const asked = [], fetchImpl = async (_u, init) => { asked.push(JSON.parse(init.body)[0].keyword); return { json: async () => answer(1.5) }; };
+  const asked = [], fetchImpl = async (_u, init) => { asked.push(JSON.parse(init.body)[0].keyword); return { json: async () => answer(0.9) }; };
   const seo = seoMemoryStore(); await seo.putTopic(client, { at: NOW });
   const go = (e) => runTopPages({ seo, cf: noFacts, env: { ...env, [ENV_NAMES.topPagesUsd]: "50", COUNTRY_FACTS_AI_USD_PER_DAY: "100" /* RR-388 B: the all-collectors day cap raised with it for this test */, ...e }, reader: reader(), fetchImpl, now: () => Date.parse(NOW) });
   await go({}); assert.ok(!asked.includes("Pets in Ireland"), "off: a client's subject is not bought");
@@ -156,7 +156,7 @@ test("item 9: AlmiWorld's products first; a client's subject only by the owner's
   const fresh = seoMemoryStore(); await fresh.putTopic(client, { at: NOW }); await fresh.putTopic({ ...ownTopics().find((t) => t.id === "visibility"), intents: ["AlmiVisibility pricing"] }, { at: NOW });
   asked.length = 0; await runTopPages({ seo: fresh, cf: noFacts, env: { ...env, [ENV_NAMES.topPagesUsd]: "50", [ENV_NAMES.topPagesClients]: "1", COUNTRY_FACTS_AI_USD_PER_DAY: "100" }, reader: reader(), fetchImpl, now: () => Date.parse(NOW) });
   assert.ok(asked.indexOf("AlmiVisibility pricing") >= 0 && asked.indexOf("AlmiVisibility pricing") < asked.indexOf("Pets in Ireland"), `own first: ${asked}`);
-  assert.equal(await fresh.accountSpend(NOW.slice(0, 7), who), 1.5, "the search is booked on its client");
+  assert.equal(await fresh.accountSpend(NOW.slice(0, 7), who), 0.9, "the search is booked on its client");
 });
 
 const fact = (key, status, value, o = {}) => ({ key, country: "Egypt", part: "rules", kind: "attestation", value, sourceUrl: "https://hcch.example.org/", readOn: "2026-10-26", status, proposedBy: "official", aiWritten: false, ...o });

@@ -88,7 +88,7 @@ export function refusedWhy(target, status, body = {}, what = null) {
   const msg = String(body?.message ?? body?.code ?? ""), none = " Nothing was published.";
   if (target?.kind === "github") {
     const repo = target.repo ?? "your repository", branch = target.branch || "main";
-    if (status === 401) return `GitHub says your token is not valid or has expired — make a new token on GitHub (Settings → Developer settings → Personal access tokens), give it "Contents: Read and write" for ${repo}, and paste it in Publish settings.${none}`;
+    if (status === 401) return `GitHub says your token is not valid or has expired — make a new token on GitHub (Settings → Developer settings → Personal access tokens), give it "Contents: Read and write" for ${repo}, and paste it in App settings → GitHub token (one for all products), or in this product's Publish settings.${none}`;
     /* 🔴 RR-373 item 4: 403 is two things: said which */
     if (status === 429 || (status === 403 && /rate limit/i.test(msg))) return `GitHub's limit on how fast a token may write was reached: your token is fine. Wait about an hour, then press Publish all ready: it goes on from where it stopped.${none}`;
     if (status === 403) return `Your token cannot write files in ${repo} — on GitHub, give the token "Contents: Read and write" permission for this repository, then paste it again in Publish settings.${none}`;
@@ -451,7 +451,7 @@ export async function testGithubConnection({ target, key, fetchImpl = fetch, all
   const api = testBase ?? "https://api.github.com", repo = target?.repo ?? "your repository", branch = target?.branch ?? "main", rows = [], gh = ghHeaders(key), send = caller({ target, fetchImpl, allowLocal });
   const row = (check, ok, r, line) => { rows.push({ check, ok, status: r?.status ?? null, message: r?.ok ? null : r?.message || null, line }); return ok; };
   const done = (ok, line) => ({ ok, rows, line, ...(rows.expires ? { expires: rows.expires } : {}) });
-  if (!key) { row("token", false, null, "No token is saved. Paste it in Publish settings and press Save."); return done(false, rows[0].line); }
+  if (!key) { row("token", false, null, "No token is saved. Paste one for all products in App settings → GitHub token, or one for this product in Publish settings, and press Save."); return done(false, rows[0].line); }
   if (/[^\x21-\x7e]/.test(key)) { row("token", false, null, "The saved token holds a hidden character. Copy it again from GitHub, paste it here and press Save."); return done(false, rows[0].line); }
   const rate = "GitHub's limit on how fast a token may call it was reached: your token is not the problem. Wait about an hour and test again.";
   const a = await send(`${api}/repos/${repo}`, { method: "GET", headers: gh });

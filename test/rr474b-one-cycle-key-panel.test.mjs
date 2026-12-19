@@ -89,22 +89,28 @@ test("1(b) · the Autopilot screen names the chosen mode and switches it with on
 });
 
 /* ── the real app ── */
-const listen = (h, ip = "127.0.0.1") => new Promise((ok) => { const s = createServer(h); s.listen(0, ip, () => ok({ s, url: `http://${ip}:${s.address().port}` })); });
+/* four products need four site addresses (one product per website), and macOS answers on 127.0.0.1 only: there these five are skipped, said so, and Windows and Linux hold them */
+const APP = { timeout: 180000, skip: process.platform === "darwin" ? "macOS has no 127.0.0.2 to 127.0.0.4" : false };
+const listen = (h, ip = "127.0.0.1") => new Promise((ok, no) => { const s = createServer(h); s.once("error", no); s.listen(0, ip, () => ok({ s, url: `http://${ip}:${s.address().port}` })); });
 /** the app with four products whose Autopilot is on, and a stand-in for Anthropic that refuses every key but one */
-async function inApp(fn, { fault = null, tick = false } = {}) {
+/* Node 24.15.0 aborts inside its own network code now and then on the owner's machine (0xC0000409, RR-372; the shipped app carries another, pinned Node): that exit alone, and only once, starts over */
+const inApp = (fn, o) => inAppOnce(fn, o).catch((e) => { if (/the app ended \(3221226505\)/.test(e.message)) return inAppOnce(fn, o); throw e; });
+async function inAppOnce(fn, { fault = null, tick = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "rr474b-app-")), kp = generateKeyPairSync("ed25519"); writeFileSync(join(dir, "licence-public.pem"), kp.publicKey.export({ type: "spki", format: "pem" }));
   const asked = { models: 0, messages: 0 }, A = await listen((q, r) => { const models = q.url.includes("/models"); asked[models ? "models" : "messages"]++; q.resume(); r.setHeader("content-type", "application/json"); const good = q.headers["x-api-key"] === "sk-fake-good-rr474b"; r.statusCode = good ? 200 : 401; setTimeout(() => r.end(JSON.stringify(good ? { data: [], content: [{ type: "text", text: "{}" }], usage: {} } : { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } })), models ? 1500 : 0); /* the key is asked about first, slowly: the first cycle is still at work when the second start comes */ });
   /* the site answers slowly, so a cycle is still at work when the next start comes */
   const Cs = await Promise.all([1, 2, 3, 4].map((n) => listen((q, r) => { setTimeout(() => { r.setHeader("content-type", "text/html"); r.end("<!doctype html><title>ExamApp</title><h1>ExamApp</h1>"); }, 400); }, `127.0.0.${n}`)));
   const { makeOwnerLicence } = await import("../services/licence/service.mjs");
   writeFileSync(join(dir, "config.json"), JSON.stringify({ testSecretsInMemory: true, testAiKeyCheck: true, testAllowLocalSites: true, testOffline: true, keysDir: dir, owner: makeOwnerLicence({ privateKeyPem: kp.privateKey.export({ type: "pkcs8", format: "pem" }), now: Date.now() }), licenceUrl: "http://127.0.0.1:9/", updateChannelUrl: "http://127.0.0.1:9/", autopilotServerUrl: "http://127.0.0.1:9/", aiApiBase: A.url, toasts: false, ...(tick ? { testAutopilotTick: true, autopilotFirstMs: 12000, testAutopilotNextMs: 50 } : {}) }));
-  const p = spawn(process.execPath, ["--import", pathToFileURL(join(REPO, "test", "helpers", "rr474b-fault.mjs")).href, join(REPO, "desktop", "main.mjs"), `--data=${dir}`], { stdio: "ignore", windowsHide: true, env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_API_KEY$|_TOKEN$|PASSWORD/.test(k))), ANTHROPIC_API_KEY: "sk-fake-old-refused", RR474B_FAULT: fault ? JSON.stringify(fault) : "" } });
+  const p = spawn(process.execPath, ["--import", pathToFileURL(join(REPO, "test", "helpers", "rr474b-fault.mjs")).href, join(REPO, "desktop", "main.mjs"), `--data=${dir}`], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_API_KEY$|_TOKEN$|PASSWORD/.test(k))), ANTHROPIC_API_KEY: "sk-fake-old-refused", RR474B_FAULT: fault ? JSON.stringify(fault) : "" } });
+  let said = ""; p.stderr.on("data", (d) => { said = (said + d).slice(-3000); });
   try {
     for (let i = 0; i < 200 && !existsSync(join(dir, "run.json")); i++) await new Promise((r) => setTimeout(r, 100)); assert.ok(existsSync(join(dir, "run.json")), "the app did not start");
-    const url = `http://127.0.0.1:${JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).port}`, post = (x, o) => fetch(url + x, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) }).then((r) => r.json()), get = (x) => fetch(url + x).then((r) => r.json()), ids = [];
+    const url = `http://127.0.0.1:${JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).port}`, post = (x, o) => fetch(url + x, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) }).then((r) => r.json()), /* a busy app may drop an idle connection (ECONNRESET): asked once more; an app that died fails the second time too */ get = (x) => fetch(url + x).catch(() => fetch(url + x)).then((r) => r.json()), ids = [];
     for (const [i, n] of ["Alpha", "Beta", "Gamma", "Delta"].entries()) { const id = (await post("/api/products", { name: n, site: Cs[i].url, goal: { grow: "website", hasWebsite: true } })).product?.id; assert.ok(id, n); ids.push(id); await post(`/api/products/${id}/setup`, { id: "aiConnection", value: { provider: "anthropic" } }); await post(`/api/products/${id}/autopilot`, { mode: "autopilot" }); }
     return await fn({ dir, post, get, ids, asked, until: async (f, ms = 60000) => { const t0 = Date.now(); for (;;) { const x = await f(); if (x) return x; if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 60)); } } });
-  } finally { p.kill(); for (const x of [A, ...Cs]) { x.s.closeAllConnections?.(); x.s.close(); } await new Promise((r) => setTimeout(r, 200)); rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+  } catch (e) { /* the app's own last words, when it died */ await new Promise((r) => setTimeout(r, 500)); if (p.exitCode !== null || p.signalCode) throw new Error(`${e.message} | the app ended (${p.exitCode ?? p.signalCode}): ${said}`); if (e.cause) e.message += ` | ${e.cause.code ?? e.cause.message}`; throw e; }
+  finally { p.kill(); for (const x of [A, ...Cs]) { x.s.closeAllConnections?.(); x.s.close(); } await new Promise((r) => setTimeout(r, 200)); rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }
 const runs = (dir, id) => { try { return JSON.parse(readFileSync(join(dir, "products", id, "autopilot-runs.json"), "utf8")); } catch { return []; } };
 const buttons = (x) => inApp(async ({ dir, post, get, ids, asked, until }) => {
@@ -118,12 +124,12 @@ const buttons = (x) => inApp(async ({ dir, post, get, ids, asked, until }) => {
   assert.ok(!(await K("sk-fake-good-rr474b")).refused); assert.equal((await get("/api/jobs")).ai, null);
   const again = await R(a, { wait: true }); assert.equal(again.aiStopped ?? null, null); assert.ok(again.steps.find((s) => s.key === "answers").notRun !== true);
 }, x);
-test("IN THE APP · a second start joins or is refused; the refused key is said in red, stops the AI steps, and a good key clears it", { timeout: 180000 }, () => buttons());
-test("IN THE APP · RED: the old lock (one per product) lets two run together", { timeout: 180000 }, () => red(() => buttons({ fault: { file: "/desktop/autopilot.mjs", from: "    ask: (id) => (!now ? { ok: true }", to: "    ask: (id) => (!now || now.id !== id ? { ok: true }" } }), /two cycles ran together/));
-test("IN THE APP · RED: without the red line handed to the cycle, the refused key goes unsaid", { timeout: 180000 }, () => red(() => buttons({ fault: { file: "/desktop/main.mjs", from: "aiStop: () => (usesClaude(id) ? AI_KEY.line() : null),", to: "aiStop: () => null," } }), /the refused key went unsaid/));
+test("IN THE APP · a second start joins or is refused; the refused key is said in red, stops the AI steps, and a good key clears it", APP, () => buttons());
+test("IN THE APP · RED: the old lock (one per product) lets two run together", APP, () => red(() => buttons({ fault: { file: "/desktop/autopilot.mjs", from: "    ask: (id) => (!now ? { ok: true }", to: "    ask: (id) => (!now || now.id !== id ? { ok: true }" } }), /two cycles ran together/));
+test("IN THE APP · RED: without the red line handed to the cycle, the refused key goes unsaid", APP, () => red(() => buttons({ fault: { file: "/desktop/main.mjs", from: "aiStop: () => (usesClaude(id) ? AI_KEY.line() : null),", to: "aiStop: () => null," } }), /the refused key went unsaid/));
 const timer = (x) => inApp(async ({ dir, get, ids, until }) => {
   let most = 0; const all = await until(async () => { const n = (await get("/api/jobs")).jobs.filter((j) => j.running && j.kind === "autopilot").length; most = Math.max(most, n); return ids.every((id) => runs(dir, id).length) ? true : null; }, 90000);
   assert.ok(most <= 1, `${most} cycles ran together`); assert.ok(all, "a due product never had its turn"); for (const id of ids) assert.equal(runs(dir, id).length, 1);
 }, { ...x, tick: true });
-test("IN THE APP · the timer: four due products run one after the other, each once", { timeout: 180000 }, () => timer());
-test("IN THE APP · RED: the old timer starts all four at once", { timeout: 180000 }, () => red(() => timer({ fault: { file: "/desktop/main.mjs", from: "  const next = nextDue(rows); if (!next || await serverCycle() || AP.busy()) return;", to: "  for (const x of rows) cycleNow(x.id, { approved: false, where: \"app\" }).catch(() => null); const next = null; if (!next) return;" } }), /[2-4] cycles ran together/));
+test("IN THE APP · the timer: four due products run one after the other, each once", APP, () => timer());
+test("IN THE APP · RED: the old timer starts all four at once", APP, () => red(() => timer({ fault: { file: "/desktop/main.mjs", from: "  const next = nextDue(rows); if (!next || await serverCycle() || AP.busy()) return;", to: "  for (const x of rows) cycleNow(x.id, { approved: false, where: \"app\" }).catch(() => null); const next = null; if (!next) return;" } }), /[2-4] cycles ran together/));

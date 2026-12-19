@@ -642,12 +642,13 @@ async function cycleNow(id, { approved, where }) {
 }
 /** while the app is open: a due product's cycle runs here too (the server's runner does it while the computer is off) */
 /* 🔴 RR-474b: one product, then the next that is due — never all of them at once. A product stopped by a refused key is due again as soon as a new key is saved */
-async function autopilotTick() {
+async function autopilotTick() { try { await tickOnce(); } catch (e) { writeLastError(DATA, "autopilot", e); } } /* nothing the timer meets may stop the app: the next tick tries again */
+async function tickOnce() {
   if ((CONFIG.testSecretsInMemory === true && CONFIG.testAutopilotTick !== true) || AP.busy()) return;
   const rows = []; for (const p of store.list()) { try { const st = apRead(p.id); if (st.server?.on && CONFIG.autopilotLocal !== true) continue; rows.push({ id: p.id, st, tried: AP_TRIED.get(p.id) ?? 0, again: st.mode === MODES.AUTO && st.last?.aiStopped === true && !AI_KEY.state() && usesClaude(p.id) }); } catch { /* a product without its folder */ } }
   const next = nextDue(rows); if (!next || await serverCycle() || AP.busy()) return;
   AP_TRIED.set(next.id, Date.now());
-  try { const r = await runAutopilot(next.id, { where: "app" }); if (!r?.busy) setTimeout(autopilotTick, Number.isInteger(CONFIG.testAutopilotNextMs) ? CONFIG.testAutopilotNextMs : 5000).unref(); } catch (e) { writeLastError(DATA, "autopilot", e); }
+  const r = await runAutopilot(next.id, { where: "app" }); if (!r?.busy) setTimeout(autopilotTick, Number.isInteger(CONFIG.testAutopilotNextMs) ? CONFIG.testAutopilotNextMs : 5000).unref();
 }
 /* 🔴 RR-386 §2.4: the product kept on our server too, so its cycle runs while this computer is off (site/autopilot-server.mjs; the runner: desktop/autopilot-runner.mjs) */
 const AP_SYNC_DIR = join(DATA, "autopilot-sync"), apSyncFile = (id) => join(AP_SYNC_DIR, `${String(id).replace(/[^A-Za-z0-9_-]/g, "_")}.json`);

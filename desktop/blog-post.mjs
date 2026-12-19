@@ -11,8 +11,8 @@
  *     kept, the FAQ, the offers against the product's own claims, the posts. Pure code; the judge (desktop/blog-writer.mjs) comes after it.
  * Pure: nothing is fetched, written or published here. Generic: it names no client.
  */
-import { guaranteeIn } from "./guarantee.mjs";
-import { renderJoined } from "./joined-page.mjs";
+import { guaranteeIn } from "../src/page/guarantee.mjs";
+import { renderJoined } from "../src/page/joined-page.mjs";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -27,7 +27,7 @@ export const TONES = Object.freeze([
   Object.freeze({ id: "calm", name: "Calm", rule: "Neutral and plain. State what is true and what to do. No commands in the title." }),
   Object.freeze({ id: "confident", name: "Confident", rule: "Verdicts, and \"you\". Say which is better for this reader, and why." }),
   Object.freeze({ id: "bold", name: "Bold", rule: "Commands (\"Stop…\"), loss words (sink, cost, stop), direct verdicts, sharp contrasts." }),
-  Object.freeze({ id: "fearless", name: "Fearless", rule: "Provocation and rhetorical challenge, one-line paragraphs. \"IELTS asks you about zoos. OET asks you about your patient. Choose.\"" }),
+  Object.freeze({ id: "fearless", name: "Fearless", rule: "Provocation and rhetorical challenge, one-line paragraphs. \"One asks you about zoos. The other asks you about your own job. Choose.\"" }),
 ]);
 export const TONE_DEFAULT = "bold"; // owner, 19 Dec 2026
 export const toneOf = (id) => TONES.find((t) => t.id === id) ?? TONES.find((t) => t.id === TONE_DEFAULT);

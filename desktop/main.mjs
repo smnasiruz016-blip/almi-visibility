@@ -62,7 +62,7 @@ import { ARTICLE_DEST, EMAIL_SUMMARY, destOf, publishRefusal, todayNotice, markd
 import { homedir } from "node:os";
 import { cssVariables } from "./theme.mjs";
 import { articleSettings, settingsView, PUBLISH_MODE } from "../src/page/articles.mjs";
-import { TONES, toneOf } from "../src/page/blog-post.mjs"; // RR-474
+import { TONES, toneOf } from "./blog-post.mjs"; // RR-474
 import { professionIn } from "./page-plan.mjs";
 import { keyStore, windowsBackend, memoryBackend, KEY_NAMES, AI_PROVIDERS } from "./secrets.mjs";
 import { secureBackendFor, selfUpdates } from "./platform.mjs";

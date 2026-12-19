@@ -1,5 +1,5 @@
 /**
- * 🔴 RR-474 items 1–4, 6, 7, 8 · THE ARTICLE WRITER, on the client's own AI (owner's frozen standard, PART C; shape and gate: src/page/blog-post.mjs).
+ * 🔴 RR-474 items 1–4, 6, 7, 8 · THE ARTICLE WRITER, on the client's own AI (owner's frozen standard, PART C; shape and gate: desktop/blog-post.mjs).
  *   1 RESEARCH — the AI's web search finds pages; THE PROGRAM opens each one itself (robots obeyed) and takes from it only sentences that stand
  *     on the page, word for word or in the same meaning (country-facts standsOnPage). The facts the product already holds are used first.
  *   2 WRITE — Opus, from the numbered fact sheet only, five titles from different formulas, the client's tone (BOLD unless they chose another).
@@ -14,7 +14,7 @@ import { AI_SEARCH } from "./ai-search.mjs";
 import { costOf } from "./ai-coach.mjs";
 import { standsOnPage, numbersOf } from "./country-facts.mjs";
 import { sourceClass } from "./answer-finder.mjs";
-import { articleFaults, pickTitle, formatOf, toneOf, FORMULAS, FORMATS, COUNTED_LABEL, unitsOf, pathsOf, textAt, withText, citesIn } from "../src/page/blog-post.mjs";
+import { articleFaults, pickTitle, formatOf, toneOf, FORMULAS, FORMATS, COUNTED_LABEL, unitsOf, pathsOf, textAt, withText, citesIn } from "./blog-post.mjs";
 
 export const ARTICLE = Object.freeze({ writer: AI.model, judge: "claude-sonnet-5-5", reader: "claude-sonnet-5-5", searches: 4, pages: 9, pageChars: 14000, factsPerPage: 8, maxFacts: 46, side: 4, passAt: 10, outOf: 14, repairs: 3, worstUsd: 1.5 /* the most one article may take: a month with less left does not start one */, route: "article" });
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();

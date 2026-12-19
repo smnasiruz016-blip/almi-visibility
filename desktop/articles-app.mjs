@@ -6,7 +6,7 @@
  *   · Right before it goes, the article is checked again from its own words and facts.
  * Everything the app does (files, keys, the board, the publisher) is handed in by desktop/main.mjs.
  */
-import { articleFaults, articlePosts, formatOf, renderArticle, slugOfTitle, toneOf, unitsOf, citesIn, FORMATS, TONES } from "../src/page/blog-post.mjs";
+import { articleFaults, articlePosts, formatOf, renderArticle, slugOfTitle, toneOf, unitsOf, citesIn, FORMATS, TONES } from "./blog-post.mjs";
 import { writeArticle, heldFacts, ARTICLE } from "./blog-writer.mjs";
 import { CLAIMS_FILE, claimsOfProduct, usableClaims, claimFrom } from "./product-claims.mjs";
 import { officialHostsOf } from "./answer-finder.mjs";

@@ -5,7 +5,7 @@
  *  No technical words on screen: a key is "your YouTube key", with a short how-to. Optional steps: "Skip for now — add later". */
 import { chooseLanguages, LANGUAGES } from "../src/page/languages.mjs";
 import { articleSettings, PUBLISH_MODE } from "../src/page/articles.mjs";
-import { TONES } from "../src/page/blog-post.mjs"; // RR-474
+import { TONES } from "./blog-post.mjs"; // RR-474
 import { AI_PROVIDERS } from "./secrets.mjs";
 import { socialFrom } from "./social-links.mjs"; // RR-353
 const AI_PROVIDER_IDS = AI_PROVIDERS.map((p) => p.id);

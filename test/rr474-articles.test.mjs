@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { GUARANTEE, guaranteeIn } from "../src/page/guarantee.mjs";
 import { PROMISE as F37 } from "../src/page/draft-render.mjs";
 import { PROMISE as SITE } from "../site/articles.mjs";
-import { articleFaults, articlePosts, formatOf, titleFaults, pickTitle, renderArticle, sourcesOf, socialFaults, withText, textAt, pathsOf, TONES, TONE_DEFAULT } from "../src/page/blog-post.mjs";
+import { articleFaults, articlePosts, formatOf, titleFaults, pickTitle, renderArticle, sourcesOf, socialFaults, withText, textAt, pathsOf, TONES, TONE_DEFAULT } from "../desktop/blog-post.mjs";
 import { writeArticle, writerSystem, heldFacts, ARTICLE } from "../desktop/blog-writer.mjs";
 import { claimsOfProduct, usableClaims, claimFrom } from "../desktop/product-claims.mjs";
 import { nextQuestion, recordedQuestions } from "../desktop/articles-app.mjs";

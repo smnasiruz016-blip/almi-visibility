@@ -25,9 +25,32 @@ export const STEPS = Object.freeze([
   ["newPages", "New pages"], ["answers", "Find answers"], ["truth", "Check every new line"], ["rebuild", "Rebuild the pages that changed"],
   ["gate", "Publish gate"], ["goLive", "Go live"], ["liveScan", "Scan the live site"], ["engines", "Tell Google and Bing"], ["links", "Links"] /* RR-429: once a week the real search; every day the same numbers */, ["report", "Report"],
 ].map(([key, name]) => Object.freeze({ key, name })));
+/* 🔴 RR-474b: the steps that work with the client's AI, and the steps that stand on their result: with a refused key neither runs */
+export const AI_STEPS = Object.freeze(["newPages", "answers", "truth", "links"]), AFTER_AI = Object.freeze(["rebuild", "gate", "goLive", "engines"]);
+export const NOT_CHECKED = "Not run: without your AI the new lines could not be checked, so nothing was changed on your site.";
 
 export const apState = (raw) => ({ mode: raw?.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, since: raw?.since ?? null, last: raw?.last ?? null, next: raw?.next ?? null, lease: raw?.lease ?? null, server: raw?.server ?? null });
 export const isDue = (st, now = Date.now()) => st.mode === MODES.AUTO && (!st.last?.on || now - Date.parse(st.last.on) >= EVERY_MS - 5 * 60000) && !(st.lease && Date.parse(st.lease.until) > now);
+
+/**
+ * 🔴 RR-474b (owner, 19 Dec: "today 4 ran together") · ONE CYCLE AT A TIME IN THE WHOLE APP. The lock was one per product, and the timer started
+ * every due product at once. A second start for the same product joins the running one; for another product it is refused, in plain words.
+ */
+export function oneCycle({ nameOf = (id) => id } = {}) {
+  let now = null;
+  return Object.freeze({
+    busy: () => (now ? { id: now.id, name: nameOf(now.id) } : null),
+    running: (id) => now?.id === id,
+    ask: (id) => (!now ? { ok: true } : now.id === id ? { ok: false, joined: true, line: `A cycle for ${nameOf(id)} is already running: you are following it. No second one was started.` } : { ok: false, other: now.id, line: `Autopilot is working on ${nameOf(now.id)} now. Only one cycle runs at a time: ${nameOf(id)} can start when it is done.` }),
+    /** taken at once, before anything is waited for; false = someone else has it */
+    take(id) { if (now) return false; let done; const ended = new Promise((r) => { done = r; }); now = { id, ended, done }; return true; },
+    release(id, result = null) { if (now?.id !== id) return; const d = now.done; now = null; d(result); },
+    /** the running cycle's end, for one who joined it */
+    ended: (id) => (now?.id === id ? now.ended : Promise.resolve(null)),
+  });
+}
+/** which due product goes next: the one that waited longest (its last cycle, or its last try when that broke off) */
+export const nextDue = (rows, now = Date.now()) => rows.filter((r) => isDue(r.st, now) || r.again === true).sort((a, b) => Math.max(Date.parse(a.st.last?.on ?? 0) || 0, a.tried ?? 0) - Math.max(Date.parse(b.st.last?.on ?? 0) || 0, b.tried ?? 0))[0] ?? null;
 
 /** the whole job's cost, before it starts: paid parts in order; the parts that fit the budget left, the rest named for next month */
 export function costPlan(parts, leftUsd) {
@@ -43,15 +66,19 @@ const round = (x) => Math.round((Number(x) || 0) * 10000) / 10000;
  * One cycle. steps: { [key]: async (ctx) => { ok, line, usd?, held?: [{ url, why }], data? } }; estimate: async () => [{ name, usd, divisible?, unitUsd?, units? }];
  * budget: { left } (the Monthly AI limit minus this month's spend); approved: the client's one yes (Show me first) — Autopilot needs none.
  */
-export async function runCycle({ mode, steps, estimate, budget, approved = false, save = () => {}, now = () => Date.now(), where = "app" }) {
+export async function runCycle({ mode, steps, estimate, budget, approved = false, save = () => {}, now = () => Date.now(), where = "app", aiStop = () => null }) {
   const cycle = { on: new Date(now()).toISOString(), where, mode, steps: [], usd: 0 };
   const cost = costPlan(await estimate().catch(() => []), budget.left); cycle.cost = { total: cost.total, run: cost.runUsd, left: cost.left, line: cost.line, later: cost.later.map((p) => p.name) };
   if (mode !== MODES.AUTO && !approved) return { ...cycle, ok: false, waiting: true, line: `${cost.line} Press Start to run it.` };
   const ctx = { cost, allowUsd: cost.runUsd, results: {}, startedOn: cycle.on };
   for (const s of STEPS) {
+    const ai = AI_STEPS.includes(s.key); if (ai || AFTER_AI.includes(s.key)) cycle.aiStopped ??= aiStop() ?? undefined;
+    if (cycle.aiStopped && (ai || AFTER_AI.includes(s.key))) { cycle.steps.push({ key: s.key, name: s.name, ok: false, notRun: true, line: ai ? cycle.aiStopped : NOT_CHECKED }); save(cycle); continue; }
     const fn = steps[s.key]; if (!fn) { cycle.steps.push({ key: s.key, name: s.name, ok: true, skipped: true, line: "Not for this site." }); continue; }
     const t0 = now(); let r;
     try { r = await fn(ctx); } catch (e) { r = { ok: false, line: `Stopped by an error: ${String(e?.message ?? e).slice(0, 160)}` }; }
+    /* refused while this step was at work: what it counted is not a result */
+    if (ai) { const stop = aiStop(); if (stop) { cycle.aiStopped = stop; r = { ...r, ok: false, line: stop }; } }
     ctx.results[s.key] = r; cycle.usd = round(cycle.usd + (Number(r?.usd) || 0));
     cycle.steps.push({ key: s.key, name: s.name, ok: r?.ok !== false, line: r?.line ?? "", seconds: Math.round((now() - t0) / 1000), ...(r?.usd ? { usd: round(r.usd) } : {}), ...(r?.held?.length ? { held: r.held.slice(0, 200) } : {}), ...(r?.data ? { data: r.data } : {}) });
     save(cycle);
@@ -72,7 +99,7 @@ export function weeklyReport(runs, { since, now = Date.now(), budget }) {
   const added = week.reduce((n, r) => n + (Number(step(r, "newPages")?.data?.made) || 0), 0), live = week.reduce((n, r) => n + (Number(step(r, "goLive")?.data?.pages) || 0), 0), indexedNow = last ? step(last, "rebuild")?.data?.forGoogle ?? null : null, inGoogle = last ? step(last, "engines")?.data?.inGoogle ?? null : null;
   const held = new Map(); for (const r of week) for (const s of r.steps ?? []) for (const h of s.held ?? []) held.set(h.url ?? h.why, h.why);
   const usd = round(week.reduce((t, r) => t + (Number(r.usd) || 0), 0));
-  const lines = [`Your week (${new Date(since).toISOString().slice(0, 10)} to ${new Date(now).toISOString().slice(0, 10)}): ${week.length} cycle${week.length === 1 ? "" : "s"} ran by themselves.`,
+  const lines = [last?.aiStopped ? `ACTION NEEDED: ${last.aiStopped}` : null, `Your week (${new Date(since).toISOString().slice(0, 10)} to ${new Date(now).toISOString().slice(0, 10)}): ${week.length} cycle${week.length === 1 ? "" : "s"} ran by themselves.`,
     `Pages added: ${added}. Pages taken live: ${live}.`, indexedNow === null ? null : `Pages for Google now (6 or more checked answers): ${indexedNow}.`, inGoogle === null ? "Pages in Google: connect Search Console to see it." : `Pages in Google: ${inGoogle}.`,
     held.size ? `Pages held (${held.size}): ${[...held].slice(0, 8).map(([u, w]) => `${u} — ${w}`).join("; ")}${held.size > 8 ? "; …" : ""}.` : "No page was held.",
     `Money: ${usd.toFixed(2)} this week; your monthly limit is ${Number(budget?.cap ?? 0).toFixed(2)}, ${Number(budget?.left ?? 0).toFixed(2)} left this month.`,

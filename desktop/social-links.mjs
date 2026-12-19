@@ -11,6 +11,7 @@
 export const SOCIAL_NETWORKS = Object.freeze([
   Object.freeze({ id: "facebook", name: "Facebook Page", hosts: ["facebook.com", "fb.com"], home: "https://www.facebook.com/", share: (url) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` }),
   Object.freeze({ id: "linkedin", name: "LinkedIn", hosts: ["linkedin.com"], home: "https://www.linkedin.com/feed/", share: (url) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}` }),
+  Object.freeze({ id: "pinterest", name: "Pinterest", hosts: ["pinterest.com", "pinterest.co.uk", "pinterest.ca"], home: "https://www.pinterest.com/pin-creation-tool/", share: (url, text) => `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&description=${encodeURIComponent(String(text).split("\n\nBoard:")[0])}` }), // RR-474 item 8
   Object.freeze({ id: "instagram", name: "Instagram", hosts: ["instagram.com"], home: "https://www.instagram.com/", share: null }),
   Object.freeze({ id: "tiktok", name: "TikTok", hosts: ["tiktok.com"], home: "https://www.tiktok.com/upload", share: null }),
   Object.freeze({ id: "x", name: "X", hosts: ["x.com", "twitter.com"], home: "https://x.com/compose/post", share: (url, text) => `https://x.com/intent/tweet?text=${encodeURIComponent(text)}` }),
@@ -39,12 +40,12 @@ export function socialFrom(v = {}) {
 export function socialShare({ post, links = {}, url = null }) {
   const checked = post?.posts ?? [];
   if (!checked.length) return [];
-  const fb = checked.find((p) => p.network === "Facebook") ?? checked[0], li = checked.find((p) => p.network === "LinkedIn") ?? fb;
+  const fb = checked.find((p) => p.network === "Facebook") ?? checked[0], li = checked.find((p) => p.network === "LinkedIn") ?? fb, pin = checked.find((p) => p.network === "Pinterest") ?? fb;
   const firstLine = (t) => String(t).split("\n")[0];
   const link = /(https?:\/\/\S+)\s*$/.exec(fb.text)?.[1] ?? "";
   const short = `${firstLine(fb.text)}\n\n${link}`.trim();
   const xText = fb.text.length <= 280 ? fb.text : short.length <= 280 ? short : link;
-  const texts = { facebook: fb.text, linkedin: li.text, instagram: fb.text, tiktok: fb.text, x: xText, youtube: li.text };
+  const texts = { facebook: fb.text, linkedin: li.text, pinterest: pin.text, instagram: fb.text, tiktok: fb.text, x: xText, youtube: li.text };
   return SOCIAL_NETWORKS.map((n) => {
     const page = links[n.id] ?? null, share = url && n.share ? n.share(url, n.id === "x" ? xText.replace(link, url) : texts[n.id]) : null;
     return { network: n.id, name: n.name, text: texts[n.id], page, open: share ?? page ?? n.home, openLabel: `Open ${n.name === "Facebook Page" ? "Facebook" : n.name}`, how: share ? "opens its share page with your page's link" : page ? "opens your page there — paste the post" : "opens the network — paste the post" };

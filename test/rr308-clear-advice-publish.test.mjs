@@ -456,7 +456,7 @@ test("D IN THE APP: Approve & Publish asks where the site is built the first tim
     /* RR-344 B · today's notice; "Where should your articles go?" (review first = my site after I approve); drafts only never publishes;
      * the export files; fully automatic sets the publishing to automatic */
     const t1 = await a.get(`/api/products/${id}/articles/today`);
-    assert.ok(["ready", "published"].includes(t1.state), JSON.stringify(t1)); assert.equal(t1.go, "site-approve"); assert.match(t1.line, /^(Today's article is ready — review and approve|Published: )/);
+    assert.equal(t1.state, "none", JSON.stringify(t1)); assert.equal(t1.go, "site-approve"); assert.match(t1.line, /^No article today — /); // RR-474: looking never writes one, and an SEO draft is no article
     const W = await a.get(`/api/products/${id}/articles/where`);
     assert.deepEqual(W.options.map((o) => o.id), ["site-approve", "site-auto", "export", "social", "drafts"]); assert.equal(W.email.state, "coming soon");
     assert.equal((await a.post(`/api/products/${id}/articles/where`, { go: "nowhere" })).http, 400);

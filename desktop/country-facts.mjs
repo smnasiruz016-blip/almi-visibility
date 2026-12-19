@@ -217,7 +217,15 @@ export const blockedSource = (u) => { const h = hostOf(u); return Boolean(h) && 
 /** a reader that refuses the blocked sites (every other call unchanged) */
 export const refuseBlocked = (reader) => (reader ? { ...reader, read: async (url, ...rest) => (blockedSource(url) ? { ok: false, url, why: "a private site the owner blocked as a source — never read" } : reader.read(url, ...rest)) } : reader);
 /* a government's own address (gov, go, gob, govt, gouv …) */
-export const governmentHost = (h) => /(^|\.)(gov|go|gob|govt|gouv|government|gv|nic)(\.[a-z]{2,3})?\.[a-z]{2}$|\.gov$/.test(String(h ?? ""));
+/* RR-474 item 14 (measured on 19 Dec 2026: the largest group of unverified facts was refused only because its page was "not official"): states whose own sites
+ * do not carry "gov" in the address, each a government's or a state body's own site, taken from the refused pages themselves */
+export const STATE_HOSTS = Object.freeze(["canada.ca", "gc.ca", "u.ae", "citizensinformation.ie", "jobsireland.ie", "irishimmigration.ie", "ireland.ie", "hea.ie", "cso.ie", "careeronestop.org", "nsfas.org.za", "hrdf.org.sa", "scfhs.org.sa", "qcdc.org.qa", "npc.qa", "universitiesnz.ac.nz", "kenyalaw.org", "ubos.org", "studyinnewzealand.govt.nz"]);
+/* national regulators of health professions, each the body that keeps the register in its country */
+export const REGULATOR_HOSTS = Object.freeze(["nmc.org.uk", "gmc-uk.org", "hcpc-uk.org", "nursingcouncil.org.nz", "sudmc.org", "irimc.org", "pharmcouncil.co.za", "hpcsa.co.za", "ahpcz.co.zw", "mrpcz.org.zw", "ahpc.ug", "nckenya.com", "nnc.org.np", "oiiq.org"]);
+const under = (h, list) => list.some((s) => h === s || h.endsWith(`.${s}`));
+export const governmentHost = (host) => { const h = String(host ?? "").replace(/^www\./, ""); return /(^|\.)(gov|go|gob|govt|gouv|government|gv|nic)(\.[a-z]{2,3})?\.[a-z]{2}$|\.gov$/.test(h) || under(h, STATE_HOSTS) || under(h, REGULATOR_HOSTS); };
+/** a university's or college's own site (its own admission rule, its own scholarship) */
+export const universityHost = (h) => /(^|\.)(edu|ac)\.[a-z]{2}$|\.edu$/.test(String(h ?? ""));
 /** the name stands on the page: whole, or its short name in brackets with most of its words */
 export function nameOnPage(name, text) {
   const t = ` ${normText(text)} `, n = normText(name); if (!n) return false;
@@ -239,5 +247,25 @@ export function quoteOnPage(quote, text) {
   const w = q.split(" "), runs = []; for (let i = 0; i + 4 <= w.length; i++) runs.push(w.slice(i, i + 4).join(" "));
   return runs.length > 0 && runs.filter((r) => t.includes(` ${r} `)).length / runs.length >= 0.85;
 }
+/**
+ * RR-474 item 14 (owner ruling, 19 Oct 2026: same-meaning wording counts) · the quoted sentence stands on the page in slightly other words: one
+ * passage of the page holds at least 80% of its meaning words, EVERY number of it, and the same yes/no (a "not" on one side only is another rule).
+ */
+const SMALL = new Set("a an the of and or to in on at by for from with as is are was were be been it its this that these those you your we our they their he she his her will can may must if than then so such which who what when where how also both each any all more most into per via about over under".split(" "));
+const NO = /^(not|no|never|without|cannot|none|neither|nor|except|unless)$/;
+const stem = (w) => (/\d/.test(w) ? w : w.replace(/(ations?|ions?|ments?|ings?|ies|ied|ers?|ed|es|s|e|y)$/, "") || w);
+export function sameOnPage(quote, text) {
+  const q = words(quote); if (q.length < 6) return false;
+  const want = [...new Set(q.filter((w) => !SMALL.has(w) && !NO.test(w)).map(stem))]; if (want.length < 4) return false;
+  const p = words(text), nums = numbersOf(quote), isNo = q.some((w) => NO.test(w)), size = Math.max(16, Math.ceil(q.length * 1.6)), set = new Set(want);
+  for (let i = 0; i < p.length; i += 4) {
+    const win = p.slice(i, i + size), have = new Set(win.map(stem)); let hit = 0; for (const w of set) if (have.has(w)) hit++;
+    if (hit / want.length < 0.8 || win.some((w) => NO.test(w)) !== isNo) continue;
+    const said = numbersOf(win.join(" ")).concat(win); if (nums.every((n) => said.includes(n) || numbersOf(text).includes(n) && n.split(".").every((x) => win.includes(x)) || win.join("").includes(n.replace(/\D/g, "")))) return true;
+  }
+  return false;
+}
+/** word for word, or the same meaning */
+export const standsOnPage = (quote, text) => quoteOnPage(quote, text) || sameOnPage(quote, text);
 /** the numbers an answer states (12, 587, 2026, 7.5) */
 export const numbersOf = (s) => [...String(s ?? "").replace(/(\d),(\d{3})/g, "$1$2").matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);

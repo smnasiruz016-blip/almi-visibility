@@ -13,7 +13,7 @@ export const ARTICLE_DEST = Object.freeze({
   "site-approve": Object.freeze({ label: "My website — publish each article after I approve it", mode: PUBLISH_MODE.REVIEW_FIRST, publishes: true }),
   "site-auto": Object.freeze({ label: "My website — publish automatically once every check passes", mode: PUBLISH_MODE.AUTO_AFTER_GATES, publishes: true }),
   export: Object.freeze({ label: "Export a file (HTML or Markdown) for any other site", mode: PUBLISH_MODE.REVIEW_FIRST, publishes: false }),
-  social: Object.freeze({ label: "LinkedIn and Facebook — posts ready to copy", mode: PUBLISH_MODE.REVIEW_FIRST, publishes: false }),
+  social: Object.freeze({ label: "LinkedIn, Facebook and Pinterest — posts ready to copy", mode: PUBLISH_MODE.REVIEW_FIRST, publishes: false }),
   drafts: Object.freeze({ label: "Drafts only — nothing leaves this computer", mode: PUBLISH_MODE.REVIEW_FIRST, publishes: false }),
 });
 export const EMAIL_SUMMARY = Object.freeze({ state: "coming soon", line: "A daily or weekly e-mail summary — coming soon: the app does not send e-mail yet." });
@@ -35,7 +35,7 @@ export function todayNotice({ go, today = null, none = null, live = [], connecte
   if (!today) return { state: "none", line: `No article today — ${none ?? "no new question with a sourced answer yet"}` };
   const rec = live.find((x) => x.url === today.url && x.state === "LIVE");
   if (rec) return { state: "published", line: `Published: ${rec.live ?? today.url}`, url: today.url, link: rec.live ?? null };
-  const how = go === "site-auto" ? (connected ? "it is published by itself once every check passes" : "connect your site under Publish and it goes out by itself") : go === "export" ? "review it, then export the file" : go === "social" ? "review it, then copy its LinkedIn and Facebook posts" : go === "drafts" ? "review it — it stays a draft" : connected ? "review and approve" : "review it, and connect your site under Publish to publish it";
+  const how = go === "site-auto" ? (connected ? "it is published by itself once every check passes" : "connect your site under Publish and it goes out by itself") : go === "export" ? "review it, then export the file" : go === "social" ? "review it, then copy its LinkedIn, Facebook and Pinterest posts" : go === "drafts" ? "review it — it stays a draft" : connected ? "review and approve" : "review it, and connect your site under Publish to publish it";
   return { state: "ready", line: `Today's article is ready — ${how}`, url: today.url, title: today.title ?? null };
 }
 

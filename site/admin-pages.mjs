@@ -22,13 +22,13 @@ const stat = (n, label) => `<span class="stat"><b>${esc(n)}</b>${esc(label)}</sp
 const msg = (m) => (m ? `<p class="card" role="status" style="padding:12px 16px">${esc(m)}</p>` : "");
 const err = (m) => (m ? `<p class="err" role="alert">${esc(m)}</p>` : "");
 
-export function adminHome({ sales, salesWhy = null, licences = 0, activeLicences = 0, freeLicences = 0, leads = 0, tests = 0, spend = null }) {
+export function adminHome({ sales, salesWhy = null, licences = 0, activeLicences = 0, freeLicences = 0, leads = 0, tests = 0, visits = null, spend = null }) {
   const s = sales ?? {};
   return shell("/admin", "Admin", `<p class="note">Read only from Stripe — this panel never creates a charge, a refund or a price change.</p>
 <h2>Sales</h2>${salesWhy ? `<p class="err">Stripe: ${esc(salesWhy)}</p>` : ""}
 <div>${stat(sales ? s.activePaid : "—", "active paid licences")}${stat(sales ? usd(s.mrrCents) : "—", "MRR")}${stat(sales ? s.trialing : "—", "trialing")}${stat(sales ? s.pastDue : "—", "past due")}</div>
 <div class="tablewrap"><table class="t"><tr><th></th><th>Last 7 days</th><th>Last 30 days</th></tr><tr><td>New sales</td><td>${sales ? s.new7 : "—"}</td><td>${sales ? s.new30 : "—"}</td></tr><tr><td>Cancellations</td><td>${sales ? s.cancelled7 : "—"}</td><td>${sales ? s.cancelled30 : "—"}</td></tr></table></div>
-<h2>Licences and leads</h2><div>${stat(licences, "licences in all")}${stat(activeLicences, "active (paid, trial, free)")}${stat(freeLicences, "free licences running")}${stat(leads, "lead emails")}${stat(tests, "free site tests")}</div>
+<h2>Licences and leads</h2><div>${stat(licences, "licences in all")}${stat(activeLicences, "active (paid, trial, free)")}${stat(freeLicences, "free licences running")}${stat(leads, "lead emails")}${stat(tests, "free site tests")}${visits ? stat(visits.total, "page views (people, not programs)") : ""}</div>${visits?.days.length ? `<div class="tablewrap"><table class="t" data-testid="visits"><tr><th>Day</th><th>Page views</th></tr>${visits.days.slice(0, 14).map((d) => `<tr><td>${esc(d.day)}</td><td>${esc(d.n)}</td></tr>`).join("")}</table></div><p class="fine">Most viewed: ${visits.pages.slice(0, 6).map((p) => `${esc(p.path)} ${esc(p.n)}`).join(" · ")}. One number per page and day; nothing about the visitor is kept.</p>` : ""}
 <p><a class="pill sm" href="/admin/customers">Customers & licences</a> <a class="pill alt sm" href="/admin/leads">Leads</a></p>
 <h2>Collectors and AI cost</h2>${spend ? `<p>AI spend today <b>$${esc(spend.today.toFixed(2))}</b> of the <b>$${esc(Number(spend.cap).toFixed(2))}</b> daily cap · this month <b>$${esc(Number(spend.month).toFixed(2))}</b>.</p>` : `<p class="note">The collectors' database is not connected here.</p>`}
 <p>The collectors' status, their red lines and the full AI spend are on your owner page — not copied here: <a class="pill ghost sm" href="/owner">Open /owner</a> <a class="pill ghost sm" href="/owner/almiseo">AlmiSEO Data</a></p>`);

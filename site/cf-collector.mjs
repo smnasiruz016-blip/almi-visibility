@@ -25,21 +25,23 @@
  */
 import { randomBytes } from "node:crypto";
 import { COUNTRIES, neighboursOf } from "../desktop/world.mjs";
-import { CF_PROFESSIONS, NAME_TYPES, nameTypeOf, councilFound, officialSite, blockedSource, SITE_ABROAD, nameOnPage, addressOnPage, quoteOnPage, numbersOf, hostOf, governmentHost, SHOWN_STATUS, refuseBlocked } from "../desktop/country-facts.mjs";
+import { CF_PROFESSIONS, NAME_TYPES, nameTypeOf, councilFound, officialSite, blockedSource, SITE_ABROAD, nameOnPage, addressOnPage, standsOnPage, numbersOf, hostOf, governmentHost, universityHost, SHOWN_STATUS, refuseBlocked } from "../desktop/country-facts.mjs";
 import { ownerCouncilsOf, OWNER_COUNCILS } from "../desktop/owner-councils.mjs"; // RR-333; RR-343 the re-check
-import { PRODUCT_FACTS, PART_INFO, FACT_PRODUCTS, searchedParts, bodyParts, ownerSite, templateOf } from "../desktop/product-facts.mjs";
+import { PRODUCT_FACTS, PART_INFO, FACT_PRODUCTS, searchedParts, bodyParts, ownerSite, templateOf, canonPart, SHARED_PARTS } from "../desktop/product-facts.mjs";
 import { feeOf } from "../desktop/fee.mjs";
 import { readRates, feeInCurrency, CURRENCY_OF, localShown as localFee, feeShown } from "../desktop/rates.mjs";
 import { venueCountries } from "../desktop/venues.mjs";
 import { BRANDS } from "./kw-finder.mjs";
+import { collectorsCapOf } from "./collectors-day.mjs"; // RR-474: the one daily cap, with its wall at $3
+import { cachedPages } from "./page-cache.mjs"; // RR-474
 import ORIGIN from "../desktop/lists/almiworld-oet-origin-facts.json" with { type: "json" };
 import { LOCATIONS } from "./kw-seeds.mjs";
 import { DEFAULT_QUEUE, orderWork } from "./queue.mjs";
 import { recordRun } from "./health.mjs";
-import { askAi, aiConfigured, councilQuestion, ruleQuestion, productQuestion, keywordIdeasQuestion } from "./cf-ai.mjs";
+import { askAi, aiConfigured, CF_AI, councilQuestion, ruleQuestion, productQuestion, keywordIdeasQuestion } from "./cf-ai.mjs";
 import { collectQuestions, sweepQuestions, CF_QUESTIONS } from "./cf-questions.mjs";
 import { youtubeApi } from "../src/video/youtube.mjs";
-import { questionsInComment } from "../desktop/real-questions.mjs";
+import { questionsInComment, pageable } from "../desktop/real-questions.mjs";
 import { ARTICLES, ARTICLE_PRODUCTS, answerDrafts, introQuestion, checkIntro, articleQuality, judgeQuestion, judgementsOf } from "./articles.mjs";
 /* RR-333 D: what people ask under videos about what AlmiVisibility does (3 searches a week of YouTube's 100 a day) */
 export const VIS_YOUTUBE = Object.freeze(["AI search visibility", "keyword research tool", "website SEO audit"]);
@@ -50,10 +52,14 @@ export const IDEAS = Object.freeze({ everyDays: 30, perDay: 2, max: 10,
   visibility: Object.freeze({ name: "getting a business found on Google and in AI answers (SEO, AI search, website checks)", countries: ["the UK", "Pakistan"], personas: [{ who: "restaurant owners", country: "the UK", goal: "get more customers from Google" }, { who: "small business owners", country: "Pakistan", goal: "show up in ChatGPT answers" }], words: /\b(seo|google|chatgpt|ai|website|site|rank\w*|search|keywords?|audit|visib\w*|perplexity|gemini)\b/ }),
 });
 
+/* RR-474 · the mark of the re-check, and the reasons it looks at again */
+export const RECHECK = "rr474";
+const RECHECK_WHY = /not official|official website|quoted words are not|could not be read|which its source page does not/;
 export const CF_SUBJECT = Object.freeze({ name: "OET", site: "https://oet.com" });
 /* RR-342 (owner: "0 test dates for every test × country after 2+ days"): the four country-facts runs used the whole day's caps before the
  * test-dates runs (13:37, 14:37 UTC) began, so every dates run stopped before its first question. Country facts now leave datesShare for them. */
-export const CF_COLLECTOR = Object.freeze({ runBudgetMs: 240000, lockSeconds: 290, aiUsdPerDay: 2, readsPerDay: 200, aiReserveUsd: 0.1, datesShare: Object.freeze({ aiUsd: 0.5, reads: 40 }), maxGroups: 8, dailyFirstFromHourUtc: 12, refreshDays: Object.freeze({ fee: 1, centres: 7, questions: 7, councils: 30, rules: 30, facts: 30 }),
+export const CF_COLLECTOR = Object.freeze({ runBudgetMs: 240000, lockSeconds: 290, aiUsdPerDay: 2, readsPerDay: 200, aiReserveUsd: 0.1, datesShare: Object.freeze({ aiUsd: 0.5, reads: 40 }), maxGroups: 8, dailyFirstFromHourUtc: 12, refreshDays: Object.freeze({ fee: 1, centres: 7, questions: 30, councils: 30, rules: 30, facts: 30 }), /* RR-474: an answer is kept 30 days, so asking its country again every 7 bought nothing new */
+  searchAgainDays: Object.freeze([1, 2, 4, 8, 16, 30]), recheckPerRun: 30, pageCacheDays: 7,
   /* a country's AI cost and page reads until enough are measured (Claude Haiku 5.5: about 6 web searches a question; AlmiOET reads its 12
    * councils' pages, its rules and AlmiOET's records) */
   defaultCost: Object.freeze({ oet: 0.25, other: 0.12 }), defaultReads: Object.freeze({ oet: 18, other: 4 }) });
@@ -72,9 +78,12 @@ const PROF_OF = Object.fromEntries(CF_PROFESSIONS.flatMap((p) => [[p, p], [`${p}
 export const professionKey = (s) => PROF_OF[String(s ?? "").toLowerCase().trim()] ?? null;
 /** RR-342 · what country facts leave each day for the test dates: datesShare, but never more than a quarter of a smaller cap */
 export const datesShareOf = (caps) => ({ aiUsd: Math.min(CF_COLLECTOR.datesShare.aiUsd, caps.aiUsd / 4), reads: Math.min(CF_COLLECTOR.datesShare.reads, Math.floor(caps.reads / 4)) });
-export const capsOf = (env = process.env) => ({ aiUsd: Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) > 0 ? Number(env.COUNTRY_FACTS_AI_USD_PER_DAY) : CF_COLLECTOR.aiUsdPerDay, reads: Number(env.COUNTRY_FACTS_READS_PER_DAY) > 0 ? Math.floor(Number(env.COUNTRY_FACTS_READS_PER_DAY)) : CF_COLLECTOR.readsPerDay });
+export const capsOf = (env = process.env) => ({ aiUsd: collectorsCapOf(env), reads: Number(env.COUNTRY_FACTS_READS_PER_DAY) > 0 ? Math.floor(Number(env.COUNTRY_FACTS_READS_PER_DAY)) : CF_COLLECTOR.readsPerDay });
 /* the tasks of one (product, country) — AlmiOET keeps its RR-328 task names; every other product "<key>:questions" and "<key>:facts" */
 export const tasksOf = (product) => (product === "oet" ? OET_TASKS : [`${product}:questions`, `${product}:facts`]);
+/* RR-474 item 14 · a body nobody found is looked for again after 1, 2, 4, 8, 16, then every 30 days — never dropped (rule R1), no longer every day (measured:
+ * one profession in one country had been searched 49 days running). `tries` counts this task's runs */
+export const searchAgainAfter = (tries) => CF_COLLECTOR.searchAgainDays[Math.min(CF_COLLECTOR.searchAgainDays.length, Math.max(1, Number(tries) || 1)) - 1];
 const refreshOf = (t) => CF_COLLECTOR.refreshDays[t.includes(":") ? t.split(":")[1] : t] ?? 30;
 /** a (product, country) is FINISHED for the queue when each of its tasks was tried once (a body still searched for is background work) */
 export const finishedIn = (tasks) => (product, country) => tasksOf(product).every((t) => { const x = tasks.get(`${country}|${t}`); return x && ["done", "searching", "waiting"].includes(x.state); });
@@ -84,16 +93,16 @@ export const costKey = (p) => `av:cf:cost:${p}`;
 /** one run. → { ok, day, saved, unconfirmed, kept, done: ["Pakistan · councils", …], searching, finished, stoppedBy, why, aiUsd, reads, searches } */
 export async function runCountryFacts({ store, kwStore = null, kv = null, env = process.env, reader, ai = askAi, now = () => Date.now(), budgetMs = CF_COLLECTOR.runBudgetMs, countries = null, subject = CF_SUBJECT, queue = DEFAULT_QUEUE, products = FACT_PRODUCTS, youtube = null, youtubeFetch = fetch, countriesOf = null /* RR-360 B: a client topic has its own countries */, otherUsd = 0 /* RR-388 B: today's DataForSEO money (top pages + the ten): ALL collectors share the one daily cap */ }) {
   const start = now(), today = dayOf(start), at = () => new Date(now()).toISOString(), id = randomBytes(8).toString("hex");
-  reader = refuseBlocked(reader); // RR-333 C: the owner's blocked private sites are never read
+  reader = cachedPages(refuseBlocked(reader), { kv, days: CF_COLLECTOR.pageCacheDays }); // RR-333 C: the owner's blocked private sites are never read; RR-474: a page read this week is not read again
   if (kv) { const [locked] = await kv.run([["SET", "av:cf:lock", id, "NX", "EX", CF_COLLECTOR.lockSeconds]]); if (locked !== "OK") return { ok: false, day: today, why: "Another country-facts run is working — this one did nothing." }; }
   const caps = capsOf(env), spent = await store.spend(today), r0 = reader.requests(), tasks = await store.tasks();
-  const out = { ok: true, day: today, saved: 0, unconfirmed: 0, kept: 0, done: [], searching: [], finished: [], stoppedBy: null, why: null, aiUsd: 0, reads: 0, searches: 0, aiError: null, templates: {}, byProduct: {} /* RR-360 B: what each product cost in this run — a client's goes against its plan's month */ };
+  const out = { ok: true, day: today, saved: 0, unconfirmed: 0, kept: 0, done: [], searching: [], finished: [], stoppedBy: null, why: null, aiUsd: 0, reads: 0, searches: 0, aiError: null, money: {} /* RR-474: what each step cost, by model */, recheck474: { read: 0, confirmed: 0 }, shared: 0, templates: {}, byProduct: {} /* RR-360 B: what each product cost in this run — a client's goes against its plan's month */ };
   /* RR-334 (owner: test and tune the templates) · per template: questions asked, web searches, results confirmed on an official page */
   const tpl = (name) => (out.templates[name] ??= { asks: 0, searches: 0, found: 0, guidance: 0 });
   const foundBy = (f) => (f.part === "councils" ? "councils" : f.part === "rules" ? "rules" : f.part === "questions" ? (f.value?.answerKind === "official" && f.aiWritten ? "answers" : f.value?.answerKind === "guidance" ? "answers:guidance" : null) : f.product && f.product !== "oet" && f.proposedBy === "ai" ? "facts" : null);
   /* RR-328 addition (rule R1): a council still "searching" is searched again every day — once a day, never stopped at "missing" */
   /* RR-333, RR-334: a task finished under older rules (RR-328's keyword answers, RR-330's first queries …) is due at once */
-  const due = (c, t) => { const x = tasks.get(`${c}|${t}`); if (x && STAMPED(t) && x.state === "done" && x.tried?.rules !== CF_RULES) return true; return !x || (x.state === "searching" ? x.day !== today : x.state !== "done" || daysBetween(x.day, today) >= refreshOf(t)); };
+  const due = (c, t) => { const x = tasks.get(`${c}|${t}`); if (x && STAMPED(t) && x.state === "done" && x.tried?.rules !== CF_RULES) return true; return !x || (x.state === "searching" ? daysBetween(x.day, today) >= searchAgainAfter(x.tries) : x.state !== "done" || daysBetween(x.day, today) >= refreshOf(t)); };
   const stop = (code, why) => { out.stoppedBy = code; out.why = why; return false; };
   const share = datesShareOf(caps); // RR-342
   const room = (needAi = false) => {
@@ -105,7 +114,9 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
   const put = async (f) => { const r = await store.putFact({ proposedBy: "official", aiWritten: false, ...f }, { at: at() }); if (r.saved) { out.saved++; if (f.status === "unconfirmed") out.unconfirmed++; const by = f.status === "confirmed" ? foundBy(f) : null; if (by === "answers:guidance") tpl("answers").guidance++; else if (by) tpl(by).found++; } else if (/owner/.test(r.why ?? "")) out.kept++; return r; };
   const finish = async (c, t, state = "done", note = null, tried = null) => { if (STAMPED(t)) tried = { ...(tried ?? {}), rules: CF_RULES }; await store.setTask(c, t, { day: today, state, note, tried }); tasks.set(`${c}|${t}`, { day: today, state, tried }); if (state === "done") out.done.push(`${c === ALL ? "all countries" : c} · ${t}`); if (state === "searching") out.searching.push(`${c} · ${t}`); };
   /* the AI's own failure (no key, a refused key, no answer) is kept for the health check — never silent */
-  const askOne = async (q) => { const r = await ai({ env, ...q }); out.aiUsd += r.usd ?? 0; out.searches += r.searches ?? 0; if (q.template) { tpl(q.template).asks++; tpl(q.template).searches += r.searches ?? 0; } if (!r.ok) out.aiError = r.why; return r; };
+  /* RR-474 item 14c · each answer's money is written down AT ONCE: a run cut off by the server never spends money the cap does not see */
+  const askOne = async (q) => { const r = await ai({ env, ...q }); out.aiUsd += r.usd ?? 0; out.searches += r.searches ?? 0; if (r.usd || r.searches) await store.addSpend(today, { aiUsd: r.usd ?? 0, searches: r.searches ?? 0 });
+    { const m = q.model ?? CF_AI.model, s = (out.money[`${q.template ?? "other"} · ${m}`] ??= { asks: 0, usd: 0, searches: 0 }); s.asks++; s.usd += r.usd ?? 0; s.searches += r.searches ?? 0; } if (q.template) { tpl(q.template).asks++; tpl(q.template).searches += r.searches ?? 0; } if (!r.ok) out.aiError = r.why; return r; };
   const list = countries ?? queue.countries;
   const finished = finishedIn(tasks), costs = {};
   try {
@@ -225,10 +236,29 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
     const units = [];
     for (const p of products) for (const c of countriesOf?.(p) ?? list) {
       const ts = tasksOf(p).filter((t) => due(c, t)); if (!ts.length) continue;
-      const background = finished(p, c) && ts.every((t) => tasks.get(`${c}|${t}`)?.state === "searching");
+      /* RR-474 item 14 · a country tried once is background work, its refresh too: a country never tried comes first (measured: nearly all the money went on refreshes) */
+      const background = finished(p, c);
       units.push({ id: `${p}|${c}`, product: p, country: c, tasks: ts, background });
     }
     const FIRST15 = new Set(queue.countries.slice(0, 15));
+    /* RR-474 item 14 · what the older checks refused is read again under the new ones, a few a run, each once (no AI cost) */
+    try { await recheckRefused(); } catch { /* never stops the run */ }
+    async function recheckRefused() {
+      const all = await store.facts(), hosts = new Map();
+      for (const f of all) if (SHOWN_STATUS.includes(f.status) && f.value?.website) (hosts.get(f.country) ?? hosts.set(f.country, new Set()).get(f.country)).add(hostOf(f.value.website));
+      const open = all.filter((f) => f.status === "unconfirmed" && f.sourceUrl && f.value?.quote && !f.value.removedBy && f.value.recheck !== RECHECK && RECHECK_WHY.test(f.why ?? "")).slice(0, CF_COLLECTOR.recheckPerRun);
+      for (const f of open) {
+        if (!room()) { out.stoppedBy = null; out.why = null; return; }
+        const p = f.product ?? "oet", page = await reader.read(f.sourceUrl), url = page.ok ? page.url : f.sourceUrl, h = hostOf(url), text = page.ok ? `${page.title ?? ""} ${page.h1 ?? ""} ${page.text}` : "";
+        const official = Boolean(h && (governmentHost(h) || ownerSite(p, h, url) || hosts.get(f.country)?.has(h) || (["admission", "scholarships"].includes(f.part) && universityHost(h))));
+        const said = numbersOf(f.part === "questions" ? f.value.answer : f.value.text ?? f.value.rule ?? ""), missing = said.filter((n) => !numbersOf(text).includes(n)), stands = page.ok && standsOnPage(f.value.quote, page.text);
+        const why = !official ? f.why.replace(/ \(read again.*$/, "") : !page.ok ? `its source page could not be read (${page.why})` : !stands ? "the quoted words are not on its source page" : missing.length ? `the answer states ${missing.join(", ")}, which its source page does not` : f.part === "questions" && !f.value.question ? "no question in words we may show" : null;
+        out.recheck474.read++; if (!why) out.recheck474.confirmed++;
+        /* a page that only could not be read today stays open for the next run */
+        if (why && !page.ok && page.retryLater) continue;
+        await store.putFact({ key: f.key, product: p, country: f.country, profession: f.profession ?? null, part: f.part, kind: f.kind, value: { ...f.value, recheck: RECHECK, ...(f.part === "questions" && !why ? { pageable: pageable({ volume: f.value.volume ?? 0, count: f.value.count ?? 0, sources: f.value.sources }, { kind: f.value.answerKind, shown: true }) } : {}) }, sourceUrl: url, sourceTitle: page.title ?? f.sourceTitle ?? null, readOn: page.checkedOn ?? today, proposedBy: f.proposedBy ?? "ai", aiWritten: f.aiWritten !== false, status: why ? "unconfirmed" : "confirmed", why }, { at: at() });
+      }
+    }
     /* RR-334 · a stored question that is a comment to a video's maker or its viewers leaves the counts (reversible: Approve) */
     try { out.removed = await sweepQuestions({ store, put }); } catch { /* never stops the run */ }
     /* the very first run (no fee read yet) takes the daily step first: the fee questions are answered from it.
@@ -257,7 +287,7 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
           const known = await facts(), fee = known.find((f) => (f.product ?? "oet") === "oet" && f.part === "fee" && localFee(f.value?.line));
           const lines = known.filter((f) => (f.product ?? "oet") === "oet").map((f) => f.part === "fee" ? (f.value?.line ? `the ${subject.name} fee: ${feeShown(f.value)}` : null) : f.part === "centres" ? (f.value.venue ? `${subject.name}'s own pages name a test venue in ${country}` : f.value.home ? `no venue in ${country}; ${f.value.home}${f.value.nearest?.length ? `; nearest venues: ${f.value.nearest.join(", ")}` : ""}` : null) : f.part === "councils" ? `${f.profession}: ${f.value.name}` : f.part === "rules" ? f.value.rule : null).filter(Boolean);
           const bodies = [...new Map(known.filter((f) => f.part === "councils" && f.value?.name).map((f) => [f.value.name, { name: f.value.name, website: f.value.website }])).values()];
-          const r = await collectQuestions({ country, location: loc, subject: subject.name, subjectSite: subject.site, skip: BRANDS, fee, lines, bodies },
+          const r = await collectQuestions({ country, location: loc, subject: subject.name, subjectSite: subject.site, isOwner: (h, url) => ownerSite("oet", h, url), skip: BRANDS, fee, lines, bodies },
             { store, kwStore, env, reader, room, askOne, put, today, at, fetchImpl: youtubeFetch, youtube, aiOn: aiConfigured(env) });
           if (r.state === null) return;
           return finish(country, "questions", r.state, r.note, { stats: r.stats });
@@ -355,7 +385,7 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
           for (const x of cands) {
             if (!room()) return;
             const page = await reader.read(x.sourceUrl), h = hostOf(x.sourceUrl), own = Boolean(h && (governmentHost(h) || hosts.has(h) || x.proposedBy === "almioet-record"));
-            const found = page.ok && (x.quote ? quoteOnPage(x.quote, page.text) : true);
+            const found = page.ok && (x.quote ? standsOnPage(x.quote, page.text) : true);
             const why = !page.ok && goneOf(page) && x.proposedBy === "almioet-record" ? goneOf(page) : !own ? "its source page is not on an official website (the council's or the government's)" : !page.ok ? `its source page could not be read (${page.why})` : !found ? "the quoted words are not on its source page" : null;
             await put({ key: `rule|${country}|${slug(x.kind)}|${++n}`, country, profession: x.profession ?? null, part: "rules", kind: x.kind, value: { rule: x.rule, quote: x.quote ?? null }, sourceUrl: page.ok ? page.url : x.sourceUrl, sourceTitle: page.title ?? null, readOn: page.checkedOn ?? today, proposedBy: x.proposedBy, aiWritten: x.proposedBy === "ai", status: own && found ? "confirmed" : "unconfirmed", why });
           }
@@ -378,13 +408,20 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
         const loc = LOCATIONS.find((l) => l.name === c) ?? null, own = T.own, have = await mine();
         const lines = have.filter((f) => f.part !== "questions").map((f) => f.value?.text).filter(Boolean);
         const bodies = [...new Map(have.filter((f) => f.value?.name && f.value?.website).map((f) => [f.value.name, { name: f.value.name, website: f.value.website }])).values()];
-        const r = await collectQuestions({ country: c, location: loc, subject: T.name, subjectWords: T.subject, subjectSite: T.sites[0] ? `https://${T.sites[0]}` : null, skip: { test: (x) => BRANDS.test(x) && !own.test(x) }, lines, bodies, keyOf: (g) => key("question", slug(g.id)), product: p, youtube: false },
+        const r = await collectQuestions({ country: c, location: loc, subject: T.name, subjectWords: T.subject, subjectSite: T.sites[0] ? `https://${T.sites[0]}` : null, isOwner: (h, url) => ownerSite(p, h, url), skip: { test: (x) => BRANDS.test(x) && !own.test(x) }, lines, bodies, keyOf: (g) => key("question", slug(g.id)), product: p, youtube: false },
           { store, kwStore, env, reader, room, askOne, put, today, at, fetchImpl: youtubeFetch, youtube, aiOn: aiConfigured(env) });
         if (r.state !== null) await finish(c, `${p}:questions`, r.state, r.note, { stats: r.stats });
       }
       if (out.stoppedBy || !u.tasks.includes(`${p}:facts`)) return;
       /* the currency is known (ISO 4217) — a part of AlmiSalary's template */
       if (T.parts.includes("currency") && CURRENCY_OF[c]) await put({ key: key("currency", 1), product: p, country: c, part: "currency", kind: "currency", value: { text: `${c} pays in ${CURRENCY_OF[c]}.`, code: CURRENCY_OF[c] }, sourceUrl: "https://www.six-group.com/en/products-services/financial-information/data-standards.html", sourceTitle: "ISO 4217 (SIX, the maintenance agency)", readOn: today, status: "confirmed" });
+      /* RR-474 item 14 · a fact another product already has confirmed for this country is taken over as it stands (its page, its words, its day) — no AI, no read */
+      const country = (await store.facts({ country: c })).filter((f) => SHOWN_STATUS.includes(f.status)), bodyHosts = new Set(country.map((f) => hostOf(f.value?.website)).filter(Boolean));
+      { const own = new Set((await mine()).map((f) => f.part));
+        for (const k of searchedParts(p).filter((x) => SHARED_PARTS.includes(canonPart(x)) && !own.has(x))) {
+          const f = country.find((x) => x.product !== p && canonPart(x.part) === canonPart(k) && x.status === "confirmed" && x.sourceUrl); if (!f) continue;
+          const r = await put({ key: key(k, 1), product: p, country: c, part: k, kind: f.kind, value: f.value, sourceUrl: f.sourceUrl, sourceTitle: f.sourceTitle ?? null, readOn: f.readOn, proposedBy: f.proposedBy ?? "ai", aiWritten: Boolean(f.aiWritten), status: "confirmed" }); if (r?.saved) out.shared++;
+        } }
       if (!aiConfigured(env)) return finish(c, `${p}:facts`, "waiting", "the AI is not connected yet (ANTHROPIC_API_KEY)");
       const have = await mine(), filled = new Set(have.filter((f) => f.part !== "questions").map((f) => f.part));
       const want = searchedParts(p).filter((k) => !filled.has(k)), bodies = bodyParts(p);
@@ -397,9 +434,10 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
       for (const x of (r.data.facts ?? []).filter((y) => want.includes(y.part) && y.sourceUrl).slice(0, 2 * want.length)) {
         if (!room()) return;
         const body = PART_INFO[x.part].kind === "body", page = await reader.read(x.sourceUrl), h = hostOf(x.sourceUrl);
-        const official = Boolean(h && (governmentHost(h) || ownerSite(p, h) || (body && h === hostOf(x.website)) || have.some((f) => hostOf(f.value?.website) === h)));
+        /* RR-474: a body found for ANY product in this country is official here too; a university speaks for its own admission rule and its own scholarship */
+        const official = Boolean(h && (governmentHost(h) || ownerSite(p, h, page.ok ? page.url : x.sourceUrl) || (body && h === hostOf(x.website)) || bodyHosts.has(h) || (["admission", "scholarships"].includes(x.part) && universityHost(h))));
         const text = page.ok ? `${page.title ?? ""} ${page.h1 ?? ""} ${page.text}` : "";
-        const ok = page.ok && official && (body ? x.name && nameOnPage(x.name, text) : x.quote && quoteOnPage(x.quote, page.text)) && (x.part !== "fee" || numbersOf(x.quote).some((d) => numbersOf(page.text).includes(d)));
+        const ok = page.ok && official && (body ? x.name && nameOnPage(x.name, text) : x.quote && standsOnPage(x.quote, page.text)) && (x.part !== "fee" || numbersOf(x.quote).some((d) => numbersOf(page.text).includes(d)));
         const why = !official ? "its source page is not official (the government's, the body's own website or the test owner's)" : !page.ok ? `its source page could not be read (${page.why})` : !ok ? (body ? "the name is not on its source page" : "the quoted words are not on its source page") : null;
         if (ok) got.add(x.part); else if (body) { const t = (tried[x.part] ??= { names: [], types: [], since: today }); if (x.name && !t.names.includes(x.name)) t.names.push(x.name); if (x.nameType && !t.types.includes(x.nameType)) t.types.push(x.nameType); }
         n[x.part] = (n[x.part] ?? 0) + 1;
@@ -415,7 +453,7 @@ export async function runCountryFacts({ store, kwStore = null, kv = null, env = 
 
     if (!dailyDone && !out.stoppedBy) await dailySteps();
     out.reads = reader.requests() - r0;
-    await store.addSpend(today, { aiUsd: out.aiUsd, reads: out.reads, searches: out.searches });
+    await store.addSpend(today, { reads: out.reads });
     /* the measured AI cost and page reads of a country per product: running averages the owner's ETA reads */
     if (kv) for (const [p, xs] of Object.entries(costs)) {
       try {

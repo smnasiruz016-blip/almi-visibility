@@ -37,7 +37,8 @@ import { readSite, readShell, addressOpens, USER_AGENT } from "./site-read.mjs";
 import { scoreCard, foundInfo, fixForMe } from "./product-check.mjs";
 import { googleConnect, importExport } from "./google-connect.mjs";
 import { draftRaw } from "./links-autopilot.mjs"; // RR-429: Gmail DRAFTS only
-import { seoPages, articleOfDay, socialFor, monthReport, inSiteLook, answersFromSite } from "./seo-pages.mjs";
+import { seoPages, socialFor, monthReport, inSiteLook, answersFromSite, designFromSite } from "./seo-pages.mjs";
+import { articlesApp } from "./articles-app.mjs"; // RR-474: the articles, apart from the SEO pages
 import { demandPlanPages } from "./demand-plan.mjs"; // RR-389 Part 1
 import { setupSteps, refusalFix } from "./setup-guide.mjs"; // RR-389 Part 5
 import { searchFromLive } from "../src/report/monthly-report.mjs"; // RR-382 item 1c
@@ -61,6 +62,8 @@ import { ARTICLE_DEST, EMAIL_SUMMARY, destOf, publishRefusal, todayNotice, markd
 import { homedir } from "node:os";
 import { cssVariables } from "./theme.mjs";
 import { articleSettings, settingsView, PUBLISH_MODE } from "../src/page/articles.mjs";
+import { TONES, toneOf } from "./blog-post.mjs"; // RR-474
+import { professionIn } from "./page-plan.mjs";
 import { keyStore, windowsBackend, memoryBackend, KEY_NAMES, AI_PROVIDERS } from "./secrets.mjs";
 import { secureBackendFor, selfUpdates } from "./platform.mjs";
 import { installKind, firstStoreStart, KIND, STORE_LINE } from "./store-package.mjs"; // RR-409
@@ -335,9 +338,9 @@ async function mirrorTarget(id, conn, { dry = false } = {}) {
   const pages = pread(id, "pages.json"), made = pages?.madeOn ?? null, recs = pread(id, "published.json", []), on = new Date().toISOString();
   const written = new Set(recs.filter((x) => (x.state === "PREVIEW" || x.state === "LIVE") && x.made === made && !x.noindexRewrite).map((x) => x.url)), readyUrls = new Set((pages?.drafts ?? []).filter((d) => d.readyAsDraft).map((d) => d.url)); /* 🔴 RR-386 item 6 (owner's 1.15.42: the button was offered before "Publish all ready" and would have rewritten 125 ready pages as noindex): a READY page is never rewritten as noindex; it is kept, and the same action publishes it first */ void written;
   const keyNeeded = TARGETS.find((x) => x.id === conn.kind)?.keyName, token = keyNeeded ? KEYS.get(publishKeyName(conn.kind, id)) : null, testBase = CONFIG.testPublishBase ?? null;
-  let out;
+  let out; const isArticle = new Set(recs.filter((x) => x.article && (x.state === "LIVE" || x.state === "PREVIEW")).map((x) => x.url)); // RR-474: an article is no SEO page: the mirror never rewrites or removes it
   if (conn.kind === "github") {
-    const f = await githubFolderPages({ target: conn, key: token, allowLocal, testBase }); branchMadeNote(id, f.branchMade);
+    const f = await githubFolderPages({ target: conn, key: token, allowLocal, testBase }); branchMadeNote(id, f.branchMade); if (f.ok) for (const u of isArticle) f.held.delete(u.split("/").pop());
     if (!f.ok) out = { ok: false, why: `The site's folder could not be read, so nothing older was removed: ${f.why}` };
     else if (f.truncated) out = { ok: false, why: "GitHub listed only part of the folder, so nothing older was removed." };
     else {
@@ -361,8 +364,8 @@ async function mirrorTarget(id, conn, { dry = false } = {}) {
     }
   } else {
     let removed = 0; const removedList = [], keep = [];
-    if (dry) { const stale = recs.filter((x) => x.state === "LIVE" && !readyUrls.has(x.url) && x.target?.kind === conn.kind); return { ok: true, dry: true, kept: recs.filter((x) => x.state === "LIVE").length - stale.length, equal: 0, rewrite: 0, remove: stale.length, removeList: stale.slice(0, 400).map((x) => ({ slug: x.url, why: "the app no longer holds it as ready" })) }; }
-    for (const x of recs) { if (x.state !== "LIVE" || readyUrls.has(x.url) || x.target?.kind !== conn.kind) { keep.push(x); continue; } const u = await unpublish({ record: x, target: conn, key: token, allowLocal, testBase }).catch(() => ({ ok: false })); if (u.ok) { removed++; removedList.push({ slug: x.url, why: "the app no longer holds it as ready" }); keep.push({ ...x, state: "REMOVED", removedOn: on }); } else keep.push(x); }
+    if (dry) { const stale = recs.filter((x) => x.state === "LIVE" && !isArticle.has(x.url) && !readyUrls.has(x.url) && x.target?.kind === conn.kind); return { ok: true, dry: true, kept: recs.filter((x) => x.state === "LIVE").length - stale.length, equal: 0, rewrite: 0, remove: stale.length, removeList: stale.slice(0, 400).map((x) => ({ slug: x.url, why: "the app no longer holds it as ready" })) }; }
+    for (const x of recs) { if (x.state !== "LIVE" || isArticle.has(x.url) || readyUrls.has(x.url) || x.target?.kind !== conn.kind) { keep.push(x); continue; } const u = await unpublish({ record: x, target: conn, key: token, allowLocal, testBase }).catch(() => ({ ok: false })); if (u.ok) { removed++; removedList.push({ slug: x.url, why: "the app no longer holds it as ready" }); keep.push({ ...x, state: "REMOVED", removedOn: on }); } else keep.push(x); }
     if (removed) pwrite(id, "published.json", keep); out = { ok: true, kept: recs.filter((x) => x.state === "LIVE").length - removed, rewritten: 0, removed, removedList };
   }
   /* 🔴 RR-383 item 2: the page carries its own noindex; the site's sitemap must leave such pages out (the site's own code does that). Read the live sitemap(s) and say so if it still lists them */
@@ -441,9 +444,18 @@ async function publishAll(id) {
   BOARD.finish(key, { ok, line }); logLine(DATA, `publish: ${scrub(line)}`);
   return { ok, written, of: N, stopped, why, line, mirror, held: failed.slice(0, 300).map((f) => ({ url: f.url, why: reasonOf(f) })) /* RR-386: the gate's held pages, each with its reason */, ...(stop?.needsConnection ? { needsConnection: true } : {}), ...(stop?.needsCta ? { needsCta: true } : {}) };
 }
+/* RR-474 · THE ARTICLES (desktop/articles-app.mjs): written with the client's own AI, kept apart from the SEO pages, published by the same publisher */
+const ARTICLES = articlesApp({ pread, pwrite, read: (id) => store.read(id), products: () => store.list(), conn: (id) => withKnownFolder(pread(id, "publish.json")), keys: KEYS, keyNameOf: (kind, id) => publishKeyName(kind, id), board: BOARD, ledger: LEDGER, scrub: (t) => scrub(t), didIt: (id, line) => didIt(id, line),
+  hasWebsite, ctaOf: (s) => ctaOf(s), NO_CTA, aiOf: (s) => aiOf(s), aboutOf: (s) => aboutOf(s), askedOf: (id) => askedOf(id), reader: () => reader(), ensureLook: (id) => ensureLook(id), designFromSite, inSiteLook, aiBase: CONFIG.aiApiBase ?? null, checkTarget: (t) => checkTarget(t, { allowLocal }),
+  audienceOf: (s, q) => { const p = professionIn(q); return p ? PEOPLE_WORD[p] ?? p : `people who need ${aboutOf(s) ?? s.product?.name ?? "this"}`; },
+  auto: (id, s) => destOf(pread(id, "articles-go.json"), s.setup?.publishMode?.mode) === "site-auto",
+  mayPublish: (id, s) => { if (publishBlocked(s)) return { why: ALMIWORLD_NO }; const no = publishRefusal(destOf(pread(id, "articles-go.json"), s.setup?.publishMode?.mode)); return no ? { why: no } : null; },
+  publishDraft: ({ id, ...o }) => publishDraft({ ...o, downloadsDir: downloadsFor(id), allowLocal, testBase: CONFIG.testPublishBase ?? null }),
+  record: (id, a, out, t, { ownSite }) => { pwrite(id, "published.json", [...pread(id, "published.json", []), { url: a.url, title: a.h1, target: t, remote: out.remote, live: out.live, saved: out.saved ?? null, on: new Date().toISOString(), article: true, articleSite: !ownSite, state: out.preview ? "PREVIEW" : "LIVE", ...(out.preview ? { preview: out.preview } : {}) }]); publishLog(id, [{ url: a.url, ...out }]); if (ownSite && out.live) { const { site, sc } = contextOf(id); if (site) tellEngines(id, site, sc, [out.live]).catch(() => null); } } });
 /** Approve & Publish ONE draft: the five gates judge it again right before (as the client edited it); a failing gate stops it, said */
 async function publishOne(id, url, built = null) { const o = await publishOneTried(id, url, built); publishLog(id, [{ url, ...o }]); return o; }
 async function publishOneTried(id, url, built = null) {
+  if (ARTICLES.find(id, url)) return ARTICLES.publish(id, url); // RR-474: an article has its own checks and its own site
   /* RR-358: an existing page to improve is never published as a second page */
   const mine = (pread(id, "pages.json")?.drafts ?? []).find((x) => x.url === url);
   if (mine?.improve) return { ok: false, improve: true, why: IMPROVE_NOT_PUBLISHED };
@@ -1715,7 +1727,9 @@ let lastStep = null; const nowDoing = () => { const run = BOARD.list().filter((j
 /* TESTS ONLY, proof of the record on the built app: a native end and a thrown error, at a chosen moment */
 if (CONFIG.testSecretsInMemory === true) { if (Number.isInteger(CONFIG.testAbortAfterMs)) setTimeout(() => process.abort(), CONFIG.testAbortAfterMs); if (Number.isInteger(CONFIG.testThrowAfterMs)) setTimeout(() => { throw new Error("stand-in error for the crash record"); }, CONFIG.testThrowAfterMs); }
 setTimeout(() => { for (const p of store.list()) if (existsSync(pfile(p.id, "run-in-progress.json")) && !making.has(p.id)) createPages(p.id).catch(() => {}); }, 3000).unref();
-setTimeout(() => { weeklyRound(); continueChecks(); setInterval(() => { weeklyRound(); continueChecks(); }, 3600e3).unref(); }, Number.isInteger(CONFIG.weeklyFirstMs) ? CONFIG.weeklyFirstMs : 5 * 60e3).unref();
+/* RR-474: the day's articles, once an hour looked at; only with the client's own AI key, inside the monthly limit */
+const dailyArticles = () => { if (CONFIG.testOffline !== true && CONFIG.dailyArticles !== false) ARTICLES.daily().catch(() => null); };
+setTimeout(() => { weeklyRound(); continueChecks(); dailyArticles(); setInterval(() => { weeklyRound(); continueChecks(); dailyArticles(); }, 3600e3).unref(); }, Number.isInteger(CONFIG.weeklyFirstMs) ? CONFIG.weeklyFirstMs : 5 * 60e3).unref();
 /* 🔴 RR-369: on opening the app every bought result not yet confirmed goes up (the backfill, once, is this), every few minutes while anything is left */
 if (CONFIG.testOffline !== true) { const backfill = () => { for (const p of store.list()) { try { const plan = pread(p.id, "auto-plan.json", null)?.pages ?? []; if (plan.length) saveSearches(p.id, plan); } catch { /* the next run sends it */ } } }; setTimeout(() => { backfill(); uploadAll()?.catch(() => null); setInterval(() => { if (uploadLeft) uploadAll()?.catch(() => null); }, Number.isInteger(CONFIG.testUploadEveryMs) ? CONFIG.testUploadEveryMs : UPLOAD.retryMs).unref(); }, Number.isInteger(CONFIG.almiSeoFirstMs) ? CONFIG.almiSeoFirstMs : 20000).unref(); }
 /* 🔴 RR-360 A3 · AlmiSEO Data is read on start and on a schedule, for every product (the page says when it was last read) */
@@ -1800,7 +1814,7 @@ const server = createServer((req, res) => {
         const id = decodeURIComponent(m[1]);
         let s;
         try { s = store.read(id); } catch (e) { return send(e.code === "NOT_A_PRODUCT_ID" ? 400 : 404, { refused: e.message }); }
-        if (req.method === "GET" && m[2] === "state") return send(200, { id, checking: checking.has(id), product: s.product, almiworld: isAlmiWorld(s), realProject: s.setup?.realProject?.on === true, steps: stepsFor(s.setup), choices: CHOICES, howTo: HOWTO, recommended: Object.fromEntries(STEPS.map((x) => [x.id, recommended(x.id, s.setup)])), setup: s.setup, started: s.started, languages: LANGUAGES, articleSettings: settingsView(articleSettings({ articlesPerDay: s.setup.articlesPerDay?.perDay ?? 1, publishMode: s.setup.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */ })) });
+        if (req.method === "GET" && m[2] === "state") return send(200, { id, checking: checking.has(id), product: s.product, almiworld: isAlmiWorld(s), realProject: s.setup?.realProject?.on === true, steps: stepsFor(s.setup), choices: CHOICES, tones: TONES, howTo: HOWTO, recommended: Object.fromEntries(STEPS.map((x) => [x.id, recommended(x.id, s.setup)])), setup: s.setup, started: s.started, languages: LANGUAGES, articleSettings: settingsView(articleSettings({ articlesPerDay: s.setup.articlesPerDay?.perDay ?? 1, publishMode: s.setup.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */ })) });
         if (req.method === "POST" && m[2] === "setup") {
           let { id: step, value } = json();
           /* RR-357 (R1): the publish choice is the client's own preference — it is saved even with no plan (it starts no work) */
@@ -2038,7 +2052,7 @@ const server = createServer((req, res) => {
           if (r[2] === "search-engines/bing-done" && req.method === "POST") { pwrite(id, "bing-setup.json", { done: json().done !== false, on: new Date().toISOString() }); return send(200, { ok: true }); }
           /* RR-353 · the client's social media pages (Facebook Page, LinkedIn, Instagram, TikTok, X, YouTube): the posts open there */
           if (r[2] === "social-links" && req.method === "POST") { const x = socialFrom(json().links ?? {}); if (x.refused) return send(400, { refused: x.refused }); s.setup.social = x.links; store.write(id, s); return send(200, { ok: true, links: x.links, line: Object.keys(x.links).length ? `Saved ✓ — ${Object.keys(x.links).length} page${Object.keys(x.links).length === 1 ? "" : "s"}.` : "Saved ✓ — no social page set." }); }
-          if (r[2] === "social-links" && req.method === "GET") { const p = pread(id, "pages.json"), d = p?.drafts?.[0] ?? null; return send(200, { links: s.setup?.social ?? {}, networks: SOCIAL_NETWORKS, posts: d ? socialShare({ post: socialFor(d, p?.plan?.find((x) => x.kind === "NEW" && d.title === x.question) ?? p?.plan?.find((x) => x.kind === "NEW")), links: s.setup?.social ?? {}, url: pread(id, "published.json", []).find((x) => x.url === d.url && x.state === "LIVE")?.live ?? null }) : [], autoPost: AUTO_POST_LINE }); }
+          if (r[2] === "social-links" && req.method === "GET") { const art = ARTICLES.latestPosts(id); if (art?.posts.length) return send(200, { links: s.setup?.social ?? {}, networks: SOCIAL_NETWORKS, from: art.title, posts: socialShare({ post: { posts: art.posts }, links: s.setup?.social ?? {}, url: art.url }), autoPost: AUTO_POST_LINE }); const p = pread(id, "pages.json"), d = p?.drafts?.[0] ?? null; return send(200, { links: s.setup?.social ?? {}, networks: SOCIAL_NETWORKS, posts: d ? socialShare({ post: socialFor(d, p?.plan?.find((x) => x.kind === "NEW" && d.title === x.question) ?? p?.plan?.find((x) => x.kind === "NEW")), links: s.setup?.social ?? {}, url: pread(id, "published.json", []).find((x) => x.url === d.url && x.state === "LIVE")?.live ?? null }) : [], autoPost: AUTO_POST_LINE }); }
           if (r[2] === "indexnow" && req.method === "GET") { if (!ctx.hasSite) return send(400, { refused: "IndexNow needs a website." }); const inx = pread(id, "indexnow.json") ?? { key: newIndexNowKey() }; pwrite(id, "indexnow.json", inx); const origin = site?.origin ?? new URL(s.product.site).origin; return send(200, { key: inx.key, url: keyFileUrl(origin, inx.key), howTo: keyFileHowTo(origin, inx.key), verified: inx.verified === true, pages: submissionLines(pread(id, "published.json", []), pread(id, "submissions.json", {})), almiworld: publishBlocked(s) }); }
           if (r[2] === "indexnow/check" && req.method === "POST") { const inx = pread(id, "indexnow.json"); if (!inx) return send(400, { refused: "Open the IndexNow setup first." }); const origin = site?.origin ?? new URL(s.product.site).origin; const k = await checkKeyFile({ origin, key: inx.key }); pwrite(id, "indexnow.json", { ...inx, verified: k.ok }); return send(200, k.ok ? { ok: true, line: `Your key file is on your site ✓ (${keyFileUrl(origin, inx.key)}).` } : { ok: false, refused: k.why }); }
           if (r[2] === "fix" && req.method === "POST") { if (!site) return send(400, { refused: "Check your product first." }); return send(200, { items: fixForMe(json().id, site) }); }
@@ -2047,7 +2061,7 @@ const server = createServer((req, res) => {
           if (r[2] === "delete" && req.method === "POST") {
             if (json().confirm !== true) return send(400, { refused: "Say yes to delete." });
             if (checking.has(id)) return send(409, { refused: "A check of this product is running — wait for it to finish, then delete." });
-            for (const t of TARGETS) { const k = publishKeyName(t.id, id); if (k && KEYS.status(k).saved) KEYS.remove(k); }
+            for (const t of TARGETS) for (const n of [id, `${id}-articles`]) { const k = publishKeyName(t.id, n); if (k && KEYS.status(k).saved) KEYS.remove(k); }
             store.remove(id);
             return send(200, { ok: true, line: `${s.product?.name} was deleted from this computer, with its saved data.` });
           }
@@ -2077,7 +2091,9 @@ const server = createServer((req, res) => {
             if (f === "search-power") return send(200, { open: "search" }); // RR-318 D
             if (f === "publish") return send(200, { open: "publish" });
             if (JOB_IDS.includes(f)) return send(200, { open: "job", job: f }); // RR-379
-            if (f === "seo-pages" || f === "articles") {
+            /* RR-474 item 1: an article is written, as its own thing, never the next SEO draft; it is a job on the board (about two minutes) */
+            if (f === "articles") { const v = json(); if (v.open !== true) { const no = ARTICLES.write(id, { question: v.question ?? null, format: v.format || null, by: "you" }); const first = await Promise.race([no, new Promise((r2) => setTimeout(() => r2(null), 400))]); if (first && !first.ok && !first.busy && !first.costUsd) return send(200, { article: { none: first.why } }); no.catch(() => null); } return send(200, { article: { writing: true } }); }
+            if (f === "seo-pages") {
               if (!ctaOf(s)) return send(400, { refused: NO_CTA, needsCta: true }); // RR-351: no page is made without the client's own offer button
               /* RR-353: Create SEO pages = createPages (our own data first, the official answers read, auto-publish only where allowed) */
               if (f === "seo-pages") { const x = await createPages(id); if (x.refused) return send(400, { refused: x.refused, needsCta: x.needsCta === true, needsSubject: x.needsSubject === true }); return send(200, { pages: { ...x.pages, drafts: x.pages.drafts.map(({ html, ...d }) => ({ ...d, why: plainWhy(d) })) }, autoPublished: x.auto }); } // RR-354: each not-ready page with its plain reason
@@ -2086,15 +2102,11 @@ const server = createServer((req, res) => {
               /* RR-308 D5: the client chose "publish automatically after the gates" AND connected a site → each draft that passes is published now */
               let auto = null;
               if (f === "seo-pages" && (s.setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */) === PUBLISH_MODE.AUTO_AFTER_GATES && pread(id, "publish.json")?.kind) { auto = []; const built = readyToPublish(id); for (const d of pages.drafts.filter((x) => x.readyAsDraft && !x.improve).slice(0, BATCH) /* G19: a small batch at a time */) auto.push({ url: d.url, ...(await publishOne(id, d.url, built)) }); }
-              if (f === "seo-pages") return send(200, { pages: { ...pages, drafts: pages.drafts.map(({ html, ...d }) => d) }, autoPublished: auto });
-              const made = pread(id, "articles.json", []);
-              const a = articleOfDay({ pages, earlier: made.map((x) => x.url), day: new Date().toISOString().slice(0, 10) });
-              if (a.url) pwrite(id, "articles.json", [...made, { url: a.url, title: a.title, day: a.day }]);
-              return send(200, { article: a.url ? { ...a, html: undefined, publishMode: s.setup?.publishMode?.mode ?? null } : a });
+              return send(200, { pages: { ...pages, drafts: pages.drafts.map(({ html, ...d }) => d) }, autoPublished: auto });
             }
             /* RR-310 B6: a YouTube-only product: posts from its newest videos (their own words), from the action plan */
             if (f === "social" && !pread(id, "pages.json")?.drafts?.length && ctx.noWebsite) { const p = pread(id, "plan.json"); return send(200, { socialVideos: p?.social ?? [], none: p ? null : "Press Check now first — the posts are made from your videos." }); }
-            if (f === "social") { const p = pread(id, "pages.json"); const d = p?.drafts?.[0]; return send(200, { social: socialFor(d, p?.plan?.find((x) => x.kind === "NEW" && d?.title === x.question) ?? p?.plan?.find((x) => x.kind === "NEW")) }); }
+            if (f === "social") { const art = ARTICLES.latestPosts(id); if (art?.posts.length) return send(200, { social: { posts: art.posts, refused: [] } }); const p = pread(id, "pages.json"); const d = p?.drafts?.[0]; return send(200, { social: socialFor(d, p?.plan?.find((x) => x.kind === "NEW" && d?.title === x.question) ?? p?.plan?.find((x) => x.kind === "NEW")) }); }
             if (f === "monthly") { const month = new Date().toISOString().slice(0, 7), gsc = sc?.kind === "CONNECTED" ? sc.site ?? null : null, dd = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
               /* RR-382 item 1c: Search Console's live numbers when it is connected (the last 28 days with data); the export file otherwise */
               const searchLive = gsc ? searchFromLive({ site: gsc, from: dd(30), to: dd(3), pages: (await GOOGLE.analytics(gsc, { startDate: dd(30), endDate: dd(3), dimensions: ["page"], rowLimit: 1000 }).catch(() => null)) ?? [], queries: (await GOOGLE.analytics(gsc, { startDate: dd(30), endDate: dd(3), dimensions: ["query"], rowLimit: 50 }).catch(() => null)) ?? [] }) : null;
@@ -2506,7 +2518,7 @@ const server = createServer((req, res) => {
           if (r[2] === "publish/draft" && req.method === "POST") return send(200, await publishOne(id, json().url));
           if (r[2] === "publish/undo" && req.method === "POST") {
             const v = json(), recs = pread(id, "published.json", []); const rec = recs.find((x) => x.url === v.url && (x.state === "LIVE" || x.state === "PREVIEW")); if (!rec) return send(404, { refused: "That page is not published." });
-            const t = rec.target, k = TARGETS.find((x) => x.id === t.kind).keyName ? KEYS.get(publishKeyName(t.kind, id)) : null;
+            const t = rec.target, k = TARGETS.find((x) => x.id === t.kind).keyName ? KEYS.get(publishKeyName(t.kind, rec.articleSite ? `${id}-articles` : id)) : null;
             const out = await unpublish({ record: rec, target: t, key: k, allowLocal, testBase: CONFIG.testPublishBase ?? null });
             if (!out.ok) return send(400, { refused: out.why });
             pwrite(id, "published.json", recs.map((x) => (x === rec ? { ...x, state: "UNPUBLISHED", undoneOn: new Date().toISOString() } : x)));
@@ -2515,12 +2527,16 @@ const server = createServer((req, res) => {
         } }
       /* a draft page, opened in the app to read (never published) */
       /* RR-344 B · where the articles go, today's notice (the dashboard asks it each time it opens), and the export file */
-      { const r = /^\/api\/products\/([^/]+)\/articles\/(today|where|export)$/.exec(u.pathname);
+      { const r = /^\/api\/products\/([^/]+)\/articles\/(today|where|export|tone|claims|site)$/.exec(u.pathname);
         if (r) {
           const id = decodeURIComponent(r[1]); let s;
           try { s = store.read(id); } catch (e) { return send(e.code === "NOT_A_PRODUCT_ID" ? 400 : 404, { refused: e.message }); }
           const saved = pread(id, "articles-go.json"), go = destOf(saved, s.setup?.publishMode?.mode);
-          if (r[2] === "where" && req.method === "GET") return send(200, { go, options: Object.entries(ARTICLE_DEST).map(([k, v]) => ({ id: k, label: v.label })), notify: saved?.notify === true, email: EMAIL_SUMMARY });
+          if (r[2] === "where" && req.method === "GET") return send(200, { go, options: Object.entries(ARTICLE_DEST).map(([k, v]) => ({ id: k, label: v.label })), notify: saved?.notify === true, email: EMAIL_SUMMARY, ...ARTICLES.view(id, s) });
+          /* RR-474: the tone, the product's own claims, and a WordPress site for articles only */
+          if (r[2] === "tone" && req.method === "POST") { const t = json().tone; if (!TONES.some((x) => x.id === t)) return send(400, { refused: "Choose one of the four tones." }); s.setup.articlesPerDay = { perDay: 1, ...(s.setup.articlesPerDay ?? {}), tone: t }; store.write(id, s); return send(200, { ok: true, line: `Saved ✓ — your articles are written in the ${toneOf(t).name} tone.` }); }
+          if (r[2] === "claims" && req.method === "POST") { const x = ARTICLES.saveClaims(id, json().claims); return send(x.refused ? 400 : 200, x); }
+          if (r[2] === "site" && req.method === "POST") { const x = ARTICLES.saveSite(id, json()); return send(x.refused ? 400 : 200, x); }
           if (r[2] === "where" && req.method === "POST") {
             const v = json(); if (!ARTICLE_DEST[v.go]) return send(400, { refused: "Choose where your articles go." });
             pwrite(id, "articles-go.json", { go: v.go, notify: v.notify === true, on: new Date().toISOString() });
@@ -2528,27 +2544,20 @@ const server = createServer((req, res) => {
             return send(200, { ok: true, line: `Saved: ${ARTICLE_DEST[v.go].label}.` });
           }
           if (r[2] === "today" && req.method === "GET") {
-            const day = new Date().toISOString().slice(0, 10), pages = pread(id, "pages.json"), made = pread(id, "articles.json", []);
-            let today = made.find((x) => x.day === day) ?? null, none = null;
-            if (!hasWebsite(s)) none = "articles are made from a website, and this product has none";
-            else if (Number(s.setup?.articlesPerDay?.perDay ?? 1) === 0) none = "you paused articles (0 a day, in Settings)";
-            else if (!pages) none = "press \"Check my product now\", then \"Create SEO pages\" — the articles are made from them";
-            else if (!today) { const a = articleOfDay({ pages, earlier: made.map((x) => x.url), day }); if (a.url) { pwrite(id, "articles.json", [...made, { url: a.url, title: a.title, day }]); today = { url: a.url, title: a.title, day }; } else none = String(a.none ?? "").replace(/^No new article today — /, ""); }
-            const n = todayNotice({ go, today, none, live: pread(id, "published.json", []), connected: Boolean(pread(id, "publish.json")?.kind) });
-            const d = today ? (pages?.drafts ?? []).find((x) => x.url === today.url) : null;
-            const posts = d && (n.state === "published" || go === "social") ? socialFor(d, pages.plan?.find((x) => x.kind === "NEW" && x.question === d.title) ?? pages.plan?.find((x) => x.kind === "NEW")).posts ?? [] : [];
-            return send(200, { ...n, go, notify: saved?.notify === true, posts });
+            /* RR-474: it reads, it never writes an article and never spends */
+            const { article, writing, none } = ARTICLES.state(id, s), n = todayNotice({ go, today: article ? { url: article.url, title: article.h1 } : null, none, live: pread(id, "published.json", []), connected: Boolean(ARTICLES.target(id)?.kind) });
+            return send(200, { ...n, writing, go, notify: saved?.notify === true, posts: article?.posts ?? [], ...(article ? { score: article.score, low: article.low, format: article.format } : {}) });
           }
           if (r[2] === "export" && req.method === "GET") {
-            const d = (pread(id, "pages.json")?.drafts ?? []).find((x) => x.url === u.searchParams.get("url")); if (!d) return send(404, { refused: "No such draft." });
+            const d = ARTICLES.find(id, u.searchParams.get("url")) ?? (pread(id, "pages.json")?.drafts ?? []).find((x) => x.url === u.searchParams.get("url")); if (!d) return send(404, { refused: "No such draft." });
             const md = u.searchParams.get("format") === "md", name = `${String(d.url).replace(/^https?:\/\/[^/]+/, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "article"}.${md ? "md" : "html"}`;
             res.writeHead(200, { "content-type": md ? "text/markdown; charset=utf-8" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" });
-            return res.end(md ? `# ${d.title}\n\n${markdownOf(mainOf(d.html)).replace(/^# [^\n]*\n+/, "")}` : d.html);
+            return res.end(md ? `# ${d.h1 ?? d.title}\n\n${markdownOf(mainOf(d.html)).replace(/^# [^\n]*\n+/, "")}` : d.html);
           }
           return send(405, { refused: "Not here." });
         } }
       { const r = /^\/api\/products\/([^/]+)\/draft$/.exec(u.pathname);
-        if (r && req.method === "GET") { const id = decodeURIComponent(r[1]); try { store.read(id); } catch (e) { return send(400, { refused: e.message }); } const d = (pread(id, "pages.json")?.drafts ?? []).find((x) => x.url === u.searchParams.get("url")); return d ? send(200, d.html, "text/html; charset=utf-8") : send(404, { refused: "no such draft" }); } }
+        if (r && req.method === "GET") { const id = decodeURIComponent(r[1]); try { store.read(id); } catch (e) { return send(400, { refused: e.message }); } const d = ARTICLES.find(id, u.searchParams.get("url")) ?? (pread(id, "pages.json")?.drafts ?? []).find((x) => x.url === u.searchParams.get("url")); return d ? send(200, d.html, "text/html; charset=utf-8") : send(404, { refused: "no such draft" }); } }
       /* RR-307 E1: Google sends the browser back here after the client signed in — the access is kept, then the site is picked in the app */
       /* RR-311 A · Google sends the channel owner's browser back here; it must be THIS product's confirmed channel, or it is forgotten */
       if (req.method === "GET" && u.pathname === "/oauth/youtube") {

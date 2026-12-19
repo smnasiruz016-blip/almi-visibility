@@ -76,6 +76,8 @@ export function fileSiteStore(dir) {
     async addLead(lead) { const a = read("leads.json"); if (!a.some((x) => x.email === lead.email && x.testedUrl === lead.testedUrl)) a.push(lead); write("leads.json", a); return true; },
     async listLeads() { return read("leads.json").sort((a, b) => String(b.at).localeCompare(String(a.at))); },
     async addTest(t) { const a = read("tests.json"); a.push(t); write("tests.json", a); return true; },
+    async addVisit({ day, path }) { const a = read("visits.json"), r = a.find((x) => x.day === day && x.path === path); if (r) r.n++; else a.push({ day, path, n: 1 }); write("visits.json", a); return true; },
+    async listVisits({ since = "2000-01-01" } = {}) { return read("visits.json").filter((r) => r.day >= since); },
     async listTests() { return read("tests.json").sort((a, b) => String(b.at).localeCompare(String(a.at))); },
     /* RR-303 B: unsubscribe by token — marketing NO, nothing more is sent */
     async unsubscribe(token) { const a = read("leads.json"); let n = 0; for (const l of a) if (token && l.unsubToken === token) { l.marketing = false; l.unsubscribed = true; n++; } write("leads.json", a); return n > 0; },
@@ -90,6 +92,7 @@ export function fileSiteStore(dir) {
   });
 }
 
+const VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visibility_visits (day date NOT NULL, path text NOT NULL, n bigint NOT NULL, PRIMARY KEY (day, path))";
 /** Visibility's own Neon database, over Neon's HTTP query endpoint (no driver needed). Parameterised queries only. */
 export function neonSiteStore(connectionString, { fetchImpl = fetch } = {}) {
   const host = new URL(connectionString).hostname;
@@ -130,6 +133,9 @@ export function neonSiteStore(connectionString, { fetchImpl = fetch } = {}) {
     async daySalt(day) { await init(); await q("DELETE FROM visibility_day_salts WHERE day < $1", [day]); await q("INSERT INTO visibility_day_salts (day, salt) VALUES ($1, $2) ON CONFLICT (day) DO NOTHING", [day, randomBytes(16).toString("hex")]); return (await q("SELECT salt FROM visibility_day_salts WHERE day = $1", [day]))[0].salt; },
     async addLead(l) { await init(); await q("INSERT INTO visibility_leads (email, marketing, consent_text, tested_url, score, at, unsub_token) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (email, tested_url) DO NOTHING", [l.email, l.marketing, l.consentText, l.testedUrl, l.score, l.at, l.unsubToken]); return true; },
     async listLeads() { await init(); return q("SELECT email, marketing, tested_url AS \"testedUrl\", score, at FROM visibility_leads ORDER BY at DESC"); },
+    /* its own small table, made at the first visit: a page view never waits for the whole start-up above */
+    async addVisit({ day, path }) { const put = () => q("INSERT INTO visibility_visits (day, path, n) VALUES ($1, $2, 1) ON CONFLICT (day, path) DO UPDATE SET n = visibility_visits.n + 1", [day, path]); try { await put(); } catch { await q(VISITS_TABLE); await put(); } return true; },
+    async listVisits({ since = "2000-01-01" } = {}) { await q(VISITS_TABLE); return (await q("SELECT day::text AS day, path, n FROM visibility_visits WHERE day >= $1 ORDER BY day DESC, n DESC", [since])).map((r) => ({ day: String(r.day).slice(0, 10), path: r.path, n: Number(r.n) })); },
     async addTest(t) { await init(); await q("INSERT INTO visibility_free_tests (site, score, pages, at) VALUES ($1, $2, $3, $4)", [t.site, t.score, t.pages, t.at]); return true; },
     async listTests() { await init(); return q("SELECT site, score, pages, at FROM visibility_free_tests ORDER BY at DESC LIMIT 5000"); },
     async unsubscribe(token) { await init(); if (!token) return false; return (await q("UPDATE visibility_leads SET marketing = false, unsubscribed = true WHERE unsub_token = $1 RETURNING email", [token])).length > 0; },
@@ -146,8 +152,22 @@ export function neonSiteStore(connectionString, { fetchImpl = fetch } = {}) {
 
 /** The store for this run: Neon when its variable is set, else the local file store — named either way. */
 /** RR-303 F: on Vercel there is no lasting disk — without the database nothing is stored (named), never a file that vanishes */
-export const disabledStore = () => Object.freeze({ kind: "NOT CONNECTED (no database: VISIBILITY_SITE_DATABASE_URL)", ...memoryCounters(), async addLead() { return false; }, async listLeads() { return []; }, async addTest() { return false; }, async listTests() { return []; }, async unsubscribe() { return false; }, async markEmailed() {}, async accounts() { return {}; }, async saveAccounts() { throw new Error("no database"); }, async touchLicence() {}, async addCheckout() { throw new Error("no database"); }, async checkout() { return null; } });
+export const disabledStore = () => Object.freeze({ kind: "NOT CONNECTED (no database: VISIBILITY_SITE_DATABASE_URL)", ...memoryCounters(), async addLead() { return false; }, async listLeads() { return []; }, async addTest() { return false; }, async listTests() { return []; }, async addVisit() { return false; }, async listVisits() { return []; }, async unsubscribe() { return false; }, async markEmailed() {}, async accounts() { return {}; }, async saveAccounts() { throw new Error("no database"); }, async touchLicence() {}, async addCheckout() { throw new Error("no database"); }, async checkout() { return null; } });
 export const siteStore = ({ env = process.env, localDir }) => (env[KEY_NAMES.database] ? neonSiteStore(env[KEY_NAMES.database]) : env.VERCEL ? disabledStore() : fileSiteStore(localDir));
+
+/* 🔴 RR-474 item 16 (owner: "site tracking shows zero") · what was wrong: no table held a visit at all, the selling site's form asked for no email, and a test that
+ * could not be stored was dropped without a word. Now a page view is ONE number per day and page (no address, no cookie, no browser name kept), and a
+ * failure to store anything is said in the log by its step's name only. */
+const BOT = /bot|crawl|spider|slurp|preview|monitor|headless|curl|wget|python|node-fetch|axios|lighthouse|uptime|scanner|facebookexternalhit|undici/i;
+/** is this request a person's page view? (the browser's name is looked at here and kept nowhere) */
+export const isVisit = (req) => req.method === "GET" && /text\/html/.test(String(req.headers.accept ?? "")) && Boolean(req.headers["user-agent"]) && !BOT.test(String(req.headers["user-agent"])) && !/prefetch|prerender/i.test(String(req.headers["sec-purpose"] ?? req.headers.purpose ?? ""));
+/** store something without ever failing the page; a failure leaves one line in the log: the step's name, never what was to be stored */
+export async function keep(step, fn, { log = console.error } = {}) { try { const r = await fn(); if (r === false) log(`NOT STORED · ${step} · no database is connected`); return r !== false; } catch (e) { log(`NOT STORED · ${step} · ${String(e?.message ?? "error").replace(/\s+/g, " ").slice(0, 80)}`); return false; } }
+/** page views by day (newest first) and by page, from [{ day, path, n }] */
+export function visitTotals(rows) {
+  const by = (k) => { const m = new Map(); for (const r of rows) m.set(r[k], (m.get(r[k]) ?? 0) + Number(r.n)); return m; };
+  return { total: rows.reduce((a, r) => a + Number(r.n), 0), days: [...by("day")].sort((a, b) => b[0].localeCompare(a[0])).map(([day, n]) => ({ day, n })), pages: [...by("path")].sort((a, b) => b[1] - a[1]).map(([path, n]) => ({ path, n })) };
+}
 
 /** Per day: the free tests, the leads, and how many leads said yes to marketing. Newest day first. */
 export function dailyCounts(tests, leads) {

@@ -23,7 +23,7 @@ export const datesTask = (product) => `${product}:dates`;
 const OWNERS = { prep: "ielts.org, the British Council or IDP (IELTS's official partners)", pte: "Pearson's own PTE website", toefl: "ETS's own website", oet: "OET's own website (oet.com)", celpip: "CELPIP's own website (Paragon Testing)" };
 
 /** one run → { ok, day, saved, dates, none, unconfirmed, done: ["OET · Pakistan", …], stoppedBy, why, aiUsd, reads } */
-export async function runTestDates({ store, kv = null, env = process.env, reader, ai = askAi, now = () => Date.now(), budgetMs = CF_DATES.runBudgetMs, queue = DEFAULT_QUEUE, countries = null, tests = null }) {
+export async function runTestDates({ store, kv = null, env = process.env, reader, ai = askAi, now = () => Date.now(), budgetMs = CF_DATES.runBudgetMs, queue = DEFAULT_QUEUE, countries = null, tests = null, otherUsd = 0 /* RR-474: every other collector's money today */ }) {
   const start = now(), today = dayOf(start), at = () => new Date(now()).toISOString(), id = randomBytes(8).toString("hex");
   reader = refuseBlocked(reader); // RR-333 C: the owner's blocked private sites are never read
   if (kv) { const [locked] = await kv.run([["SET", "av:td:lock", id, "NX", "EX", CF_DATES.lockSeconds]]); if (locked !== "OK") return { ok: false, day: today, why: "Another test-dates run is working — this one did nothing." }; }
@@ -33,7 +33,7 @@ export async function runTestDates({ store, kv = null, env = process.env, reader
   const room = (needAi = false) => {
     if (now() - start > budgetMs) return stop("TIME", "This run's time is used — the next run continues.");
     if (spent.reads + reader.requests() - r0 >= caps.reads) return stop("READS", `Today's ${caps.reads} page reads are used — the next day continues.`);
-    if (needAi && spent.aiUsd + out.aiUsd + CF_COLLECTOR.aiReserveUsd > caps.aiUsd) return stop("AI_BUDGET", `Today's AI budget ($${caps.aiUsd.toFixed(2)}) is used — the next day continues.`);
+    if (needAi && spent.aiUsd + otherUsd + out.aiUsd + CF_COLLECTOR.aiReserveUsd > caps.aiUsd) return stop("AI_BUDGET", `Today's AI budget ($${caps.aiUsd.toFixed(2)}) is used — the next day continues.`);
     return true;
   };
   const due = (c, t, days) => { const x = tasks.get(`${c}|${t}`); return !x || x.state !== "done" || daysBetween(x.day, today) >= days; };
@@ -57,7 +57,7 @@ export async function runTestDates({ store, kv = null, env = process.env, reader
       if (!aiConfigured(env)) { out.why = "ANTHROPIC_API_KEY is not set in Vercel — no test dates can be searched."; out.stoppedBy = "AI_KEY"; break; } // RR-333 B4: a reason, so 3 such days are a red line
       if (!room(true)) break;
       const T = DATE_TESTS[p], r = await ai({ env, ...testDatesQuestion({ test: T.name, owners: OWNERS[p] ?? `${T.name}'s own website or its official partners'`, countries: batch, today }) });
-      out.aiUsd += r.usd ?? 0; out.searches += r.searches ?? 0;
+      out.aiUsd += r.usd ?? 0; out.searches += r.searches ?? 0; if (r.usd || r.searches) await store.addSpend(today, { aiUsd: r.usd ?? 0, searches: r.searches ?? 0 }); // RR-474: written down at once
       if (!r.ok) { out.aiError = r.why; continue; }
       for (const c of batch) {
         const got = (r.data.dates ?? []).filter((x) => x.country === c).slice(0, CF_DATES.maxDates + 1), kept = [], why = [];
@@ -82,7 +82,7 @@ export async function runTestDates({ store, kv = null, env = process.env, reader
       }
     }
     out.reads = reader.requests() - r0;
-    await store.addSpend(today, { aiUsd: out.aiUsd, reads: out.reads, searches: out.searches });
+    await store.addSpend(today, { reads: out.reads }); // RR-474: the money and the searches were written down answer by answer
     if (kv) try { await kv.run([["SET", "av:td:last", JSON.stringify({ at: at(), ...out }), "EX", 14 * 86400]]); } catch { /* the owner's page only */ }
     await recordRun(kv, "dates", today, { progress: out.saved + out.done.length, code: out.stoppedBy === "TIME" ? null : out.stoppedBy ?? (out.aiError && !out.saved ? "AI_ERROR" : null), why: out.why ?? out.aiError, aiUsd: out.aiUsd, facts: out.saved });
     return out;

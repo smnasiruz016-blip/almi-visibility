@@ -5,6 +5,7 @@
  *  No technical words on screen: a key is "your YouTube key", with a short how-to. Optional steps: "Skip for now — add later". */
 import { chooseLanguages, LANGUAGES } from "../src/page/languages.mjs";
 import { articleSettings, PUBLISH_MODE } from "../src/page/articles.mjs";
+import { TONES } from "./blog-post.mjs"; // RR-474
 import { AI_PROVIDERS } from "./secrets.mjs";
 import { socialFrom } from "./social-links.mjs"; // RR-353
 const AI_PROVIDER_IDS = AI_PROVIDERS.map((p) => p.id);
@@ -18,7 +19,7 @@ export const STEPS = Object.freeze([
   /* RR-306 A2 / RR-307: optional steps can be skipped ("Skip for now — add later") and changed later from the product's Settings */
   { n: 4, id: "searchData", title: "What people search for", show: "website", optional: true, ask: "Where Visibility learns what people search before they find you. Choose one — you can add more later." },
   { n: 5, id: "languages", title: "Languages", show: "website", ask: `Which languages your pages are in: ${LANGUAGES.map((l) => l.name).join(", ")}.` },
-  { n: 6, id: "articlesPerDay", title: "Articles per day", show: "website", ask: "How many articles a day Visibility prepares for you (1 is a good start; 0 pauses articles)." },
+  { n: 6, id: "articlesPerDay", title: "Articles per day", show: "website", ask: "How many articles a day Visibility writes for you with your own AI (1 is a good start; 0 pauses articles), and how bold they sound." },
   { n: 7, id: "publishMode", title: "Publishing", show: "website", ask: "What happens to a page or article once it passes every check." },
   { n: 8, id: "aiConnection", title: "Your AI assistant (optional)", show: "always", optional: true, ask: "Connect your own AI account so Visibility can write with it. It is kept safely on this computer." },
   { n: 9, id: "start", title: "All set", show: "always", ask: "Check your answers — then Visibility checks your product straight away." },
@@ -113,7 +114,7 @@ export function checkStep(id, v) {
     case "product": return v && v.name?.trim() && (v.site === undefined || v.site === "" || v.site === null || webAddress(v.site)) && v.what?.trim() ? (ctaFrom(v).refused ?? socialFrom(v.social ?? {}).refused ?? null) : "Give the product's name, its website if it has one (for example almiworld.com) and what it does.";
     case "searchData": return v?.skipped === true || [1, 2, 3, 4].includes(Number(v?.option)) ? null : "Choose one — or Skip for now.";
     case "languages": { const c = chooseLanguages(v?.codes ?? []); return c.valid ? null : c.faults.join("; "); }
-    case "articlesPerDay": { const s = articleSettings({ articlesPerDay: Number(v?.perDay) }); return s.valid ? null : s.faults.join("; "); }
+    case "articlesPerDay": { if (v?.tone !== undefined && !TONES.some((t) => t.id === v.tone)) return "Choose one of the four tones."; const s = articleSettings({ articlesPerDay: Number(v?.perDay) }); return s.valid ? null : s.faults.join("; "); }
     case "publishMode": return Object.values(PUBLISH_MODE).includes(v?.mode) ? null : "Choose: automatically once every check passes, or show me first.";
     /* RR-306: a provider (its key pasted and kept in Windows' secure store) — or skipped; the RR-298 form (a variable NAME) still reads,
      * and a key typed into that NAME field is refused and never stored */

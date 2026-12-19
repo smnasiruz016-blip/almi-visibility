@@ -106,12 +106,12 @@ test("RR-344 B · the app's choices: where the articles go (only my site publish
   for (const k of ["export", "social", "drafts"]) assert.match(publishRefusal(k), /nothing is published/); for (const k of ["site-approve", "site-auto"]) assert.equal(publishRefusal(k), null);
   assert.deepEqual(todayNotice({ go: "site-approve", today: null, none: "you paused articles (0 a day, in Settings)" }), { state: "none", line: "No article today — you paused articles (0 a day, in Settings)" });
   assert.equal(todayNotice({ go: "site-approve", today: { url: "https://x.example/a/" }, connected: true }).line, "Today's article is ready — review and approve");
-  assert.equal(todayNotice({ go: "social", today: { url: "https://x.example/a/" } }).line, "Today's article is ready — review it, then copy its LinkedIn and Facebook posts");
+  assert.equal(todayNotice({ go: "social", today: { url: "https://x.example/a/" } }).line, "Today's article is ready — review it, then copy its LinkedIn, Facebook and Pinterest posts");
   assert.deepEqual(todayNotice({ go: "site-auto", today: { url: "https://x.example/a/" }, live: [{ url: "https://x.example/a/", state: "LIVE", live: "https://x.example/a/" }] }).line, "Published: https://x.example/a/");
   assert.equal(markdownOf('<h1>Title</h1><p>One &amp; two <a href="https://x.example/">link</a>.</p><ul><li>a</li><li>b</li></ul>'), "# Title\n\nOne & two [link](https://x.example/).\n\n- a\n- b\n");
   assert.equal(EMAIL_SUMMARY.state, "coming soon");
   /* the app's screen: the dashboard line, the notification only when the client allows it, the card's choices and exports */
   const ui = readFileSync(new URL("../desktop/ui.html", import.meta.url), "utf8");
-  for (const s of ['data-today="${esc(p.id)}"', "Notification.requestPermission()", "Tell me with a Windows notification when today's article is ready", "A daily or weekly e-mail summary — coming soon", "<h4>Where should your articles go?</h4>", "&format=md", "Your LinkedIn and Facebook posts are ready"]) assert.ok(ui.includes(s), s);
+  for (const s of ['data-today="${esc(p.id)}"', "Notification.requestPermission()", "Tell me with a Windows notification when today's article is ready", "A daily or weekly e-mail summary — coming soon", "<h4>Where should your articles go?</h4>", "&format=md", "Your LinkedIn, Facebook and Pinterest posts are ready"]) assert.ok(ui.includes(s), s);
   assert.ok(!ui.includes("It stays a draft: Visibility has no connection to your site in this version."), "the old line is gone");
 });

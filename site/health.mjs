@@ -18,7 +18,7 @@ export const FIX = Object.freeze({
   BUSY: "Google did not answer any request all day: nothing to change if it passes; if it repeats, press \"Check Google access\" below and send CC what it shows.",
   OUR_DAILY_LIMIT:"Today's share of Google's limit was used before anything new was saved: tell CC (the queue may be stuck on one country).",
   AI_KEY: "The AI key is missing or refused: check ANTHROPIC_API_KEY in Vercel (Production), then redeploy.",
-  AI_BUDGET: "Today's AI budget was used before anything was finished: raise COUNTRY_FACTS_AI_USD_PER_DAY in Vercel (for example to 3), then redeploy.",
+  AI_BUDGET: "Today's AI budget was used before anything was finished: set COUNTRY_FACTS_AI_USD_PER_DAY in Vercel to 3 (the most the code allows), then redeploy.",
   AI_ERROR: "The AI did not answer: if it repeats, check your Anthropic workspace (its monthly limit) and ANTHROPIC_API_KEY.",
   READS: "Today's page reads were used before anything was finished: raise COUNTRY_FACTS_READS_PER_DAY in Vercel (for example to 400).",
   DB_FULL: "The database is near its cost guard (10 GB unless NEON_STORAGE_LIMIT_MB says otherwise): tell CC to keep less history, or raise NEON_STORAGE_LIMIT_MB in Vercel (Neon's Launch plan bills about $0.35 per GB a month).",

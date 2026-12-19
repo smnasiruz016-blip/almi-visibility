@@ -80,6 +80,7 @@ test("ITEM 12 · THE GATE: a good article passes; each rule refuses its own plan
   };
   for (const [name, [a, id]] of Object.entries(R)) assert.ok(ids(a).includes(id), `${name}: expected ${id}, got ${ids(a).join(", ") || "nothing"}`);
   assert.equal(ids(set("sections.0.blocks.2.text", "ExamApp is [less than half the price of Rival](P2).")).length, 0, "a comparison with its dated source was refused");
+  assert.deepEqual(ids(set("sections.1.blocks.2.text", "The classic is \"adviced\". Advice is the noun and advise is the verb, so write [\"the purpose\"](F3).")), [], "the words between two short quotations were taken for a quotation");
   assert.deepEqual(pathsOf(good(), "the direct answer"), ["answer"]); assert.deepEqual(pathsOf(good(), "the Facebook post"), ["social.facebook"]);
 });
 

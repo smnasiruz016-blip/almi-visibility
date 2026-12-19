@@ -118,7 +118,7 @@ const BAIT = /\b(comment|type|reply) ["']?(yes|me|below)\b|\btag (a|your) (frien
 const IN_TEXT_SOURCE = /\(\s*source\s*:|\bchecked (?:on )?\d{4}-\d{2}-\d{2}/i;
 const SUPERLATIVE = /\bthe only\b|\bthe best\b|\bbetter than\b|\bmore than (?:any|every|other)\b|\bcheaper\b|\bhalf the (?:price|cost)\b|\bless than half\b|\bmore .{0,30}\bthan\b/i;
 const squash = (t) => tokens(t).join(" ");
-const quotesInText = (t) => [...straight(plainOf(t)).matchAll(/"([^"]{12,})"/g)].map((m) => m[1]).filter((q) => wordsOf(q).length >= 5);
+const quotesInText = (t) => [...straight(plainOf(t)).matchAll(/"([^"]*)"/g)].map((m) => m[1]).filter((q) => q.length >= 12 && wordsOf(q).length >= 5); // every pair is closed first: the words BETWEEN two short quotations are no quotation
 
 /**
  * 🔴 THE ARTICLE GATE. `facts`: [{ id, text, quote, url, source, readOn, kind }] (F… from pages read, P… the product's own claims);

@@ -57,12 +57,13 @@ export async function research({ key, question, format, audience, subject, own =
   const given = new Set((s.results ?? []).map((x) => x.url)), chosen = (String(s.text ?? "").match(/https?:\/\/[^\s)>\]]+/g) ?? []).map((u) => u.replace(/[.,;]+$/, "")).filter((u) => given.has(u)); // only an address the search really returned
   const urls = [...new Set([...chosen, ...given])].filter((u) => sourceClass(u, officialHosts) !== "never" && hostOf(u) !== hostOf(own)).slice(0, ARTICLE.pages), facts = [...held], notes = [];
   onStep(`Reading ${urls.length} pages`);
-  let next = 0; const one = async () => { while (next < urls.length) { const url = urls[next++], page = await read(url).catch(() => null); if (!page?.ok) { notes.push({ url, why: page?.why ?? "could not be read" }); continue; }
+  /* the facts stand in the order of the pages, not in the order the pages happened to answer: the same sources number the same facts */
+  const found = urls.map(() => []); let next = 0; const one = async () => { while (next < urls.length) { const at = next++, url = urls[at], page = await read(url).catch(() => null); if (!page?.ok) { notes.push({ url, why: page?.why ?? "could not be read" }); continue; }
     const text = clean(page.text).slice(0, ARTICLE.pageChars), x = await call({ ...o, key, model: ARTICLE.reader, system: FACTS_SYSTEM, schema: FACTS_SCHEMA, effort: "low", maxTokens: 4000, body: { article: { question, format, readers: audience }, page: { address: url, title: clean(page.title), text } } }); if (x.usage) onUsage("research", x.usage); if (x.fail) { notes.push({ url, why: x.fail }); continue; }
     const kind = sourceClass(url, officialHosts) === "official" ? "official" : null; let took = 0;
-    for (const f of (x.data.facts ?? []).slice(0, ARTICLE.factsPerPage)) { const t = clean(f.text), q = clean(f.quote), n = numbersOf(q); if (t.length < 25 || !standsOnPage(q, page.text) || numbersOf(t).some((v) => !n.includes(v))) continue; facts.push({ text: t, quote: q, url: page.url ?? url, source: clean(page.title).split(/\s[|–—-]\s/).at(-1).slice(0, 60) || hostOf(url), host: hostOf(url), readOn: today, kind: f.kind === "experience" ? "experience" : kind ?? "teacher", said: f.kind }); took++; }
+    for (const f of (x.data.facts ?? []).slice(0, ARTICLE.factsPerPage)) { const t = clean(f.text), q = clean(f.quote), n = numbersOf(q); if (t.length < 25 || !standsOnPage(q, page.text) || numbersOf(t).some((v) => !n.includes(v))) continue; found[at].push({ text: t, quote: q, url: page.url ?? url, source: clean(page.title).split(/\s[|–—-]\s/).at(-1).slice(0, 60) || hostOf(url), host: hostOf(url), readOn: today, kind: f.kind === "experience" ? "experience" : kind ?? "teacher", said: f.kind }); took++; }
     if (!took) notes.push({ url, why: "no sentence of it could be proved on the page" }); } };
-  await Promise.all(Array.from({ length: ARTICLE.side }, one));
+  await Promise.all(Array.from({ length: ARTICLE.side }, one)); facts.push(...found.flat());
   return { facts: facts.slice(0, ARTICLE.maxFacts).map((f, i) => ({ id: `F${i + 1}`, ...f })), notes };
 }
 

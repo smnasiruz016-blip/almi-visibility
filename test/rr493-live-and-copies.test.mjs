@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { accessFaults, siteHealth } from "../desktop/site-health.mjs";
 import { openPages, isShut, shutLine } from "../desktop/live-open.mjs";
 import { nearCopies } from "../desktop/page-evidence.mjs";
 import { asPublishedGuarded, wrongIndexState } from "../desktop/publish.mjs";
@@ -50,4 +51,12 @@ test("5 · TWO SMALL FAULTS: a page that names the business without its town is 
   assert.equal(citeCheck("<p>Bettys Café Tea Rooms, 1 Parliament Street, Harrogate HG1 2QU</p>", p).name, true); assert.equal(citeCheck("<p>Bettys Café Tea Rooms in York</p>", p).name, false, "another town's branch"); assert.equal(citeCheck("<p>Cafés in Harrogate</p>", p).name, false);
   const now = Date.parse("2026-12-20T12:00:00Z"), v = (id, ch) => ({ videoId: id, channelId: ch, title: "a #Shorts #oet #video", publishedAt: new Date(now - 864e5).toISOString(), views: 10 });
   assert.deepEqual(hashtagsOf([v("1", "a"), v("2", "b")], { now }).rows.map((r) => r.tag), ["#oet"]);
+});
+
+test("6 · EASY TO USE FOR EVERYONE (WEB-14): what has no name, headings out of order and blocked zoom are counted; a good page has no fault; a picture over http is named", () => {
+  const good = '<html lang="en"><head><title>A</title><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><h1>A</h1><h2>B</h2><a href="/b">Book</a><a href="/c"><img src="c.png" alt="Cups"></a><button>Send</button><label>Name <input name="n"></label><label for="m">Mail</label><input id="m"><input type="hidden" name="t"><select aria-label="Town"></select></body></html>';
+  assert.deepEqual(accessFaults(good), []); const bad = good.replace(">Book<", "><").replace(">Send<", "><svg></svg><").replace('<label for="m">Mail</label>', "").replace("<h2>B</h2>", "<h4>B</h4><iframe src=\"/m\"></iframe>").replace("initial-scale=1", "user-scalable=no");
+  assert.deepEqual(accessFaults(bad), ["1 link with no words", "1 button with no words", "1 frame with no title", "1 form field with no label", "a heading jumps from level 1 to 4", "it stops people from zooming in"]);
+  const U = "https://right.example/", r = siteHealth({ start: U, raw: [{ url: U, html: bad.replace("</body>", '<img src="http://old.example/a.png" alt="A"></body>'), links: [] }] }), by = (id) => r.issues.find((i) => i.id === id); assert.match(by("access").lines[0], /right\.example\/: 1 link/); assert.match(by("access").fix, /a person must try them/); assert.match(by("mixed").lines[0], /http:\/\/old\.example/);
+  assert.equal(siteHealth({ start: U, raw: [{ url: U, html: good, links: [] }] }).issues.some((i) => /^(?:access|mixed)$/.test(i.id)), false);
 });

@@ -4,6 +4,8 @@
  *   siteHealth({ start, raw, sitemapUrls, statuses, chains, blocked, complete }) → { issues, pages, complete, note }
  *   raw: [{ url, html, xRobots, links, rendered }] — every page that answered 200, the noindex ones too.
  */
+import { assessPage } from "../src/audit/accessibility.mjs";
+import { viewportOf } from "../src/audit/mobile-readiness.mjs";
 import { createHash } from "node:crypto";
 export const SEVERITY = Object.freeze({ high: 0, medium: 1, low: 2 });
 const decode = (s) => String(s ?? "").replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Math.min(Number(d), 0x10ffff))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
@@ -29,10 +31,20 @@ export function pageFacts({ url, html, xRobots = null, links = [], rendered = fa
     words: words(main),
     needsScript: !rendered && words(textOf(body)).length < 30 && /<script\b[^>]*\bsrc=|<script\b[^>]*type=["']module/i.test(h),
     mixed: /^https:/i.test(url) ? [...new Set([...h.matchAll(/<(?:img|script|iframe|source|video|audio)\b[^>]*\bsrc\s*=\s*["'](http:\/\/[^"']+)/gi)].map((m) => decode(m[1])))] : [],
+    access: accessFaults(h),
     images: [...new Set(tagsOf(h, "img").map((i) => { try { return i.src && !/^data:/i.test(i.src) ? new URL(i.src, url).href : null; } catch { return null; } }).filter(Boolean))].slice(0, 50),
   };
 }
 
+/** RR-493 WEB-14 · what a program can count in the page's own code for people who use a screen reader, a keyboard or zoom → [words] (colour and focus need a person) */
+export function accessFaults(html) {
+  const a = assessPage(html).machine, out = [], n = (k, one, many) => { if (k) out.push(k === 1 ? `1 ${one}` : `${k} ${many}`); }, h = String(html).replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+  n(a["link-name"], "link with no words", "links with no words"); n(a["button-name"], "button with no words", "buttons with no words"); n(a["frame-name"], "frame with no title", "frames with no title");
+  const named = new Set(tagsOf(h, "label").map((l) => l.for).filter(Boolean)), inside = [...h.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label\s*>/gi)].flatMap((m) => ["input", "select", "textarea"].flatMap((t) => m[1].match(new RegExp(`<${t}\\b[^>]*>`, "gi")) ?? [])).length;
+  const bare = ["input", "select", "textarea"].flatMap((t) => tagsOf(h, t)).filter((f) => !/^(?:hidden|submit|button|reset|image)$/i.test(f.type ?? "") && !(f["aria-label"] || f["aria-labelledby"] || f.title) && !(f.id && named.has(f.id))).length - inside; n(Math.max(0, bare), "form field with no label", "form fields with no label");
+  const levels = [...h.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1])), jump = levels.findIndex((l, i) => i > 0 && l > levels[i - 1] + 1); if (jump > 0) out.push(`a heading jumps from level ${levels[jump - 1]} to ${levels[jump]}`);
+  if (viewportOf(h).zoomRestricted) out.push("it stops people from zooming in"); return out;
+}
 /** how alike two texts are, 0 to 1: shared word pairs (Dice), counted with repeats */
 export function likeness(a, b) {
   const pairs = (w) => { const m = new Map(); for (let i = 0; i + 1 < w.length; i++) { const k = `${w[i]} ${w[i + 1]}`; m.set(k, (m.get(k) ?? 0) + 1); } return m; };
@@ -125,6 +137,8 @@ export function siteHealth({ start, raw = [], sitemapUrls = [], statuses = new M
   add("lang-self", "medium", "Language versions that leave themselves out", "On each version, also add a line for the page itself.", langOf("self"));
   add("lang-default", "low", "Language versions with no default page", "Add one line with hreflang=\"x-default\" for visitors of any other language.", langOf("default"));
   add("mixed", "medium", "Secure pages that load files over http", "Change these addresses to https.", facts.filter((f) => f.mixed.length).map((f) => `${f.url}: ${f.mixed.slice(0, 3).join(", ")}`));
+
+  add("access", "medium", "Pages that are hard to use with a screen reader, a keyboard or zoom", "Give each of these a name in words (a label, a title or aria-label), keep headings in order, and allow zoom. Colour contrast and keyboard order are not counted here: a person must try them.", open.filter((f) => f.access.length).map((f) => `${f.url}: ${f.access.join(", ")}`));
 
   /* links into each page, and how many clicks it is from the home page */
   const into = new Map(facts.map((f) => [f.key, 0])), depth = new Map([[home, 0]]), queue = [home]; const moved = new Map(chains.filter((c) => c.status === 200).map((c) => [keyOf(c.start), keyOf(c.final)])), real = (k) => moved.get(k) ?? k;

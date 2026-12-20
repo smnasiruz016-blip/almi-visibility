@@ -16,7 +16,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", ".."), opt = (n
 const TESTS = readdirSync(join(REPO, "test")).filter((f) => /^rr493-.*\.test\.mjs$/.test(f)), text = (f) => readFileSync(join(REPO, f), "utf8").replaceAll("\r\n", "\n");
 /* the modules made this round, and single functions added to older ones */
 const NEW = ["ai-bridge", "ai-watch-job", "article-extras", "aso-watch", "image-label", "keyword-job", "language-pages", "links-more", "live-open", "local-more", "mcp", "page-rules", "plan-job", "report-job", "search-more", "shop-more", "site-tools", "social-job", "tube-job", "tube-more", "watch"];
-const ADDED = { "ai-visibility": ["engineAdvice", "pickModel", "throughAnswer", "mentionRates", "shareOfVoice"], "rank-track": ["shareOfResults", "rankDrops", "aiOverviewFor"], aso: ["storeIdeas"], serp: ["realHost"], "seo-jobs": ["jobPrices"], "page-evidence": ["nearCopies"], "browser-list": ["withoutGooglePages"] };
+const ADDED = { "ai-visibility": ["engineAdvice", "pickModel", "throughAnswer", "mentionRates", "shareOfVoice"], "rank-track": ["shareOfResults", "rankDrops", "aiOverviewFor"], aso: ["storeIdeas"], serp: ["realHost"], "seo-jobs": ["jobPrices"], "page-evidence": ["nearCopies"], "site-health": ["accessFaults"], "browser-list": ["withoutGooglePages"] };
 /* a job's tests reach these modules through another one */
 const ALSO = { "keyword-job": ["rr493-paid-jobs.test.mjs", "rr493-screens.test.mjs"], "rank-track": ["rr493-paid-jobs.test.mjs"], serp: ["rr493-paid-jobs.test.mjs"], "seo-jobs": ["rr493-paid-jobs.test.mjs"], watch: ["rr493-links-more.test.mjs"] };
 /* one rule broken each: [name, file, from, to] */

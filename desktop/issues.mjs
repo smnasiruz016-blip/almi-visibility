@@ -33,7 +33,7 @@ export function explainOutside(service, status, text = "") {
     return out("Nothing to do: the next cycle tries again.");
   }
   if (service === "GitHub") {
-    if (s === 401) return out("Your GitHub token was refused (expired or deleted): make a new fine-grained token with Contents: Read and write on your site's repository, then paste it under Publish settings.");
+    if (s === 401) return out("Your GitHub token was refused (expired or deleted): make a new fine-grained token with Contents: Read and write on your site's repository, then paste it in App settings → GitHub token (one for all products), or under this product's Publish settings.");
     if (s === 403 && /protect|required status|review/i.test(t)) return out("Your branch protection blocks the app's merge: allow it for the preview pull request, or merge \"Pages from AlmiVisibility\" yourself in GitHub.");
     if (s === 403) return out("Your GitHub token may not write to this repository: give it Contents: Read and write (and Pull requests: Read and write for going live) on that repository.");
     if (s === 404) return out("GitHub cannot see the repository or branch: check the repository name and branch under Publish settings, and that the token covers that repository.");

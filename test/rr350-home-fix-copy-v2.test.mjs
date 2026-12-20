@@ -64,7 +64,7 @@ test("RR-350 · COPY v2: the hero, its buttons and ticks; the video band; above 
   assert.ok(!home.includes("You approve every change</span>"), "a client may choose automatic publishing — the hero never says they approve every change");
   assert.ok(home.includes(`<h2>${YT.heading}</h2>`) && YT.sub.startsWith("Hooks that stop the scroll.") && home.includes('href="#title-check">Check My Title Free →</a>'));
   assert.ok(home.includes(`<h2 id="plans">${PLANS_BAND.heading}</h2><p class="sub">${PLANS_BAND.sub}</p>`));
-  assert.equal(DAYS.heading, "Give AI Your Website. Wake Up to New Pages Every Day.");
+  assert.equal(DAYS.heading, "Give AI Your Website. Wake Up to New Pages.");
   const fin = home.indexOf("data-final-cta"), foot = home.indexOf("data-footnote");
   assert.ok(fin > home.indexOf("Ten languages") && fin < foot, "the last band, then the footnote");
   assert.ok(home.slice(fin, foot).includes(`<h2>${FINAL_CTA.line}</h2>`) && home.slice(fin, foot).includes('href="/pricing" data-buy>Start Now — $30/month</a>'));

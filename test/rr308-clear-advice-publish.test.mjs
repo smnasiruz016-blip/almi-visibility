@@ -430,7 +430,7 @@ test("D IN THE APP: Approve & Publish asks where the site is built the first tim
     assert.ok(existsSync(join(saved.saved, "index.html")));
     assert.equal((await a.post(`/api/products/${id}/publish/undo`, { url: ready[1].url })).ok, true);
     assert.match((await a.post(`/api/products/${id}/publish/connect`, { kind: "wordpress", site: wpBase, user: "owner", key: "" })).refused, /Paste the key/);
-    const cn = await a.post(`/api/products/${id}/publish/connect`, { kind: "wordpress", site: wpBase, user: "owner", key: "test app password" }); assert.equal(cn.http, 200, cn.refused);
+    const cn = await a.post(`/api/products/${id}/publish/connect`, { kind: "wordpress", site: wpBase, user: "owner", key: "test app password", sendAs: "live" /* RR-492: a draft unless the client chooses live */ }); assert.equal(cn.http, 200, cn.refused);
     assert.ok(!JSON.stringify(await a.get(`/api/products/${id}/publish`)).includes("test app password"), "the key was in a reply");
     assert.ok(!readdirSync(join(a.dir, "products", id)).some((f) => readFileSync(join(a.dir, "products", id, f), "utf8").includes("testapppassword")), "the key was written to a file");
     /* an edit that empties the page's answers: the gates judge the EDITED page right before publishing, and refuse */

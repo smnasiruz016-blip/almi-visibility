@@ -239,7 +239,7 @@ test("IN THE APP: each job opens its screen; ASO reads Apple's listing free, buy
     const money = await a.get(`/api/products/${id}/data-lines`); assert.ok(money.money.some((m) => m.what === "App stores (ASO) (search data)" && m.month !== "$0.0000"));
     const t = await a.post(`/api/products/${id}/job/tech/run`, { max: "1" }); assert.equal(t.http, 200, JSON.stringify(t)); assert.ok(t.view.sections.some((x) => x.title === "Speed"));
     const v = await a.post(`/api/products/${id}/job/aiv/run`, { brand: "Fixture Coach", domain: "fixture.example", questions: "Which app helps with fixture speaking?", engines: "claude, chatgpt, aio" });
-    assert.equal(v.http, 200, JSON.stringify(v)); assert.match(v.line, /Score \d+ of 100/); assert.match(v.line, /Not asked: ChatGPT/, "no OpenAI key: skipped and said, never paid");
+    assert.equal(v.http, 200, JSON.stringify(v)); assert.match(v.line, /^Mentioned in \d+% of \d+ runs, cited in \d+%/); /* RR-492 AEO-02: never a score or a rank */ assert.match(v.line, /Not asked: ChatGPT/, "no OpenAI key: skipped and said, never paid");
     assert.ok(!s.seen.some((x) => x.host === "api.openai.com"));
     const loc = await a.post(`/api/products/${id}/job/local/check`, { name: "Fixture Grill", street: "1 Test Road", city: "Leeds", country: "GB", phone: "0113 000 0000", website: base });
     assert.equal(loc.http, 200, JSON.stringify(loc)); assert.match(loc.line, /% the same/);

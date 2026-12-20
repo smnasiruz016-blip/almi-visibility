@@ -26,7 +26,7 @@ function site({ pages = {}, robots = "User-agent: *\nDisallow: /private\n\nUser-
   return { fetchImpl, hits };
 }
 const read = (s, url = `${O}/`, more = {}) => readSite({ url, fetchImpl: s.fetchImpl, paceMs: 0, sleep: async () => {}, on: ON, resolve: async () => [{ address: "93.184.216.34", family: 4 }], ...more });
-const issue = (r, id) => r.health.issues.find((i) => i.id === id);
+const issue = (r, id) => { const i = r.health.issues.find((x) => x.id === id); assert.ok(i, `the site check did not report "${id}"`); return i; };
 
 const planted = () => site({
   sitemap: ["/", "/a", "/b", "/copy-1", "/copy-2", "/wrong", "/orphan", "/hidden", "/private/x", "/dead", "/en", "/de"],
@@ -114,7 +114,7 @@ test("WEB-02 · every finding has a level, its pages and a fix, most serious fir
 });
 
 test("AEO-05 · a blocked GPTBot is flagged with the exact robots.txt line", async () => {
-  const r = await read(planted()), g = r.robots.aiAccess.find((b) => b.bot === "GPTBot"); assert.deepEqual([g.allowed, g.line, g.group], [false, "Disallow: /", "GPTBot"]);
+  const r = await read(planted()), g = r.robots.aiAccess.find((b) => b.bot === "GPTBot"); assert.ok(g, "GPTBot was not checked"); assert.deepEqual([g.allowed, g.line, g.group], [false, "Disallow: /", "GPTBot"]);
   assert.ok(r.robots.aiAccess.filter((b) => b.bot !== "GPTBot").every((b) => b.allowed)); assert.match(geoCheck(r).lines.find((l) => l.line.startsWith("GPTBot")).line, /"Disallow: \/" under "User-agent: GPTBot"/);
   assert.equal(robotsLine("User-agent: *\nDisallow: /\nAllow: /open", "PerplexityBot", "/open/x").allowed, true);
 });

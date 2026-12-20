@@ -41,6 +41,7 @@ import { HONEST as LADDER_HONEST } from "./answer-ladder.mjs";
 import { holdsNote, withoutNotes, datedQuestionWhy } from "./empty-answers.mjs"; // RR-374; RR-378
 import { goodToRead, topicOf as pageTopicOf, offTopic, ownPart, partsMissing, looksLikeSite, cleanFact, brokenCard, QUALITY_GATE, LOOK_GATE } from "./page-quality.mjs"; // RR-355
 import { PEOPLE_WORD, inCountry } from "./recognition.mjs";
+import { ownShare, ownLine } from "./page-evidence.mjs"; // RR-492 PSEO-02
 import { duplicationReview, freshness, covers } from "./recipe.mjs"; // RR-356 the recipe
 
 /*
@@ -432,6 +433,8 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
     const known = new Set([...live.map((p) => p.url), ...(site.pages ?? []).map((p) => p.url), ...(site.sitemapUrls ?? []), ...live.flatMap((p) => [...(/<nav class="av-bar"[\s\S]*?<\/nav>/.exec(p.html)?.[0] ?? "").matchAll(/href="([^"#]+)"/g)].map((m) => m[1]))].map(key).filter(Boolean)), set = setFaults(live);
     drafts.forEach((d, i) => { const f = [...pageFaults(live[i].html, { url: d.url, known }), ...(set.get(d.url) ?? [])]; d.gates.push({ gate: "Z", words: "what a customer may see (the Q&A law)", pass: !f.length, failing: f, afterPublishing: [] }); if (f.length) d.pass = false; }); }
   for (const d of drafts) d.readyAsDraft = d.gates.every((g) => g.pass || g.failing.length === 0);
+  /* RR-492 PSEO-02: each new page's own share of text, shown on its row; main.mjs holds back a copy that is not on the site yet (a page already there is never touched) */
+  { const fresh = drafts.filter((d) => !d.improve), own = ownShare(fresh); fresh.forEach((d, i) => { d.own = { percent: own[i].percent, like: own[i].like, ok: own[i].ok, line: ownLine(own[i]) }; }); }
   /* RR-356 PART B: a planned page the client already has is IMPROVED, never made twice — its row says so, with the existing page */
   /* 🔴 RR-358 (owner's real run: the 11 profession guides showed as NEW pages AND as "improved instead of made twice"; 24 new drafts linked
    * to /oet-for-doctors etc. — addresses that would never exist): a topic decided IMPROVE is the client's EXISTING page — its draft takes

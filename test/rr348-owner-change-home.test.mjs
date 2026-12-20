@@ -29,7 +29,7 @@ test("RR-348 ADD · the TikTok + Instagram band right after the YouTube band: he
   const yt = home.indexOf("data-youtube"), so = home.indexOf("data-social"), days = home.indexOf("data-day-plan");
   assert.ok(yt < so && so < days, "after the YouTube band, before the day plan");
   const b = home.slice(so, days);
-  assert.ok(b.includes("<h2>Now you can do SEO for TikTok and Instagram too.</h2>") && b.includes("Hooks that stop the scroll. Captions that get found. Hashtags that fit your video."));
+  assert.ok(b.includes("<h2>Now you can do SEO for TikTok and Instagram too.</h2>") && b.includes("Hooks that stop the scroll. Captions with the words people search. Hashtags that fit your video."));
   assert.ok(b.includes('<span class="yt-tag">Example</span>') && b.includes("cooking today #fyp #viral #foryou") && b.includes("3-ingredient chicken karahi in 15 minutes 🔥 Save this for dinner tonight! #karahi #easyrecipes #pakistanifood"));
   assert.deepEqual([...b.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]), ["Hook + caption", "Hashtag set", "Content ideas"]);
   assert.equal((b.match(/<i class="so-tag">Example<\/i>/g) ?? []).length, 3, "every mini screen says Example");

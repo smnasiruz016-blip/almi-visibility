@@ -82,6 +82,18 @@ export function byEngine(rows) {
   const by = {}; for (const r of rows) { const e = (by[r.engine] ??= { engine: r.engine, asked: 0, answered: 0, mentioned: 0, cited: 0, none: 0, failed: 0 }); e.asked++; if (r.fail) e.failed++; else if (r.none) e.none++; else { e.answered++; if (r.mentioned) e.mentioned++; if (r.cited) e.cited++; } }
   return Object.values(by).map((e) => ({ ...e, score: e.answered ? Math.round(((e.mentioned + e.cited) / (2 * e.answered)) * 100) : null }));
 }
+/* ── RR-492 AEO-02 + AEO-04 · a share of repeated runs, never a "rank" ── */
+export const RUNS_DEFAULT = 3, RUNS_MAX = 10;
+const pct = (n, of) => (of ? Math.round((100 * n) / of) : null), wasRead = (r) => !r.fail && !r.none;
+const rateOf = (rows) => { const ok = rows.filter(wasRead); return { runs: ok.length, named: pct(ok.filter((r) => r.mentioned).length, ok.length), cited: pct(ok.filter((r) => r.cited).length, ok.length), notRead: rows.length - ok.length }; };
+const groupBy = (rows, f) => { const m = new Map(); for (const r of rows) m.set(f(r), [...(m.get(f(r)) ?? []), r]); return [...m.entries()]; };
+export const mentionRates = (rows) => ({ all: rateOf(rows), engines: groupBy(rows, (r) => r.engine).map(([engine, x]) => ({ engine, ...rateOf(x) })), questions: groupBy(rows, (r) => r.question).map(([question, x]) => ({ question, ...rateOf(x) })) });
+/** of all the times the brand or a listed competitor was named: each one's share, per assistant and per question */
+export function shareOfVoice(rows, { brand }) {
+  const ok = rows.filter(wasRead), rivals = [...new Set(ok.flatMap((r) => r.competitorsNamed ?? []))], names = [brand || "You", ...rivals];
+  const row = (where, x) => { const counts = [x.filter((r) => r.mentioned).length, ...rivals.map((c) => x.filter((r) => (r.competitorsNamed ?? []).includes(c)).length)], total = counts.reduce((a, b) => a + b, 0); return { where, total, shares: counts.map((n) => pct(n, total)) }; };
+  return { names, engines: groupBy(ok, (r) => r.engine).map(([w, x]) => row(w, x)), questions: groupBy(ok, (r) => r.question).map(([w, x]) => row(w, x)) };
+}
 /** for each question the brand is missing from: who won it, and the page that would answer it */
 export function suggestions(rows, { site }) {
   const miss = new Map(); for (const r of rows) { if (r.fail || r.none || r.mentioned) continue; const m = miss.get(r.question) ?? { question: r.question, engines: [], sites: new Map() }; m.engines.push(r.engine); for (const s of r.otherSites ?? []) m.sites.set(s, (m.sites.get(s) ?? 0) + 1); miss.set(r.question, m); }

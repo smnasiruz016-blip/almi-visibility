@@ -73,3 +73,5 @@ export function searchPower(history, { siteName = null } = {}) {
   return { on: history?.on ?? null, weeks: t.weeks, tracking: t, opportunities: opportunities(history, { siteName }), alerts: alerts(history), genai: GENAI,
     thin: total === 0 ? `Google showed none of your pages for a search in these ${t.weeks.length} week${t.weeks.length === 1 ? "" : "s"} — your searches happened earlier, or were too few for Google to report. Positions appear here once people see your pages in search.` : total < 100 ? `Few searches so far: ${fmt(total)} impression${total === 1 ? "" : "s"} in ${t.weeks.length} week${t.weeks.length === 1 ? "" : "s"}. Positions from so few searches move a lot — read the trend, not one week.` : null };
 }
+/** RR-492 INT-01: the connected searches are read again by themselves after seven days */
+export const searchesDue = (sc, now) => sc?.kind === "CONNECTED" && Boolean(sc.site) && !(now - Date.parse(sc.on) < 7 * 864e5);

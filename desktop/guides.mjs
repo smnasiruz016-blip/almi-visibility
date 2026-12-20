@@ -172,8 +172,15 @@ export const HELP_GUIDES = Object.freeze({
     "Open your product → Every kind of SEO → AI search visibility. Check your brand's name, other names, your domain and your competitors.",
     "Press Suggest questions (from the searches and questions Visibility holds), or type your own: real questions your customers ask.",
     "Add your own keys for ChatGPT (OpenAI), Perplexity and Gemini on this screen; Claude uses your AI connection; Google's AI Overviews use your search-data account. An assistant with no key is skipped and said.",
-    "Press Ask the assistants. You get a score (half for being named, half for being cited), each answer with the sites it cited, and for each answer you are missing, what page would win it (Create SEO pages makes it).",
+    "Choose how many times to ask each question. Assistants change their answers, so three runs or more say more than one.",
+    "Press Ask the assistants. You get the share of the runs that named you and that cited you, your share next to your competitors, each answer with the sites it cited, and for each answer you are missing, what page would win it (Create SEO pages makes it).",
     "Ask again each month to see the trend.",
+  ] },
+  "seo-onpage": { title: "One page, one search: score it, fix it, score it again", for: "One page or one draft, and the search you want it to be found for.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → One page, one search. Type the search.",
+    "For a writing brief, paste the addresses of two to ten pages that rank for it, one per line, and press Make a writing brief. With a search-data account you may leave the box empty: Visibility finds the first page of Google for you (under a cent).",
+    "Press Score my page for a page that is live, or paste your text and press Score my draft. Each line that fails says what to change.",
+    "Change it and press again: the new score is shown next to the old one. It is Visibility's own score, not Google's, and it promises no position.",
   ] },
   /* 🔴 RR-381: one guide per kind of SEO of wave 2 (each job screen links "How this works") */
   "seo-reviews": { title: "Reviews and reputation: one score from every source", for: "Google, Trustpilot, Tripadvisor, the app stores and reviews you paste (Facebook, others). Visibility never changes, hides or posts a review.", steps: [

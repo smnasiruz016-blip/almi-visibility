@@ -10,7 +10,7 @@ import { seoJobs, jobPrices } from "../desktop/seo-jobs.mjs";
 import { groupWords, wordRow, boxesOf } from "../desktop/keyword-job.mjs";
 import { aiOverviewFor, shareOfResults, rankDrops, serpPosition, CLICKS_AT } from "../desktop/rank-track.mjs";
 import { pickModel, throughAnswer, mentionRates, shareOfVoice } from "../desktop/ai-visibility.mjs";
-import { storeIdeas } from "../desktop/aso.mjs";
+import { storeIdeas, groupReviews, REPLY_SYSTEM } from "../desktop/aso.mjs";
 import { withoutGooglePages, GOOGLE_PAGES } from "../desktop/browser-list.mjs";
 import { readFileSync } from "node:fs";
 
@@ -75,6 +75,14 @@ test("9 · AI ANSWERS: share of repeated runs, never a rank; an assistant with n
 test("10 · STORE WORDS: only those that hold the seed; Apple's own pasted number wins and is marked; the modeled ones are said to be modeled", () => {
   const i = (k, v, r) => ({ keyword_data: { keyword: k, keyword_info: { search_volume: v } }, ranked_serp_element: { serp_item: { rank_group: r } } }), x = storeIdeas([{ app: "A", items: [i("exam practice", 900, 2), i("pizza", 9000, 1)] }, { app: "B", items: [i("exam practice", 900, 40)] }], "exam", { own: new Map([["exam timer", 61]]) }); assert.deepEqual(x.map((r) => r.text).sort(), ["exam practice", "exam timer"]); const p = x.find((r) => r.text === "exam practice"); assert.equal(p.apps.length, 2); assert.equal(p.apple, false); assert.deepEqual([x.find((r) => r.apple).popularity, x.find((r) => r.apple).text], [61, "exam timer"]); assert.match(readFileSync(new URL("../desktop/seo-jobs.mjs", import.meta.url), "utf8"), /not Apple's or Google's own numbers/);
 });
+test("12 · A FREE BUTTON BUYS NOTHING; a page whose address Google hid is said once and never opened; one star is a problem; a reply invents no place to write to", async () => {
+  const w = world(() => ok([{ items: [] }])); await w.J.press("p", "rank", "run", { keywords: "oet | gb" }); const before = w.sent.length; assert.ok(before > 0);
+  assert.match((await w.J.press("p", "rank", "suggest")).refused, /Connect Google Search Console first/); assert.equal(w.sent.length, before);
+  const opened = [], b = world(() => null, { d: { fetchImpl: async (u) => { opened.push(String(u)); return String(u).endsWith("/robots.txt") ? new Response("User-agent: *\nAllow: /") : new Response(`<title>${u}</title><h1>OET letter</h1><h2>How long is the letter?</h2><p>${"The letter needs a purpose and case notes. ".repeat(20)}</p>`, { headers: { "content-type": "text/html" } }); } } });
+  const r = await b.J.press("p", "onpage", "brief", { keyword: "oet letter", addresses: `https://a.example/1 https://b.example/2 ${HID} ${HID}2` }); assert.ok(r.ok, r.refused); assert.ok(!opened.some((u) => /google/.test(u)), opened.join(" ")); assert.ok(JSON.stringify(b.files).includes('"2 pages","why":"whose address Google hid"'));
+  const g = groupReviews([{ stars: 1, title: "", text: "Waited an hour." }, { stars: 3, title: "", text: "It was a visit." }]).groups; assert.deepEqual([g.bugs.length, g.other.length], [1, 1]); assert.ok(!/support page/.test(REPLY_SYSTEM) && /Never name a page/.test(REPLY_SYSTEM));
+});
+
 test("11 · PRICES: DataForSEO's list price until something was bought, then what this client really paid; GOOGLE'S RESULT PAGES stay out until the client reads the warning", () => {
   const a = jobPrices({}, new Date(NOW).toISOString()).find((p) => p.job === "rank"), b = jobPrices({ spent: [{ on: "2026-12-01T00:00:00Z", job: "rank", cost: 0.004, what: 'position "x"' }, { on: "2026-12-02T00:00:00Z", job: "rank", cost: 0.002, what: 'position "y"' }] }, new Date(NOW).toISOString()).find((p) => p.job === "rank"); assert.match(a.from, /list price/); assert.equal(Math.round(b.each * 1000), 3); assert.match(b.from, /average of 2/); assert.equal(Math.round(b.month * 1000), 6);
   const L = [{ url: "https://www.google.com/search?q=oet" }, { url: "https://nhs.uk/" }]; assert.deepEqual([withoutGooglePages(L).left, withoutGooglePages(L, "yes").left, withoutGooglePages(L, true).left], [1, 1, 0]); assert.match(GOOGLE_PAGES.warning, /block searches/); const main = readFileSync(new URL("../desktop/main.mjs", import.meta.url), "utf8"); assert.match(main, /v\.on === true && v\.read !== true\) return send\(400/); assert.ok((main.match(/googlePagesForAi === true/g) ?? []).length >= 2); assert.doesNotMatch(main, /googlePagesForAi !== false/);

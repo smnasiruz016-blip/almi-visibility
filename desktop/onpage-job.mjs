@@ -10,6 +10,8 @@ import { createRobotsCache } from "../src/crawl/robots.mjs";
 import { USER_AGENT } from "./user-agent.mjs";
 
 export const ONPAGE_JOB = Object.freeze({ title: "One page, one search", does: "Scores one page, or a draft you paste, for the search you choose, and makes a writing brief from the pages that rank for it.", youGet: "A score with each fix, the subjects your text leaves out, and a brief with headings and questions, each with the pages it came from.", time: "Under a minute. Free when you paste the addresses; finding the top 10 for you uses your search-data account (under a cent)." });
+/** Google's own addresses (google.com/goto?…): Visibility never opens one */
+const GOOGLE_OWN = /^https?:\/\/(?:www\.)?google\.[a-z.]+\//i;
 export function onpageJob({ load, keep, buyer, moneyLine, today, now, pace, fetchImpl, clean, hostOf, d }) {
   const robots = () => createRobotsCache({ fetchImpl, userAgent: USER_AGENT });
   const open = async (url, rb = robots()) => { try { const u = new URL(url); if (!/^https?:$/.test(u.protocol)) return { why: "is not a web address" }; const a = await rb.check(u.href); if (!a.allowed) return { why: a.state === "UNKNOWN" ? "its robots.txt could not be read" : "its robots.txt asks not to be read" }; const r = await fetchImpl(u.href, { headers: { "user-agent": USER_AGENT, accept: "text/html" }, signal: AbortSignal.timeout(30000) }); if (!r.ok) return { why: `answered ${r.status}` }; return { html: (await r.text()).slice(0, 1_500_000), url: r.url || u.href }; } catch { return { why: "could not be opened" }; } };
@@ -24,7 +26,7 @@ export function onpageJob({ load, keep, buyer, moneyLine, today, now, pace, fetc
       const items = (r.result ?? []).flatMap((y) => y?.items ?? []); urls = items.filter((i) => i?.type === "organic" && i.url).slice(0, 10).map((i) => i.url); source = `the first page of Google for ${countryName(country)}, through DataForSEO`;
       features = { ai_overview: items.some((i) => i.type === "ai_overview"), people_also_ask: items.some((i) => i.type === "people_also_ask"), video: items.some((i) => i.type === "video") };
     }
-    const own = hostOf(d.productOf(id)?.site), pages = [], notRead = [], rb = robots();
+    const own = hostOf(d.productOf(id)?.site), pages = [], notRead = [], rb = robots(), hid = urls.filter((u) => GOOGLE_OWN.test(u)); urls = urls.filter((u) => !GOOGLE_OWN.test(u)); if (hid.length) notRead.push({ url: `${hid.length} ${hid.length === 1 ? "page" : "pages"}`, why: "whose address Google hid" });
     for (const u of [...new Set(urls)]) { if (own && hostOf(u) === own) { notRead.push({ url: u, why: "is your own page" }); continue; } const p = await open(u, rb); if (p.html) pages.push(p); else notRead.push({ url: u, why: p.why }); await pace(d.pageMs ?? 1000); }
     if (pages.length < 2) return { refused: `A brief needs at least two pages that can be read. ${notRead.map((n) => `${n.url} ${n.why}`).join("; ")}` };
     const b = briefOf({ keyword, pages }); keep(id, "onpage", { ...x, keyword, country, brief: { ...b, on: today(now), source, features, notRead } });

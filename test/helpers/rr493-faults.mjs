@@ -18,9 +18,13 @@ const TESTS = readdirSync(join(REPO, "test")).filter((f) => /^rr493-.*\.test\.mj
 const NEW = ["ai-bridge", "ai-watch-job", "article-extras", "aso-watch", "image-label", "keyword-job", "language-pages", "links-more", "live-open", "local-more", "mcp", "page-rules", "plan-job", "report-job", "search-more", "shop-more", "site-tools", "social-job", "tube-job", "tube-more", "watch"];
 const ADDED = { "ai-visibility": ["engineAdvice", "pickModel", "throughAnswer", "mentionRates", "shareOfVoice"], "rank-track": ["shareOfResults", "rankDrops", "aiOverviewFor"], aso: ["storeIdeas"], serp: ["realHost"], "seo-jobs": ["jobPrices"], "page-evidence": ["nearCopies"], "site-health": ["accessFaults"], "browser-list": ["withoutGooglePages"] };
 /* a job's tests reach these modules through another one */
-const ALSO = { "keyword-job": ["rr493-paid-jobs.test.mjs", "rr493-screens.test.mjs"], "rank-track": ["rr493-paid-jobs.test.mjs"], serp: ["rr493-paid-jobs.test.mjs"], "seo-jobs": ["rr493-paid-jobs.test.mjs"], watch: ["rr493-links-more.test.mjs"] };
+const ALSO = { "onpage-job": ["rr493-paid-jobs.test.mjs"], aso: ["rr493-paid-jobs.test.mjs"], "keyword-job": ["rr493-paid-jobs.test.mjs", "rr493-screens.test.mjs"], "rank-track": ["rr493-paid-jobs.test.mjs"], serp: ["rr493-paid-jobs.test.mjs"], "seo-jobs": ["rr493-paid-jobs.test.mjs"], watch: ["rr493-links-more.test.mjs"] };
 /* one rule broken each: [name, file, from, to] */
 const NAMED = [
+  ["a free button buys a check", "seo-jobs", "if (input.suggest && !(gsc && d.google)) return", "if (false) return"],
+  ["Google's hidden addresses are opened", "onpage-job", "urls = urls.filter((u) => !GOOGLE_OWN.test(u));", ""],
+  ["one star is not a problem", "aso", "r.stars && r.stars <= 2 ? \"bugs\" : \"other\"", "\"other\""],
+  ["a reply names a page nobody gave", "aso", "Never name a page, an address, a phone number or a person that was not given to you.", "Say: through the support page."],
   ["rule 2: a number no source holds", "page-rules", "if (odd.length) say(2", "if (false) say(2"],
   ["rule 3: facts of its own", "page-rules", "if (own < R3.ownFacts)", "if (false)"],
   ["rule 5: a word target in the writer", "plan-job", "no length to fill", "write at least 1200 words"],

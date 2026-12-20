@@ -11,17 +11,18 @@
  *   texts       new titles and descriptions for many pages at once, from each page's own words.
  * Nothing on the client's site is changed by this job.
  */
-import { createHash } from "node:crypto";
 import { createRobotsCache } from "../src/crawl/robots.mjs";
 import { USER_AGENT } from "./user-agent.mjs";
 import { keyOf } from "./site-health.mjs";
 import { writeCtr } from "./rank-track.mjs";
 import { csvOf } from "./keyword-insight.mjs";
 
+/** Generator rule 12 · Google asks shops to mark AI-written product texts: the feed's structured_title and structured_description start with the
+ *  mark trained_algorithmic_media, and the text stands in quotes. Product pages only → CSV, or null */
+export function productFeed(rows) { const p = rows.filter((r) => /\/(?:products?|shop|item|dp|p)\//i.test(r.url)); if (!p.length) return null; const mark = (t) => `trained_algorithmic_media:"${String(t).replace(/"/g, "'")}"`; return csvOf(["link", "structured_title", "structured_description"], p.map((r) => [r.url, mark(r.title), mark(r.description)])); }
 export const SITE_JOB = Object.freeze({ title: "Your site over time, and site tools", does: "Shows what changed between two checks of your site, makes redirect rules for addresses that no longer open, reads your own columns out of your pages, checks spelling, and writes titles and descriptions for many pages at once.", youGet: "New, fixed and remaining problems, changed pages, redirect rules to paste, a table from your pages, spelling corrections, an llms.txt file, pages that compete for one search.", time: "A minute or two. Free; spelling and writing use your AI (about a cent or two a page)." });
 export const SITE_TOOLS = Object.freeze({ scans: 30, pick: 100, spell: 10, texts: 20, minShown: 20, share: 0.1 });
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim(), first = (x) => clean(Array.isArray(x) ? x[0] : x);
-export const markOf = (text) => createHash("sha1").update(clean(text).toLowerCase()).digest("base64url").slice(0, 12);
 
 /* ── the record of one check ── */
 export function scanRecord(site) {
@@ -156,7 +157,7 @@ export function siteToolsJob({ load, keep, today, now, pace, fetchImpl, hostOf, 
     if (x.pick) { const p = x.pick; sections.push({ title: `Your columns from ${p.rows.length} pages`, read: `Read ${p.on} from your own pages${p.part ? ` with "${p.part}" in the address` : ""}.`, table: { cols: ["Page", ...p.cols], rows: p.rows.map((r) => [r.url, ...r.values]) }, lines: note(p.lost), ready: [{ label: "The table as CSV", text: csvOf(["Page", ...p.cols], p.rows.map((r) => [r.url, ...r.values])), source: "your pages" }] }); }
     if (x.spelling) { const p = x.spelling; sections.push({ title: `${p.rows.length} spelling and grammar corrections`, read: `${p.checked} pages read ${p.on} by your AI. Each correction's words were found on the page; still, read each one: names and style are yours.`, table: { cols: ["Page", "Now", "Better", "Kind", "Where"], rows: p.rows.map((r) => [r.url, r.wrong, r.right, r.why, r.where]) }, lines: note(p.lost) }); }
     if (x.same) sections.push({ title: x.same.rows.length ? `${x.same.rows.length} searches with two or more of your pages` : "Each search has one page", read: `Measured: your Search Console, 28 days, read ${x.same.on}. Two pages for one search is not always wrong. When both say the same, join them and send the weaker address to the stronger one.`, table: { cols: ["Search", "Page", "Times shown", "Clicks", "Position", "Its share"], rows: x.same.rows.flatMap((r) => r.pages.map((p, i) => [i ? "" : r.query, p.page, p.shown, p.clicks, p.position, `${Math.round(p.share * 100)}%`])) } });
-    if (x.texts) { const p = x.texts, cols = ["Page", "Title now", "New title", "Description now", "New description"], rows = p.rows.map((r) => [r.url, r.was, r.title, r.wasDescription, r.description]); sections.push({ title: `New titles and descriptions for ${p.rows.length} pages`, read: `Written ${p.on} by your AI from each page's own words; a version with a number the page does not hold was refused. Nothing on your site changed.`, table: { cols, rows }, lines: note(p.lost), ready: [{ label: "The table as CSV", text: csvOf(cols, rows), source: "your AI, from your pages" }] }); }
+    if (x.texts) { const p = x.texts, cols = ["Page", "Title now", "New title", "Description now", "New description"], rows = p.rows.map((r) => [r.url, r.was, r.title, r.wasDescription, r.description]); sections.push({ title: `New titles and descriptions for ${p.rows.length} pages`, read: `Written ${p.on} by your AI from each page's own words; a version with a number the page does not hold was refused. Nothing on your site changed.`, table: { cols, rows }, lines: note(p.lost), ready: [{ label: "The table as CSV", text: csvOf(cols, rows), source: "your AI, from your pages" }, ...(() => { const f = productFeed(p.rows); return f ? [{ label: "Product texts for Google Merchant Center, marked as written by AI (Google asks for this)", text: f, source: "your AI, from your pages" }] : []; })()] }); }
     if (x.llms) sections.push({ title: `llms.txt with ${x.llms.count} pages`, read: `Made ${x.llms.on} from your pages' own titles and descriptions. It is a young idea: some AI tools read it, Google says it does not use it, and nobody promises a better place for it.`, ready: [{ label: "llms.txt", text: x.llms.text, source: "your own pages" }] });
     return { job: "site", ...SITE_JOB, money: "Free. Spelling and writing use your AI, inside your Monthly AI limit.", sections,
       fields: [{ name: "part", label: "Only pages with this in their address (optional)", value: x.pick?.part ?? "", placeholder: "/blog/" }, { name: "pages", label: "Or these pages of your site, one address per line", value: "", kind: "area" }, { name: "columns", label: "Your columns, one per line", value: x.pick?.columns ?? "", kind: "area", placeholder: "Price: .price\nAuthor: meta[name=author]@content" }],

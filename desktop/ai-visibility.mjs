@@ -116,6 +116,13 @@ export function suggestions(rows, { site }) {
   return [...miss.values()].map((m) => ({ question: m.question, engines: [...new Set(m.engines)], citedInstead: [...m.sites.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([s]) => s),
     do: `Give ${site ?? "your site"} a page that answers "${m.question}" in its first lines, with your name, the facts and their sources (Create SEO pages makes it), and FAQ markup; the sites cited instead show what the assistants read.` }));
 }
+/** Generator rule 15 · what helps at each assistant differs; the advice follows published counts of what they cite, each named with its study */
+export const ENGINE_ADVICE = Object.freeze([
+  { engines: ["aio", "perplexity", "gemini"], do: "Make a short YouTube video that answers the same question, and put clear facts with their sources in the first lines of your page.", why: "These three cite YouTube often (Conductor, September 2025 to March 2026)." },
+  { engines: ["chatgpt"], do: "Earn mentions on sites you do not own: real answers in forums where you take part, articles in your trade's press, and a Wikipedia entry only if others have written about you. Rewriting your pages \"for AI\" does not do this.", why: "ChatGPT cites Wikipedia and Reddit often (Conductor, September 2025 to March 2026), and only about 12% of the pages it, Gemini and Copilot cite are in Google's first ten (Ahrefs, August 2025, updated May 2026)." },
+  { engines: ["claude"], do: "Keep the facts about your business on your own site complete, dated and with their sources.", why: "Claude cited brands' and institutions' own sites in early counts (Conductor, September 2025 to March 2026)." },
+]);
+export function engineAdvice(rows) { const miss = new Set(rows.filter((r) => !r.fail && !r.none && !r.unread && !r.mentioned).map((r) => r.engine)); return ENGINE_ADVICE.map((a) => ({ ...a, engines: a.engines.filter((e) => miss.has(e)) })).filter((a) => a.engines.length); }
 /** RR-493 AEO-03 + AEO-08 · every site the assistants cited: in how many answers, for how many questions, and for how many of them without you */
 export function citedSites(rows, { domain = null, max = 40 } = {}) {
   const ok = rows.filter(wasRead), m = new Map(); for (const r of ok) for (const s of new Set([...(r.otherSites ?? []), ...(r.cited && domain ? [domain] : [])])) { const x = m.get(s) ?? { site: s, answers: 0, questions: new Set(), without: new Set(), mine: s === domain }; x.answers++; x.questions.add(r.question); if (!r.mentioned) x.without.add(r.question); m.set(s, x); }

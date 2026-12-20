@@ -84,7 +84,7 @@ test("RR-355 · Rule 2 c + b · a fact's research notes are taken out; a cut-off
   assert.equal(cleanFact("AUD 587 for the full OET (four sub-tests). OET's pages state no PKR price."), "AUD 587 for the full OET (four sub-tests).");
   assert.equal(cleanFact("Dietitians Australia accepts OET; minimum 350 (B) in each of the 4 components. The fetched page does NOT state the date."), "Dietitians Australia accepts OET; minimum 350 (B) in each of the 4 components.");
   assert.equal(cleanFact("NMC accepts OET: Listening B (350+), Reading B (350+)."), "NMC accepts OET: Listening B (350+), Reading B (350+).", "a clean fact is unchanged");
-  for (const [v, broken] of [["0 to", true], ["AUD 1", true], ["Pakistan — AUD 1", true], ["2026, OET", true], ["350", true], ["AUD 587", false], ["Ireland — Grade B (350)", false], ["180–200 words", false], ["since 2026", false]]) assert.equal(Boolean(brokenCard(v)), broken, v);
+  for (const [v, broken] of [["0 to", true], ["AUD 1", true], ["Pakistan — AUD 1", true], ["2026, OET", true], ["350", true], ["excluding Quebec", true], ["depending on the city", true], ["AUD 587", false], ["Ireland — Grade B (350)", false], ["180–200 words", false], ["since 2026", false]]) assert.equal(Boolean(brokenCard(v)), broken, v);
 });
 
 test("RR-355 · Rule 3 + 4 · the country page's five things, the fee in its own money FIRST from ONE rate service; profession and topic pages", () => {

@@ -10,6 +10,7 @@
 import { fixForMe, aiReadiness, FIXES, directAnswer } from "./product-check.mjs";
 import { readyFromFix } from "./action-plan.mjs";
 import { AI_SEARCH_BOTS } from "../src/page/page-gates.mjs";
+import { sitemapXml } from "./site-health.mjs"; // RR-492
 import { LANGUAGES } from "../src/page/languages.mjs";
 import { JOBS } from "./seo-jobs.mjs";
 
@@ -75,6 +76,10 @@ export function menuFor(ctx) {
  * (the text to paste, each with where it came from). A thing Visibility cannot write from the client's own words has no ready text, said. */
 const ready = (text, label, source, extra = {}) => ({ kind: extra.kind ?? "text", label, text, source, ...extra });
 const three = (l) => (l.ok === false ? { ...l, problem: l.line, solution: l.solution ?? l.how ?? "", ready: l.ready ?? [], note: l.note ?? (l.ready?.length ? null : "Nothing to paste for this one — the solution says what to do.") } : l);
+/* RR-492: the whole-site findings, each with its severity; the pages are listed in full */
+const LEVEL = { high: "Serious", medium: "Medium", low: "Small" };
+const healthLines = (site, pick) => (site.health?.issues ?? []).filter((i) => pick(i.id)).map((i) => ({ ok: false, severity: i.severity, line: `${LEVEL[i.severity]} · ${i.what}: ${i.count}. ${i.lines.slice(0, 3).join("; ")}${i.count > 3 ? "; …" : ""}`, solution: i.fix,
+  ready: [ready(i.lines.join("\n"), `All ${i.count}`, `Visibility's own reading of your site, ${String(site.readOn).slice(0, 10)}`, { kind: "list" }), ...(i.ideas?.length ? [ready(i.ideas.map((x) => `On ${x.from}, link the words "${x.anchor}" to ${x.to}`).join("\n"), "Links to add", "pages of yours on the same subject", { kind: "list" })] : [])] }));
 const firstSentences = (s, max = 60) => { const out = []; for (const x of String(s ?? "").split(/(?<=[.!?])\s+/)) { if ((out.join(" ") + " " + x).split(/\s+/).length > max) break; out.push(x); } return out.join(" ") || String(s ?? "").split(/\s+/).slice(0, max).join(" "); };
 export function seoCheck(site, card) {
   const pages = site.pages, on = String(site.readOn).slice(0, 10);
@@ -83,7 +88,7 @@ export function seoCheck(site, card) {
     { ok: site.robots.found, line: site.robots.found ? "Your site has a robots file (it tells search engines what they may read)." : "Your site has no robots file — search engines read everything; that is fine, but you cannot steer them.",
       solution: "Add a robots.txt file at the root of your site that allows search engines and names your sitemap.", ready: [ready(`User-agent: *\nAllow: /\n\nSitemap: ${site.origin}/sitemap.xml`, "robots.txt", "the robots standard and your site's own address", { kind: "file" })] },
     { ok: site.sitemap.found, line: site.sitemap.found ? `Your sitemap lists ${plural(site.sitemap.urls, "address", "addresses")}.` : "No sitemap found — add one so search engines find every page.",
-      solution: "Put this file at /sitemap.xml on your site, then submit it in Google Search Console → Sitemaps.", ready: [ready(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter((p) => !p.noindex).map((p) => `  <url><loc>${p.url}</loc></url>`).join("\n")}\n</urlset>`, "sitemap.xml", `the ${plural(pages.length, "page")} Visibility read on your site, ${on}`, { kind: "file" })] },
+      solution: "Put this file at /sitemap.xml on your site, then submit it in Google Search Console → Sitemaps.", ready: [ready(sitemapXml(site.health?.pages ?? pages), "sitemap.xml", `the ${plural(pages.length, "page")} Visibility read on your site, ${on}`, { kind: "file" })] },
     { ok: !noindex.length, line: noindex.length ? `${noindex.length} of ${plural(pages.length, "page")} tell search engines not to show them: ${noindex.slice(0, 5).map((p) => p.url).join(", ")}` : "Every page read may be shown in search.",
       solution: "Remove \"noindex\" from these pages if people should find them in search (your website builder's SEO setting for the page).", ready: noindex.length ? [ready(noindex.map((p) => p.url).join("\n"), "Pages marked noindex", `the check of ${on}`, { kind: "list" })] : [] },
     { ok: !noCanon.length, line: noCanon.length ? `${noCanon.length} of ${plural(pages.length, "page")} do not say which address is the main one.` : "Every page says which address is its main one.",
@@ -91,6 +96,9 @@ export function seoCheck(site, card) {
     ...card.fixFirst.filter((f) => ["title", "meta-description", "one-h1", "https-only"].includes(f.id)).map((f) => ({ ok: false, line: f.line, how: f.how, fixForMe: f.fixForMe ? fixForMe(f.id, site) : [],
       ready: f.fixForMe ? readyFromFix(fixForMe(f.id, site), f.id === "title" ? "title" : "meta description", f.id === "title" ? "Page title" : "Meta description", site.readOn) : [], note: f.fixForMe ? null : "Nothing to paste — this is a setting or a change on the page itself." })),
   ];
+  const LANG = /^lang-/, LINKS = /^(loop|chain|orphan|deep)$/, AI = /^needs-script$/;
+  lines.unshift(...healthLines(site, (id) => !LANG.test(id) && !LINKS.test(id) && !AI.test(id)));
+  if (site.health?.note) lines.push({ ok: null, line: site.health.note });
   return { title: "SEO check", lines: lines.map(three), read: `${plural(pages.length, "page")} read on ${on}` };
 }
 
@@ -119,7 +127,9 @@ export function geoCheck(site) {
   const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return { title: "AI search", read: `${plural(site.pages.length, "page")} read on ${String(site.readOn).slice(0, 10)}`,
     lines: [
-      ...ticks.map((t) => { const fx = t.fix && t.tick === false ? fixForMe(t.fix === "robots" ? "ai:robots" : "structured-data", site) : [];
+      ...healthLines(site, (id) => id === "needs-script"),
+      ...(site.robots.aiAccess ?? []).filter((b) => !b.allowed).map((b) => ({ ok: b.search ? false : null, line: `${b.bot} (${b.what}) may not read your site. The line in your robots.txt: "${b.line}" under "User-agent: ${b.group}".${b.search ? "" : " Blocking it does not remove you from search; it is your choice."}`, solution: `Remove that line, or add a group of its own: User-agent: ${b.bot}, then Allow: /`, ready: [ready(`User-agent: ${b.bot}\nAllow: /`, "Add to robots.txt", "your own robots.txt", { kind: "code" })] })),
+      ...ticks.filter((t) => !(t.fix === "robots" && t.tick === false && site.robots.aiAccess?.some((b) => b.search && !b.allowed))).map((t) => { const fx = t.fix && t.tick === false ? fixForMe(t.fix === "robots" ? "ai:robots" : "structured-data", site) : [];
         return { ok: t.tick, line: t.line, fixForMe: fx, solution: t.fix === "robots" ? "Allow the AI search bots in your robots.txt — paste these lines into it." : t.fix === "faq" ? "Answer the questions your customers ask on your pages — a question as a heading, the answer right under it." : "Paste this block into your home page's header (your website builder's \"custom code\" box).",
           ready: readyFromFix(fx, t.fix === "robots" ? "robots.txt lines" : "structured data", t.fix === "robots" ? "Add to robots.txt" : "Structured data", site.readOn) }; }),
       { ok: names.length <= 2, line: names.length <= 2 ? `Your pages name you the same way (${names[0] ?? "—"}).` : `Your pages name you in ${names.length} different ways (${names.slice(0, 4).join(" · ")}) — AI assistants trust one consistent name.`,
@@ -132,21 +142,22 @@ export function geoCheck(site) {
 export function linksCheck(site) {
   const checked = new Set(site.linkObs.map((o) => o.to)).size;
   return { title: "Links check", read: `${plural(checked, "link")} checked on ${String(site.readOn).slice(0, 10)}`, lines: site.brokenLinks.length
-    ? site.brokenLinks.map((b) => three({ ok: false, line: `${b.to} does not open (${b.status || "no answer"}) — on ${b.from}`, solution: `Open ${b.from} in your website builder and change this link to an address that opens, or remove it.`, ready: [ready(b.to, "The broken address (to find it on the page)", `the links check, ${String(site.readOn).slice(0, 10)}`, { for: b.from })] }))
+    || healthLines(site, (id) => /^(loop|chain|orphan|deep)$/.test(id)).length ? [...healthLines(site, (id) => /^(loop|chain|orphan|deep)$/.test(id)).map(three), ...site.brokenLinks.map((b) => three({ ok: false, line: `${b.to} does not open (${b.status || "no answer"}) — on ${b.from}`, solution: `Open ${b.from} in your website builder and change this link to an address that opens, or remove it.`, ready: [ready(b.to, "The broken address (to find it on the page)", `the links check, ${String(site.readOn).slice(0, 10)}`, { for: b.from })] }))]
     : [{ ok: true, line: "Every link checked opens." }] };
 }
 
 export function languagesCheck(site, chosen = []) {
-  const langs = new Map(); for (const p of site.pages) { const l = (p.lang ?? "not set").slice(0, 2).toLowerCase(); langs.set(l, (langs.get(l) ?? 0) + 1); }
+  const langs = new Map(); for (const p of site.pages) { const l = p.lang?.trim() ? p.lang.trim().slice(0, 2).toLowerCase() : "not set"; /* RR-492: "not set" was cut to "no", shown as Norwegian, and crashed this screen */ langs.set(l, (langs.get(l) ?? 0) + 1); }
   const name = (c) => LANGUAGES.find((l) => l.code === c)?.name ?? c;
   const missing = chosen.filter((c) => !langs.has(c));
   const byLang = [...langs.keys()].filter((l) => l !== "not set");
   return { title: "Languages", read: `${plural(site.pages.length, "page")} read on ${String(site.readOn).slice(0, 10)}`, lines: [
+    ...healthLines(site, (id) => /^lang-/.test(id)),
     { ok: !langs.has("not set"), line: `Your pages say they are in: ${[...langs.entries()].map(([l, n]) => `${l === "not set" ? "no language set" : name(l)} (${n})`).join(", ")}.`,
       solution: "Set each page's language in your website's settings (it is the lang= part of the page's first line).", ready: chosen.length ? [ready(`<html lang="${chosen[0]}">`, "Page language", "the language you chose in Setup", { kind: "code" })] : [] },
     { ok: missing.length === 0, line: missing.length ? `No page found yet in: ${missing.map(name).join(", ")} (you chose ${chosen.map(name).join(", ")}).` : `Every language you chose has pages (${chosen.map(name).join(", ") || "none chosen"}).`,
       solution: "Make your main pages in these languages too — written by a person who speaks them — or remove the language from your choice in Setup.", note: "Visibility does not translate pages: a translation needs a person who knows the language and your product." },
-    { ok: site.pages.some((p) => p.hreflang.length) || langs.size <= 1, line: site.pages.some((p) => p.hreflang.length) ? "Your language versions point to each other." : langs.size <= 1 ? "One language — nothing to point between." : "Your language versions do not point to each other (hreflang) — search engines may show the wrong language.",
-      solution: "On each page, add one line per language version, pointing to that version's address.", ready: byLang.map((l) => { const p = site.pages.find((x) => (x.lang ?? "").slice(0, 2).toLowerCase() === l); return ready(`<link rel="alternate" hreflang="${l}" href="${p.url}">`, `Line for the ${name(l)} version (fill in each page's own address)`, `your page ${p.url}`, { kind: "code" }); }) },
+    { ok: site.health?.issues.some((i) => /^lang-/.test(i.id)) ? null : site.pages.some((p) => p.hreflang.length) || langs.size <= 1, line: site.pages.some((p) => p.hreflang.length) ? (site.health?.issues.some((i) => /^lang-/.test(i.id)) ? "Your pages have language links; what is wrong with them is listed above." : "Your language versions point to each other.") : langs.size <= 1 ? "One language — nothing to point between." : "Your language versions do not point to each other (hreflang) — search engines may show the wrong language.",
+      solution: "On each page, add one line per language version, pointing to that version's address.", ready: byLang.map((l) => [l, site.pages.find((x) => (x.lang ?? "").slice(0, 2).toLowerCase() === l)]).filter(([, p]) => p).map(([l, p]) => { return ready(`<link rel="alternate" hreflang="${l}" href="${p.url}">`, `Line for the ${name(l)} version (fill in each page's own address)`, `your page ${p.url}`, { kind: "code" }); }) },
   ].map(three) };
 }

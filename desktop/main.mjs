@@ -42,6 +42,7 @@ import { articlesApp } from "./articles-app.mjs"; // RR-474: the articles, apart
 import { demandPlanPages } from "./demand-plan.mjs"; // RR-389 Part 1
 import { setupSteps, refusalFix } from "./setup-guide.mjs"; // RR-389 Part 5
 import { searchFromLive } from "../src/report/monthly-report.mjs"; // RR-382 item 1c
+import { renderPage } from "./render-page.mjs"; // RR-492
 import { menuFor, seoCheck, aeoCheck, geoCheck, linksCheck, languagesCheck } from "./features.mjs";
 import { productStore, productCard } from "./products.mjs";
 import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, publishPagesGithub, testGithubConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
@@ -244,7 +245,7 @@ async function checkProduct(id) {
       say({ stage: "Testing that your website's address opens", done: 0, of: 1, secondsLeft: null });
       const o = await addressOpens(s.product.site, { allowLocal }).catch(() => ({ ok: false, why: "That address does not open — check it in your browser." }));
       if (!o.ok) site = { ok: false, why: `${s.product.site}: ${o.why}`, suggestion: o.suggestion ?? null, unreachable: true };
-      else { try { site = await readSite({ url: s.product.site, allowLocal, on, onProgress: say }); } catch (e) { site = { ok: false, why: "the site could not be read now" }; } }
+      else { try { site = await readSite({ url: s.product.site, allowLocal, on, onProgress: say, render: CONFIG.testNoRender === true ? null : (u) => renderPage(u, { userAgent: USER_AGENT }) }); } catch (e) { site = { ok: false, why: "the site could not be read now" }; } }
     }
     const ytOpts = { productUrl: s.product?.site ?? null, productIsChannel: /youtube\.com/i.test(String(s.product?.site ?? "")), relatedPages: s.setup?.youtube?.relatedPages ?? [] };
     if (s.setup?.youtube?.confirmed) { say({ stage: "Reading your YouTube channel", done: 0, of: 1, secondsLeft: null }); try { const r = await YT.read(id); youtube = { confirmed: true, videos: r.videos, opts: ytOpts, check: (await import("../src/video/youtube.mjs")).channelCheck(r.videos, ytOpts) }; } catch (e) { youtube = { why: `YouTube could not be read now (${safeWhy(e)})` }; } }

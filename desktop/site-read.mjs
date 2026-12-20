@@ -163,7 +163,9 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
   else { const t = await testableUrl(url, resolve ? { resolve } : {}); if (!t.ok) return { ok: false, why: t.why }; start = t.url; }
   let origin = new URL(start).origin, last = 0;
   const pace = async () => { const wait = last + paceMs - Date.now(); if (wait > 0) await sleep(wait); last = Date.now(); };
-  const get = async (u, accept = "text/html") => { await pace(); try { return await fetchImpl(u, { method: "GET", redirect: "manual", headers: { "User-Agent": USER_AGENT, Accept: accept }, signal: AbortSignal.timeout(FULL.timeoutMs) }); } catch (e) { return { failed: e.name === "TimeoutError" ? "timed out" : "no answer" }; } finally { last = Date.now(); } };
+  const getOnce = async (u, accept) => { await pace(); try { return await fetchImpl(u, { method: "GET", redirect: "manual", headers: { "User-Agent": USER_AGENT, Accept: accept }, signal: AbortSignal.timeout(FULL.timeoutMs) }); } catch (e) { return { failed: e.name === "TimeoutError" ? "timed out" : "no answer" }; } finally { last = Date.now(); } };
+  /* RR-493 (live, 20 Dec): on a slow line one timeout is not a dead page: it is asked a second time before anything is said about it */
+  const get = async (u, accept = "text/html") => { const r = await getOnce(u, accept); return r.failed ? getOnce(u, accept) : r; };
   /* RR-492: the address typed may only lead to the site's real address (example.com → www.example.com, http → https). That address is read;
    * a move to any OTHER site is not followed. Every hop passes the same safety test as the typed address. */
   for (let hop = 0, u = start; hop < 5; hop++) {

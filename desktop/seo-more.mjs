@@ -263,7 +263,7 @@ export const backlinkTask = (domain) => ({ target: domain, mode: "as_is", backli
 export const summaryOf = (result) => { const r = (result ?? [])[0]; return r ? { backlinks: r.backlinks ?? null, domains: r.referring_domains ?? null, rank: r.rank ?? null, spam: r.backlinks_spam_score ?? null, broken: r.broken_backlinks ?? null, nofollowDomains: r.referring_domains_nofollow ?? null } : null; };
 /** DataForSEO's backlinks items → new / lost / suspicious, each named */
 export function linkGroups(result, { today, newDays = BACKLINKS.newDays, spamAt = ADVICE.spamScore }) {
-  const items = (result ?? []).flatMap((r) => r?.items ?? []).map((x) => ({ from: x.url_from, domain: x.domain_from, to: x.url_to, anchor: clean(x.anchor), dofollow: x.dofollow !== false, first: String(x.first_seen ?? "").slice(0, 10), lost: x.is_lost === true, spam: Number(x.backlink_spam_score) || 0, rank: x.domain_from_rank ?? null })).filter((x) => x.from);
+  const items = (result ?? []).flatMap((r) => r?.items ?? []).map((x) => ({ from: x.url_from, domain: x.domain_from, to: x.url_to, anchor: clean(x.anchor), title: clean(x.page_from_title), dofollow: x.dofollow !== false, first: String(x.first_seen ?? "").slice(0, 10), lost: x.is_lost === true, spam: Number(x.backlink_spam_score) || 0, rank: x.domain_from_rank ?? null })).filter((x) => x.from);
   const since = new Date(Date.parse(today) - newDays * 864e5).toISOString().slice(0, 10);
   return { all: items, fresh: items.filter((x) => !x.lost && x.first >= since), lost: items.filter((x) => x.lost), suspicious: items.filter((x) => !x.lost && x.spam >= spamAt) };
 }

@@ -205,7 +205,7 @@ export const appleShowOf = (j, feedUrl, title) => (j?.results ?? []).find((r) =>
 /** the brand's facts as its own site states them */
 export function siteEntity(page) {
   const nodes = ldNodes(page.html), org = nodes.find((n) => typed(n, /^(?:Organization|Corporation|LocalBusiness|NGO|EducationalOrganization|Person|Product|SoftwareApplication|.+Business)$/)) ?? null;
-  const og = /<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']*)["']/i.exec(page.html ?? "")?.[1] ?? null;
+  const og = /<meta[^>]+property=["']og:site_name["'][^>]*content=(["'])([\s\S]*?)\1/i.exec(page.html ?? "")?.[2] ?? null;
   return { node: org, type: org ? [].concat(org["@type"]).join(", ") : null, name: clean(org?.name ?? og ?? page.title?.split(/[|–—-]/)[0]), url: org?.url ?? page.url, logo: urlOfImage(org?.logo), sameAs: [].concat(org?.sameAs ?? []).filter((x) => typeof x === "string"), description: clean(org?.description) || page.description || null };
 }
 export const wikidataSearchUrl = (q, lang = "en") => `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(q)}&language=${lang}&limit=7&format=json&origin=*`;

@@ -128,7 +128,7 @@ export function suspicious(page, { host, competitors = [], ownHosts = [], spam =
 /* ───────────── reading a page: its words, its links out, its published contact ───────────── */
 export function readPage(url, html) {
   const h = String(html ?? ""), get = (re) => clean((re.exec(h)?.[1] ?? "").replace(/<[^>]+>/g, " "));
-  const meta = /<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i.exec(h) ?? /<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i.exec(h);
+  const metaTag = (h.match(/<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi) ?? []).find((m) => /\bname=["']?description["'\s/>]/i.test(m)), metaText = /\bcontent=(["'])([\s\S]*?)\1/i.exec(metaTag ?? ""), meta = metaText ? [metaText[0], metaText[2]] : null; // closed by the mark that opened it
   const text = clean(h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"));
   const host = hostOf(url), links = [];
   for (const m of h.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) { let u; try { u = new URL(m[1].replace(/&amp;/g, "&"), url); } catch { continue; } links.push({ href: u.href, host: hostOf(u.href), proto: u.protocol, text: clean(m[2].replace(/<[^>]+>/g, " ")).slice(0, 80) }); }

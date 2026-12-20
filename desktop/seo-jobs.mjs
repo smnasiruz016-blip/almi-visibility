@@ -17,7 +17,7 @@ import { USER_AGENT } from "./user-agent.mjs";
 import { googlesLink } from "./serp.mjs";
 const LABS_APPS = "/dataforseo_labs"; // RR-493: …/apple|google/keywords_for_app/live
 import { tubeJob, TUBE_JOB } from "./tube-job.mjs"; // RR-493
-import { reportJob, REPORT_JOB } from "./report-job.mjs"; import { planJob, PLAN_JOB } from "./plan-job.mjs"; // RR-493
+import { reportJob, REPORT_JOB } from "./report-job.mjs"; import { planJob, PLAN_JOB } from "./plan-job.mjs"; import { socialJob, SOCIAL_JOB } from "./social-job.mjs"; // RR-493
 import { localMore } from "./local-more.mjs"; // RR-493
 import { asoWatch } from "./aso-watch.mjs"; // RR-493
 import { aiWatchJob, AIWATCH_JOB } from "./ai-watch-job.mjs"; import { intentOf } from "./keyword-insight.mjs"; // RR-493
@@ -27,7 +27,7 @@ import { onpageJob, ONPAGE_JOB } from "./onpage-job.mjs"; // RR-492
 import { keywordJobs, WORDS_JOB, GAP_JOB } from "./keyword-job.mjs"; // RR-493
 import { moreJobs, MORE_IDS, MORE_JOBS, MORE_BUDGET } from "./seo-jobs-more.mjs"; // RR-381: nine more kinds of SEO
 
-export const JOB_IDS = Object.freeze(["aso", "local", "tech", "rank", "ctr", "aiv", "onpage", /* RR-493 */ "words", "gap", "tube", "site", "aiwatch", "report", "plan", ...MORE_IDS]);
+export const JOB_IDS = Object.freeze(["aso", "local", "tech", "rank", "ctr", "aiv", "onpage", /* RR-493 */ "words", "gap", "tube", "site", "aiwatch", "report", "plan", "social", ...MORE_IDS]);
 /** the most one run of a job may spend on search data (the client's DataForSEO caps still apply on top) */
 export const RUN_BUDGET = Object.freeze({ aso: 0.5, local: 0.3, rank: 0.6, aiv: 0.6, onpage: 0.02, words: 0.5, gap: 0.3, tube: 0.05, aiwatch: 0.1, plan: 0.02, ...MORE_BUDGET });
 /** 🔴 RR-381 item 11: DataForSEO's own server error on an AI Overview (40101 in the RR-379 proof, 7 of 20) is asked once more later, and if it fails again
@@ -44,7 +44,7 @@ export const JOBS = Object.freeze({
   ctr: { title: "Click-rate fixes", does: "Finds pages Google shows often but few people click, writes a better title and description from the page's own words, and measures before and after.", youGet: "The pages to fix, three titles and three descriptions each, and the before/after click rate.", time: "A minute. Free (Search Console); writing uses your AI." },
   aiv: { title: "AI search visibility", does: "Asks ChatGPT, Claude, Perplexity, Gemini and Google's AI Overviews real questions about your field and records whether they name or cite you.", youGet: "In what share of the runs each assistant named you and cited you, your share next to your competitors, every answer in full with who was cited, and what page would win the answers you are missing.", time: "A few minutes. Each assistant uses your own key; Google's AI Overviews use your search-data account." },
   onpage: ONPAGE_JOB,
-  words: WORDS_JOB, gap: GAP_JOB, tube: TUBE_JOB, site: SITE_JOB, aiwatch: AIWATCH_JOB, report: REPORT_JOB, plan: PLAN_JOB,
+  words: WORDS_JOB, gap: GAP_JOB, tube: TUBE_JOB, site: SITE_JOB, aiwatch: AIWATCH_JOB, report: REPORT_JOB, plan: PLAN_JOB, social: SOCIAL_JOB,
   ...MORE_JOBS,
 });
 /** RR-493 (owner, 20 Dec: "paid data runs on the client's own login, clearly priced in the app"): each job that buys, what it buys, and the price of one —
@@ -373,8 +373,9 @@ export function seoJobs(d) {
   const aiWatch = aiWatchJob({ load, keep, buyer, today, now, d, moneyLine, aiArgs, hostOf, engineName: (e) => ENGINES[e]?.name ?? e }); // RR-493
   const report = reportJob({ d: { numbers: () => [], worse: () => [], saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, aiArgs, today: () => today(now) }); // RR-493
   const plan = planJob({ d, load, keep, buyer, getHtml, today: () => today(now), aiArgs, moneyLine, pace: d.pace ?? ((ms) => new Promise((r) => setTimeout(r, ms))), hostOf }); // RR-493
-  const VIEW = { ...kw.VIEW, plan: plan.view, report: report.view, aiwatch: aiWatch.view, site: siteTools.view, tube: tube.view, onpage: onpage.view, aso: asoView, local: localView, tech: techView, rank: rankView, ctr: ctrView, aiv: aivView, ...more.VIEW };
-  const PRESS = { ...kw.PRESS, plan: plan.press, report: report.press, aiwatch: aiWatch.press, site: siteTools.press, tube: tube.press, onpage: onpage.press, aso: { read: asoRead, ideas: asoIdeas, keywords: asoPlaces, write: asoWrite, reviews: asoReviews, ...asoMore.press }, local: { save: localSave, check: localCheck, rank: localRank, reviews: localReviews, directory: localDirectory, ...localX.press }, tech: { run: techRun }, rank: { suggest: (id, i) => rankRun(id, { ...i, suggest: true }), run: rankRun }, ctr: { find: ctrFind, write: ctrWrite, changed: ctrChanged, compare: ctrCompare }, aiv: { suggest: (id, i) => aivRun(id, { ...i, suggest: true }), run: aivRun }, ...more.PRESS };
+  const social = socialJob({ d: { saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, today: () => today(now), now: () => new Date(now()).getTime(), aiArgs, listOf }); // RR-493
+  const VIEW = { ...kw.VIEW, social: social.view, plan: plan.view, report: report.view, aiwatch: aiWatch.view, site: siteTools.view, tube: tube.view, onpage: onpage.view, aso: asoView, local: localView, tech: techView, rank: rankView, ctr: ctrView, aiv: aivView, ...more.VIEW };
+  const PRESS = { ...kw.PRESS, social: social.press, plan: plan.press, report: report.press, aiwatch: aiWatch.press, site: siteTools.press, tube: tube.press, onpage: onpage.press, aso: { read: asoRead, ideas: asoIdeas, keywords: asoPlaces, write: asoWrite, reviews: asoReviews, ...asoMore.press }, local: { save: localSave, check: localCheck, rank: localRank, reviews: localReviews, directory: localDirectory, ...localX.press }, tech: { run: techRun }, rank: { suggest: (id, i) => rankRun(id, { ...i, suggest: true }), run: rankRun }, ctr: { find: ctrFind, write: ctrWrite, changed: ctrChanged, compare: ctrCompare }, aiv: { suggest: (id, i) => aivRun(id, { ...i, suggest: true }), run: aivRun }, ...more.PRESS };
   /** 🔴 RR-381 item 10: one plain line per kind of SEO, for the monthly report (a kind never run says so, never zero) */
   function kinds(id) {
     const bad = (l) => (l ?? []).filter((y) => y.ok === false).length, a = load(id, "aso"), app = a.current ? a.apps?.[a.current] : null, lo = load(id, "local"), te = load(id, "tech"), rk = load(id, "rank"), h = d.pread(id, "rank-history.json", null), ct = load(id, "ctr"), av = load(id, "aiv"), run = av.runs?.[av.runs.length - 1];
@@ -387,7 +388,7 @@ export function seoJobs(d) {
       line(JOBS.local.title, lo.nap && `name, address and phone ${lo.nap.score ?? "–"}% the same (${lo.nap.on}).`),
       line(JOBS.aso.title, app?.score && `${app.listing?.title ?? app.id}: listing score ${app.score.score} of 100 (${app.read}).`),
       line(ONPAGE_JOB.title, onpage.summary(id)),
-      line(WORDS_JOB.title, kw.summary(id).words), line(GAP_JOB.title, kw.summary(id).gap), line(TUBE_JOB.title, tube.summary(id)), line(SITE_JOB.title, siteTools.summary(id)), line(AIWATCH_JOB.title, aiWatch.summary(id)), line(REPORT_JOB.title, report.summary(id)), line(PLAN_JOB.title, plan.summary(id)),
+      line(WORDS_JOB.title, kw.summary(id).words), line(GAP_JOB.title, kw.summary(id).gap), line(TUBE_JOB.title, tube.summary(id)), line(SITE_JOB.title, siteTools.summary(id)), line(AIWATCH_JOB.title, aiWatch.summary(id)), line(REPORT_JOB.title, report.summary(id)), line(PLAN_JOB.title, plan.summary(id)), line(SOCIAL_JOB.title, social.summary(id)),
       ...more.summary(id),
     ];
   }

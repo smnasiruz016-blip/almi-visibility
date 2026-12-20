@@ -133,7 +133,7 @@ export function youtubeApp({ store, dataDir, keys, config = {}, fetchImpl = (u, 
     /** RR-493: the reader the YouTube research job uses: the same key, the same daily count and cap; nothing is written */
     forJobs() {
       const a = api(), left = () => Math.max(0, cap - quota().searches), full = `Today's ${cap} YouTube searches (Visibility's own cap) are used. Press again tomorrow.`; if (a.state !== "READY") return { ready: false, why: keyLine() };
-      return { ready: true, left, full, plain: plainYouTubeWhy, search: (q, o) => a.searchTopic(q, o), order: (q, o) => a.searchTopic(q, { ...o, asReturned: true }), video: (v) => a.videoById(v),
+      return { ready: true, left, full, plain: plainYouTubeWhy, search: (q, o) => a.searchTopic(q, o), order: (q, o) => a.searchTopic(q, { ...o, asReturned: true }), video: (v) => a.videoById(v), comments: (v) => a.comments(v), /* RR-493 SOC-12 */
         channel: (h) => (/^UC/.test(h) ? a.channelById(h) : a.lookupHandle(h.startsWith("@") ? h : `@${h}`)), own: (id) => yt(store.read(id)).confirmed ?? null,
         async latest(h) { const c = /^UC/.test(h) ? { found: true, channelId: h } : await a.lookupHandle(h); return c.found ? a.latestUploads(c.channelId) : { channel: c, videos: [] }; } };
     },

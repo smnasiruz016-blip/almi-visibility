@@ -213,6 +213,12 @@ export const HELP_GUIDES = Object.freeze({
     "Press Save the numbers for Sheets or Excel, then in Google Sheets choose File → Import → Upload.",
     "Press Make one every week to get a new PDF each week while the app is open. It shows what changed since the one before.",
   ] },
+  "seo-social": { title: "Social networks: captions, weekly report, hashtags, link page, posting plan", for: "Your own files and YouTube's free API. Nothing is posted for you, and no TikTok, Instagram, Facebook, Pinterest or LinkedIn page is read.", steps: [
+    "Paste your captions and profile text with the words people search for, then press Check captions and profile.",
+    "For the weekly report, export your posts from each network (TikTok Studio, Meta Business Suite, YouTube Studio, Pinterest, LinkedIn: Analytics → Export), choose the file, say which network and account it is, and press Read my network's file. Do it once for each account.",
+    "Press Make my link page to get links.html for your own site, then put that address in your profiles. Give your site's access log later to count the clicks.",
+    "Posting plan: a CSV with the columns date, time, network, text (and link, repeat). Each post waits until a person writes their name and presses Approve. On its day it is shown ready to copy; after posting, press I posted these.",
+  ] },
   "seo-site": { title: "Your site over time, redirects, spelling and your own columns", for: "Your website. Everything here is read from your own pages; nothing on your site is changed.", steps: [
     "Press Check my site on your product first. Each check is kept, so the next one can be compared with it: open your product → Every kind of SEO → More kinds of SEO → Your site over time, and press Compare my last two checks.",
     "Press Make redirect rules to see addresses that no longer open and the page that fits each. Check each one, then copy the rules for your host: Vercel, Netlify, Apache or Shopify.",

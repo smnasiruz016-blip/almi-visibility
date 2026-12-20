@@ -200,7 +200,7 @@ export function youtubeApi({ env = process.env, fetchImpl = null, keyName = KEY_
     },
     /** C1: what people write under a video — their own questions (comments turned off → none, said plainly) */
     async comments(videoId, { max = 50 } = {}) {
-      try { const c = await get("commentThreads", { part: "snippet", videoId, order: "relevance", maxResults: String(max), textFormat: "plainText" }); return (c.items ?? []).map((t) => Object.freeze({ text: t.snippet?.topLevelComment?.snippet?.textDisplay ?? "", likes: Number(t.snippet?.topLevelComment?.snippet?.likeCount ?? 0), publishedAt: t.snippet?.topLevelComment?.snippet?.publishedAt ?? null, videoId })); }
+      try { const c = await get("commentThreads", { part: "snippet", videoId, order: "relevance", maxResults: String(max), textFormat: "plainText" }); return (c.items ?? []).map((t) => Object.freeze({ text: t.snippet?.topLevelComment?.snippet?.textDisplay ?? "", likes: Number(t.snippet?.topLevelComment?.snippet?.likeCount ?? 0), publishedAt: t.snippet?.topLevelComment?.snippet?.publishedAt ?? null, replies: Number(t.snippet?.totalReplyCount ?? 0) /* RR-493 */, videoId })); }
       catch (e) { if (e.status === 403) return []; throw e; }
     },
     /** the bin's read: a channel by its ID, or by its exact @handle — every page */

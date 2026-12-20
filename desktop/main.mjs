@@ -1843,7 +1843,7 @@ const server = createServer((req, res) => {
   /* 🔴 RR-389 PART 5.4: every refusal the app sends carries its one fix and the screen for it (desktop/setup-guide.mjs refusalFix) */
   const send = (code, obj, type = "application/json") => { if (type === "application/json" && obj && typeof obj === "object" && !Array.isArray(obj) && typeof obj.refused === "string" && !obj.fix) { const fix = refusalFix(obj.refused); if (fix) obj = { ...obj, fix }; } res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
   let body = "";
-  req.on("data", (c) => { body += c; if (body.length > (/\/job\/aiwatch\//.test(String(req.url)) ? 90_000_000 : 6_000_000) /* RR-493: a server log is larger than a form */) req.destroy(); });
+  req.on("data", (c) => { body += c; if (body.length > (/\/job\/(?:aiwatch|local|social)\//.test(String(req.url)) ? 90_000_000 : 6_000_000) /* RR-493: a server log is larger than a form */) req.destroy(); });
   req.on("end", async () => {
     try {
       const u = new URL(req.url, "http://127.0.0.1");

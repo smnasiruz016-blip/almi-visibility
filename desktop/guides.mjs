@@ -195,6 +195,12 @@ export const HELP_GUIDES = Object.freeze({
     "Press Find the gap. Words several competitors share stand first: they are the safest to write for. Press Download this list to keep it.",
     "Press Put websites side by side for up to ten of them, or Show its best pages and words for one. Visits are estimates, places are what was last seen on Google.",
   ] },
+  "seo-plan": { title: "Content plan, and many pages at once", for: "Nothing is published from here. Every file is a draft in your folder.", steps: [
+    "Find words in Keyword research first. Then press Make the plan: main pages, the pages that support each, and a date for each page in the next 30 days.",
+    "For many pages from one table: choose your CSV file, write the page text with your column names in {{double brackets}}, give the address they stand under, and press Make the pages from my table. Each row needs facts of its own.",
+    "For drafts: paste up to 20 searches and press Write a draft for each search. Read and correct each one before you use it.",
+    "Before you publish any text, paste it and press Check this text for copies.",
+  ] },
   "seo-aiwatch": { title: "AI visitors, and what AI says about you", for: "Your website and your brand. Log and analytics files are read on this computer and are not sent anywhere; visitors' addresses are not kept.", steps: [
     "Server log: ask your host for the access log, or export it (Vercel, Cloudflare, Netlify). Choose the file and press Read my server log to see which AI programs read which pages, and who was sent by an assistant.",
     "Google Analytics: open Reports → Acquisition → Traffic acquisition, choose Session source / medium, export the CSV, choose the file here and press Read my Analytics file.",

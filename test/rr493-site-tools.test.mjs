@@ -51,7 +51,7 @@ test("5 · SPELLING: only words that really stand on the page; robots.txt obeyed
   assert.equal(realMistakes([{ wrong: "not there", right: "x" }, { wrong: "We recieve it", right: "We receive it", why: "spelling" }, { wrong: "same", right: "same" }], "Now We recieve it daily").length, 1);
   const w = world({ ai: async (o) => ({ data: { mistakes: /recieve/.test(o.body.text) ? [{ wrong: "We recieve it", right: "We receive it", why: "spelling" }, { wrong: "made up words", right: "made-up words", why: "grammar" }] : [] }, usage: { input: 1, output: 1 } }) }), r = await w.job.press.spelling("p", {}); assert.equal(r.ok, true, r.refused);
   assert.deepEqual(w.files.site.spelling.rows.map((x) => [x.url, x.right]), [[`${S}/tea`, "We receive it"]]); assert.ok(w.files.site.spelling.lost.some((l) => /\/new .*robots/.test(l)));
-  assert.match((await world().job.press.spelling("p", {})).refused, /Connect your AI/); const other = await w.job.press.pick("p", { columns: "h1", pages: "https://elsewhere.example/x", part: "/tea" }); assert.equal(other.ok, true); assert.ok(w.files.site.pick.rows.every((x) => x.url.startsWith(S)));
+  assert.match((await world().job.press.spelling("p", {})).refused, /Connect your AI/); const other = await w.job.press.pick("p", { columns: "h1", pages: "https://elsewhere.example/x", part: "/tea" }); assert.match(other.refused, /None of these addresses is on your own site/); assert.ok(!w.files.site.pick);
 });
 
 test("6 · THE SCREEN: one check only says what comes next; two show what changed; each table names its source and day", async () => {

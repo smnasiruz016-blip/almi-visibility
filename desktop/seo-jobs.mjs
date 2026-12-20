@@ -17,7 +17,7 @@ import { USER_AGENT } from "./user-agent.mjs";
 import { googlesLink } from "./serp.mjs";
 const LABS_APPS = "/dataforseo_labs"; // RR-493: …/apple|google/keywords_for_app/live
 import { tubeJob, TUBE_JOB } from "./tube-job.mjs"; // RR-493
-import { reportJob, REPORT_JOB } from "./report-job.mjs"; import { planJob, PLAN_JOB } from "./plan-job.mjs"; import { socialJob, SOCIAL_JOB } from "./social-job.mjs"; // RR-493
+import { reportJob, REPORT_JOB } from "./report-job.mjs"; import { planJob, PLAN_JOB } from "./plan-job.mjs"; import { socialJob, SOCIAL_JOB } from "./social-job.mjs"; import { searchMore, joinParts } from "./search-more.mjs"; // RR-493
 import { localMore } from "./local-more.mjs"; // RR-493
 import { asoWatch } from "./aso-watch.mjs"; // RR-493
 import { aiWatchJob, AIWATCH_JOB } from "./ai-watch-job.mjs"; import { intentOf } from "./keyword-insight.mjs"; // RR-493
@@ -29,7 +29,7 @@ import { moreJobs, MORE_IDS, MORE_JOBS, MORE_BUDGET } from "./seo-jobs-more.mjs"
 
 export const JOB_IDS = Object.freeze(["aso", "local", "tech", "rank", "ctr", "aiv", "onpage", /* RR-493 */ "words", "gap", "tube", "site", "aiwatch", "report", "plan", "social", ...MORE_IDS]);
 /** the most one run of a job may spend on search data (the client's DataForSEO caps still apply on top) */
-export const RUN_BUDGET = Object.freeze({ aso: 0.5, local: 0.3, rank: 0.6, aiv: 0.6, onpage: 0.02, words: 0.5, gap: 0.3, tube: 0.05, aiwatch: 0.1, plan: 0.02, ...MORE_BUDGET });
+export const RUN_BUDGET = Object.freeze({ aso: 0.5, local: 0.3, rank: 0.6, aiv: 0.6, onpage: 0.02, words: 0.5, gap: 0.3, tube: 0.05, aiwatch: 0.1, plan: 0.02, social: 0.07, pinterest: 0.03, ...MORE_BUDGET });
 /** 🔴 RR-381 item 11: DataForSEO's own server error on an AI Overview (40101 in the RR-379 proof, 7 of 20) is asked once more later, and if it fails again
  * the answer is "could not be read today", never "not mentioned" */
 export const AIO_RETRY_MS = 60000;
@@ -49,7 +49,7 @@ export const JOBS = Object.freeze({
 });
 /** RR-493 (owner, 20 Dec: "paid data runs on the client's own login, clearly priced in the app"): each job that buys, what it buys, and the price of one —
  * what DataForSEO really charged this client where it has been bought, else the list price; [job, what, list price in US$, words of its purchases] */
-const PRICED = [["plan", "One sentence of yours looked up word for word on the web", 0.002, null], ["rank", "One word's results page, on Google or Bing (first 30 places)", 0.0015, /position "/], ["aso", "One store search, listing or page of reviews", 0.0012, null], ["aiv", "Google's AI Overview for one question", 0.004, null], ["onpage", "Google's first page for one search", 0.002, null], ["words", "One list of ideas, or one word's figures", 0.03, null], ["gap", "One website's words", 0.03, null], ["tube", "Google searches beside one list of YouTube ideas", 0.02, null], ["aiwatch", "One list of forum threads, or the products ChatGPT shows", 0.004, null]];
+const PRICED = [["social", "Pages that speak about your brand (up to 100)", 0.023, null], ["pinterest", "Searches that show Pinterest pages (up to 100)", 0.021, null], ["plan", "One sentence of yours looked up word for word on the web", 0.002, null], ["rank", "One word's results page, on Google or Bing (first 30 places)", 0.0015, /position "/], ["aso", "One store search, listing or page of reviews", 0.0012, null], ["aiv", "Google's AI Overview for one question", 0.004, null], ["onpage", "Google's first page for one search", 0.002, null], ["words", "One list of ideas, or one word's figures", 0.03, null], ["gap", "One website's words", 0.03, null], ["tube", "Google searches beside one list of YouTube ideas", 0.02, null], ["aiwatch", "One list of forum threads, or the products ChatGPT shows", 0.004, null]];
 export function jobPrices(ledger, now = new Date().toISOString()) {
   const spent = ledger?.spent ?? [];
   return PRICED.filter(([job]) => JOBS[job]).map(([job, buys, list, words]) => { const own = spent.filter((s) => s.job === job && s.cost > 0 && (!words || words.test(String(s.what)))), each = own.length ? own.reduce((t, s) => t + s.cost, 0) / own.length : list; return { job, title: JOBS[job].title, buys, each, from: own.length ? `what you paid, average of ${own.length}` : "DataForSEO's list price, about", most: RUN_BUDGET[job] ?? 0.2, month: jobSpent(ledger, job, now).month }; });
@@ -376,6 +376,7 @@ export function seoJobs(d) {
   const social = socialJob({ d: { saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, today: () => today(now), now: () => new Date(now()).getTime(), aiArgs, listOf }); // RR-493
   const VIEW = { ...kw.VIEW, social: social.view, plan: plan.view, report: report.view, aiwatch: aiWatch.view, site: siteTools.view, tube: tube.view, onpage: onpage.view, aso: asoView, local: localView, tech: techView, rank: rankView, ctr: ctrView, aiv: aivView, ...more.VIEW };
   const PRESS = { ...kw.PRESS, social: social.press, plan: plan.press, report: report.press, aiwatch: aiWatch.press, site: siteTools.press, tube: tube.press, onpage: onpage.press, aso: { read: asoRead, ideas: asoIdeas, keywords: asoPlaces, write: asoWrite, reviews: asoReviews, ...asoMore.press }, local: { save: localSave, check: localCheck, rank: localRank, reviews: localReviews, directory: localDirectory, ...localX.press }, tech: { run: techRun }, rank: { suggest: (id, i) => rankRun(id, { ...i, suggest: true }), run: rankRun }, ctr: { find: ctrFind, write: ctrWrite, changed: ctrChanged, compare: ctrCompare }, aiv: { suggest: (id, i) => aivRun(id, { ...i, suggest: true }), run: aivRun }, ...more.PRESS };
+  joinParts(VIEW, PRESS, searchMore({ d: { saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, buyer, getHtml, today: () => today(now), now: () => new Date(now()).getTime(), pace: (ms) => pace(d.pageMs ?? ms), hostOf, countryName, listOf })); // RR-493
   /** 🔴 RR-381 item 10: one plain line per kind of SEO, for the monthly report (a kind never run says so, never zero) */
   function kinds(id) {
     const bad = (l) => (l ?? []).filter((y) => y.ok === false).length, a = load(id, "aso"), app = a.current ? a.apps?.[a.current] : null, lo = load(id, "local"), te = load(id, "tech"), rk = load(id, "rank"), h = d.pread(id, "rank-history.json", null), ct = load(id, "ctr"), av = load(id, "aiv"), run = av.runs?.[av.runs.length - 1];
@@ -417,6 +418,6 @@ export function seoJobs(d) {
     reviewsDue: (id) => more.reviewsDue(id), alerts: (id) => more.alerts(id),
     /** RR-429: the weekly links step (autopilot), its cost line and its numbers */
     links: more.links,
-    moneyLines() { const l = d.dfs.ledger(), n = new Date(now()).toISOString(), rows = ["aso", "local", "rank", "aiv", "onpage", "words", "gap", "tube", "aiwatch", "plan", "reviews", "backlinks", "shop"].map((j) => { const s = jobSpent(l, j, n); return { what: `${JOBS[j].title} (search data)`, today: $(s.today, 4), month: $(s.month, 4), cap: `at most ${$(RUN_BUDGET[j])} a run, inside your search-data caps` }; }); return [...rows, { what: "AI assistants checked (ChatGPT, Perplexity, Gemini; your own keys)", today: "–", month: $(engineSpent()), cap: `${$(d.engines.cap())} a month` }]; },
+    moneyLines() { const l = d.dfs.ledger(), n = new Date(now()).toISOString(), rows = ["aso", "local", "rank", "aiv", "onpage", "words", "gap", "tube", "aiwatch", "plan", "social", "pinterest", "reviews", "backlinks", "shop"].map((j) => { const s = jobSpent(l, j, n); return { what: `${JOBS[j].title} (search data)`, today: $(s.today, 4), month: $(s.month, 4), cap: `at most ${$(RUN_BUDGET[j])} a run, inside your search-data caps` }; }); return [...rows, { what: "AI assistants checked (ChatGPT, Perplexity, Gemini; your own keys)", today: "–", month: $(engineSpent()), cap: `${$(d.engines.cap())} a month` }]; },
   });
 }

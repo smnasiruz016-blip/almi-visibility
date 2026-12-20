@@ -100,7 +100,7 @@ export function weeklyReport(runs, { since, now = Date.now(), budget }) {
   const held = new Map(); for (const r of week) for (const s of r.steps ?? []) for (const h of s.held ?? []) held.set(h.url ?? h.why, h.why);
   const usd = round(week.reduce((t, r) => t + (Number(r.usd) || 0), 0));
   const lines = [last?.aiStopped ? `ACTION NEEDED: ${last.aiStopped}` : null, `Your week (${new Date(since).toISOString().slice(0, 10)} to ${new Date(now).toISOString().slice(0, 10)}): ${week.length} cycle${week.length === 1 ? "" : "s"} ran by themselves.`,
-    `Pages added: ${added}. Pages taken live: ${live}.`, indexedNow === null ? null : `Pages for Google now (6 or more checked answers): ${indexedNow}.`, inGoogle === null ? "Pages in Google: connect Search Console to see it." : `Pages in Google: ${inGoogle}.`,
+    `Pages added: ${added}. Pages taken live: ${live}.`, indexedNow === null ? null : `Pages for Google now (6 or more checked answers): ${indexedNow}.`, inGoogle === null ? (last && step(last, "engines")?.data?.searchConsole ? "Pages in Google: Search Console gave no answer this time." /* RR-493: it was connected, and the report said to connect it */ : "Pages in Google: connect Search Console to see it.") : `Pages in Google: ${inGoogle}.`,
     held.size ? `Pages held (${held.size}): ${[...held].slice(0, 8).map(([u, w]) => `${u} — ${w}`).join("; ")}${held.size > 8 ? "; …" : ""}.` : "No page was held.",
     `Money: ${usd.toFixed(2)} this week; your monthly limit is ${Number(budget?.cap ?? 0).toFixed(2)}, ${Number(budget?.left ?? 0).toFixed(2)} left this month.`,
     linksWeek(week)].filter(Boolean);

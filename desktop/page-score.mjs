@@ -11,7 +11,7 @@ const strip = (h) => decode(String(h ?? "").replace(/<(script|style|noscript|svg
 /** a word without its simple plural, so "exams" meets "exam" */
 const root = (w) => (w.length > 4 && /ies$/.test(w) ? `${w.slice(0, -3)}y` : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
 export const wordsOf = (s) => (String(s ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(root);
-const content = (s) => wordsOf(s).filter((w) => !STOP.has(w));
+export const content = (s) => wordsOf(s).filter((w) => !STOP.has(w));
 export const holds = (text, phrase) => { const t = new Set(wordsOf(text)), p = content(phrase); return p.length > 0 && p.every((w) => t.has(w)); };
 
 /** the parts of a page or of a pasted draft (HTML, or plain text with # headings; without any, the first line is the title) */

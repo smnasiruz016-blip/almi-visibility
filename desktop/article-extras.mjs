@@ -6,6 +6,7 @@
  *     (no AI picture, no stock photo), with its alt text.
  *   · CNT-04, the time of day an article goes out.
  */
+import { labelImage } from "./image-label.mjs"; // RR-493
 import { countriesIn } from "./world.mjs";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -76,7 +77,7 @@ export async function drawPng(html, { width, height, exe = browserPath(), timeou
   if (!exe) return null; const dir = mkdtempSync(join(tmpdir(), "almivis-picture-"));
   try { const page = join(dir, "p.html"), out = join(dir, "p.png"); writeFileSync(page, html);
     await new Promise((done) => execFile(exe, ["--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run", "--disable-sync", "--hide-scrollbars", "--force-device-scale-factor=1", `--user-data-dir=${join(dir, "profile")}`, `--window-size=${width},${height}`, `--screenshot=${out}`, pathToFileURL(page).href], { timeout: timeoutMs, windowsHide: true }, () => done()));
-    const png = readFileSync(out); return png.subarray(1, 4).toString("latin1") === "PNG" ? png : null;
+    const png = readFileSync(out); return png.subarray(1, 4).toString("latin1") === "PNG" ? labelImage(png) ?? png : null; /* RR-493 CNT-11: drawn by a program, and the file says so */
   } catch { return null; } finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* a left-over temp folder harms nothing */ } }
 }
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -85,7 +86,7 @@ export function coverHtml({ title, brand, color = null }) {
   return `<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{width:1200px;height:630px;display:flex;flex-direction:column;justify-content:space-between;padding:72px;background:#fff;color:#111827;font-family:"Segoe UI",system-ui,sans-serif;border-left:28px solid ${c}}h1{font-size:${size}px;line-height:1.15;font-weight:700;overflow-wrap:anywhere}p{font-size:34px;font-weight:600;color:#374151}</style><h1>${esc(title)}</h1><p>${esc(brand)}</p>`;
 }
 /** → { png, alt, name } or null when no browser is on the computer */
-export async function coverPicture({ title, brand, color = null, draw = drawPng }) { const png = await draw(coverHtml({ title, brand, color }), { width: 1200, height: 630 }); return png ? { png, alt: `Cover: ${title}`.slice(0, 125), name: `${String(title).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "cover"}.png` } : null; }
+export async function coverPicture({ title, brand, color = null, draw = drawPng }) { const png = await draw(coverHtml({ title, brand, color }), { width: 1200, height: 630 }), alt = `Cover: ${title}`.slice(0, 125); return png ? { png: labelImage(png, { alt }) ?? png, alt, name: `${String(title).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "cover"}.png` } : null; }
 
 /* ── the time of day ── */
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;

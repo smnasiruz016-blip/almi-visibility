@@ -33,6 +33,7 @@ const FAULTS = [
   [CAP, "SOC-02", "desktop/social-app.mjs", "main = vague ? w.slice(-2).join(\"\") : last", "main = last"],
   [CAP, "ECO-04", "desktop/seo-jobs-more.mjs", ", ...aiLabelled(x.write)]", "]"],
   [CAP, "REP-01", "desktop/all-numbers.mjs", "number: \"not run yet\"", "number: \"0\""],
+  [CAP, "IN THE APP", "desktop/main.mjs", "keywords\\/rows|keywords\\/csv|", ""],
   [CAP, "CLAIMS", "site/home-sales.mjs", "Wake Up to New Pages.", "Wake Up to New Pages Every Day."],
   [SITE, "WEB-01 · a site of 225", "desktop/site-read.mjs", /pages: 250/, "pages: 50"],
   [SITE, "WEB-03", "desktop/site-health.mjs", "add(\"chain\"", "(() => {})(\"chain\""],

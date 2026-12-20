@@ -2,7 +2,11 @@
  * bought, no AI is asked, no page leaves this computer. Each gate was seen RED: helpers/rr492-faults.mjs breaks the code and expects the named test to fail. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { generateKeyPairSync } from "node:crypto";
+import { tmpdir } from "node:os";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seoJobs } from "../desktop/seo-jobs.mjs";
@@ -159,6 +163,22 @@ test("REP-01 + REP-03 · one table holds every module; each number has its kind,
   const rows = numbersOf({ read: (n, d) => files[n] ?? d }), by = (w) => rows.find((r) => r.what.startsWith(w)); assert.ok(rows.length >= 12);
   for (const r of rows) assert.ok(r.number === "not run yet" || (r.kind.length > 3 && r.source.length > 3 && /^\d{4}-\d\d-\d\d$/.test(r.on)), JSON.stringify(r));
   assert.equal(by("Website score").number, "71"); assert.equal(by("AI assistants").number, "in 50% of 2 runs"); assert.match(by("Page speed").number, /not measured/); assert.equal(by("Sites that link").number, "not run yet");
+});
+
+test("IN THE APP · the keyword rows and their CSV, the numbers table and the new job answer from the running app", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rr492-gate-")), kp = generateKeyPairSync("ed25519"), { makeOwnerLicence } = await import("../services/licence/service.mjs");
+  writeFileSync(join(dir, "licence-public.pem"), kp.publicKey.export({ type: "spki", format: "pem" }));
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ testSecretsInMemory: true, testAllowLocalSites: true, testOffline: true, keysDir: dir, weeklyFirstMs: 2147483647, owner: makeOwnerLicence({ privateKeyPem: kp.privateKey.export({ type: "pkcs8", format: "pem" }), now: Date.now() }), licenceUrl: "http://127.0.0.1:9/", updateChannelUrl: "http://127.0.0.1:9/", keywordServiceUrl: "http://127.0.0.1:9/" }));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_API_KEY$|_TOKEN$|APP_PASSWORD|DATAFORSEO/.test(k))), p = spawn(process.execPath, [join(REPO, "desktop", "main.mjs"), `--data=${dir}`], { stdio: "ignore", env, windowsHide: true });
+  const srv = createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(PAGE("Fixture", "<p>x</p>")); }); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  try {
+    for (let i = 0; i < 300 && !existsSync(join(dir, "run.json")); i++) await new Promise((r) => setTimeout(r, 100));
+    const url = `http://127.0.0.1:${JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).port}/api/products`, get = (x) => fetch(url + x).then(async (r) => ({ http: r.status, ...(await r.json()) }));
+    const made = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Fixture Coach", site: `http://127.0.0.1:${srv.address().port}`, goal: { grow: "website", hasWebsite: true } }) }).then((r) => r.json()), id = made.product?.id; assert.ok(id, JSON.stringify(made));
+    const row = (text, said) => [text, { text, firstSeen: "2026-10-31", lastSeen: "2026-10-31", files: [], now: { "All locations": { said, label: null, location: "All locations", period: "2025-10-01..2026-09-30", source: "Keyword Planner", on: "2026-10-31" } } }]; mkdirSync(join(dir, "products", id), { recursive: true }); writeFileSync(join(dir, "products", id, "keyword-db.json"), JSON.stringify({ v: 1, files: {}, keywords: Object.fromEntries([row("buy fixture coach course", 90), row("what is fixture coach", 900)]) }));
+    const rows = await get(`/${id}/keywords/rows?purpose=transactional`); assert.equal(rows.http, 200, JSON.stringify(rows)); assert.deepEqual(rows.rows.map((r) => [r.text, r.purpose]), [["buy fixture coach course", "transactional"]]); assert.ok(rows.rows[0].difficulty > 0 && rows.rows[0].source && rows.rows[0].on);
+    const c = await get(`/${id}/keywords/csv`); assert.equal(c.http, 200); assert.equal(c.csv.trim().split("\r\n").length, 3); assert.ok((await get(`/${id}/numbers`)).rows.length >= 12); assert.equal((await get(`/${id}/job/onpage`)).job, "onpage");
+  } finally { p.kill(); srv.close(); srv.closeAllConnections(); rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test("CLAIMS · the website promises no rank, no daily page, no automatic posting", () => {

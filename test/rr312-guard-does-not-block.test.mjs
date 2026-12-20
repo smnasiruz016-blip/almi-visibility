@@ -55,7 +55,7 @@ test("4 · TIER 2: ONLY the doubtful options go back once, each with its doubt; 
   assert.match(seen[0].system, /use only the FACT SHEET FOR THIS VIDEO, the video's own words and the research; if you are unsure of a detail \(a year, a name, a place, a number\), leave it out/);
   assert.deepEqual(r.options.map((o) => [o.title, o.check]), [["Meri Purani Iceland Memories", []], ["Iceland Ki Purani Memories", []], ["Iceland Memories 2009 Ki", ["Check: 2009 — not in your video's own words"]]]);
   assert.equal(r.outcome, "shown with a note"); assert.deepEqual(r.dropped, []);
-  assert.deepEqual(r.usages.length, 2); assert.deepEqual(r.usage, { input: 200, output: 100 });
+  assert.deepEqual(r.usages.length, 2); assert.deepEqual(r.usage, { input: 200, output: 100, model: r.usages[0].model }); assert.ok(r.usage.model); /* RR-493: the sum keeps the model that answered, so the cost is worked out at its own price */
   /* nothing doubtful: one request only, "shown clean" */
   let one = 0; const c = await writeWithAI({ provider: "anthropic", key: "k", video: ICELAND, ctx: CTX, fetchImpl: async () => { one++; return reply([opt("A Iceland Yaadein"), opt("B Iceland Ke Din"), opt("C Iceland Travel")]); }, base: "http://127.0.0.1:9" });
   assert.deepEqual([one, c.outcome], [1, "shown clean"]);

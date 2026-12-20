@@ -1,5 +1,6 @@
 /** RR-493 · the buttons of the new jobs, pressed on made-up data: what they keep, what they say, and what they refuse. No network, no key. */
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { planJob } from "../desktop/plan-job.mjs";
 import { asoWatch, reviewsUrl } from "../desktop/aso-watch.mjs";
@@ -62,6 +63,10 @@ test("9 · A COMPETITOR'S BEST PAGES AND WORDS, and the numbers as a sheet with 
   const r = await J.press("p", "gap", "pages", { one: "one.example", country: "gb" }), t = r.view.sections; assert.deepEqual(t[0].table.rows, [["https://one.example/fees", "42", "12"]]); assert.deepEqual(t[1].table.rows[0], ["oet fee", "500", 2, "https://one.example/fees"]); assert.match(t[0].read, /estimates/);
   const b = box(), R = reportJob({ ...common, ...b, d: { numbers: () => [{ key: "a", what: "Pages", number: 7, kind: "measured", source: "your site", on: DAY }], worse: () => [], saveFile: b.saveFile, productOf: () => ({ name: "R" }) }, aiArgs: ai(null) }), s = await R.press.sheet("p"); assert.equal(s.file.name, `numbers-${DAY}.csv`); assert.match(String(b.saved[s.file.name]), /^\ufeff[\s\S]*Pages[\s\S]*7[\s\S]*measured[\s\S]*your site[\s\S]*2026-12-20/);
 });
+test("11 · A LONG ADDRESS breaks inside the line, so a phone screen never grows wider than the phone", () => {
+  assert.match(readFileSync(new URL("../desktop/ui.html", import.meta.url), "utf8"), /^p,li,h2,h3,h4,label\{overflow-wrap:anywhere\}/m);
+});
+
 test("10 · A PICTURE needs a browser on this computer: none, or one that does not start, gives no picture, never a broken file", async () => {
   assert.equal(await drawPng("<p>x</p>", { width: 10, height: 10, exe: null }), null); assert.equal(await drawPng("<p>x</p>", { width: 10, height: 10, exe: "C:/no/such/browser.exe", timeoutMs: 2000 }), null);
 });

@@ -59,11 +59,12 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").t
 const $ = (x, n = 2) => `$${Number(x ?? 0).toFixed(n)}`;
 const today = (now) => new Date(now()).toISOString().slice(0, 10);
 const listOf = (t) => String(t ?? "").split(/[\n,]/).map(clean).filter(Boolean);
+const signs = (t) => String(t ?? "").replace(/&#(?:39|x27);|&apos;/gi, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
 /** a page's own words from its HTML (title, description, first heading, text) */
 export function pageOf(url, html) {
-  const h = String(html ?? ""), get = (re) => clean((re.exec(h)?.[1] ?? "").replace(/<[^>]+>/g, " ")), meta = /<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i.exec(h) ?? /<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i.exec(h);
-  const text = clean(h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"));
-  return { url, title: get(/<title[^>]*>([\s\S]*?)<\/title>/i), description: clean(meta?.[1] ?? ""), h1: get(/<h1[^>]*>([\s\S]*?)<\/h1>/i), text, html: h };
+  const h = String(html ?? ""), get = (re) => clean(signs((re.exec(h)?.[1] ?? "").replace(/<[^>]+>/g, " "))), tag = (h.match(/<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi) ?? []).find((m) => /\bname=["']?description["'\s/>]/i.test(m)), meta = /\bcontent=(["'])([\s\S]*?)\1/i.exec(tag ?? ""); /* the mark that opened the text closes it: "a women's shoe" was cut at its apostrophe */
+  const text = clean(signs(h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ")));
+  return { url, title: get(/<title[^>]*>([\s\S]*?)<\/title>/i), description: clean(signs(meta?.[2])), h1: get(/<h1[^>]*>([\s\S]*?)<\/h1>/i), text, html: h };
 }
 
 /**

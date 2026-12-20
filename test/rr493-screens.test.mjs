@@ -8,7 +8,7 @@ import { localMore } from "../desktop/local-more.mjs";
 import { siteToolsJob } from "../desktop/site-tools.mjs";
 import { tubeJob, thumbHtml } from "../desktop/tube-job.mjs";
 import { searchMore } from "../desktop/search-more.mjs";
-import { seoJobs } from "../desktop/seo-jobs.mjs";
+import { pageOf, seoJobs } from "../desktop/seo-jobs.mjs";
 import { reportJob } from "../desktop/report-job.mjs";
 import { drawPng } from "../desktop/article-extras.mjs";
 
@@ -70,4 +70,9 @@ test("11 · A LONG ADDRESS breaks inside the line, so a phone screen never grows
 
 test("10 · A PICTURE needs a browser on this computer: none, or one that does not start, gives no picture, never a broken file", async () => {
   assert.equal(await drawPng("<p>x</p>", { width: 10, height: 10, exe: null }), null); assert.equal(await drawPng("<p>x</p>", { width: 10, height: 10, exe: "C:/no/such/browser.exe", timeoutMs: 2000 }), null);
+});
+test("12 · A PAGE IS READ AS PEOPLE SEE IT: signs are letters, not codes, and a description is not cut at its apostrophe", () => {
+  const p = pageOf("https://shop.example/x", `<title>Women&#39;s shoe &amp; insole</title><meta property="og:description" content="other"><meta content="A women's shoe > all day" name="description"><h1>It&#x27;s new</h1><p>Tea &lt; 5</p>`);
+  assert.deepEqual([p.title, p.description, p.h1], ["Women's shoe & insole", "A women's shoe > all day", "It's new"]); assert.match(p.text, /Tea < 5/);
+  assert.equal(pageOf("u", "<meta name='description' content='say \"hi\"'>").description, "say \"hi\""); assert.equal(pageOf("u", "<p>x</p>").description, "");
 });

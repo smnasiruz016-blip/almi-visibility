@@ -28,7 +28,7 @@ test("RR-339 · Every plan includes: each line stands on a card the app has toda
   const proof = {
     "Site check": ids.has("check") && ids.has("links"), "The questions people ask": ids.has("keywords") && ids.has("aeo"),
     "Page and article plans": ids.has("seo-pages") && ids.has("articles"), "Your Google Search Console": ids.has("google") && ids.has("search-power"),
-    "YouTube advice": ids.has("youtube"), "Send your finished pages to WordPress": /WordPress/.test(card("publish")?.does ?? ""), "Pages in 10 languages": LANGUAGES.length === 10 && ids.has("languages"),
+    "YouTube advice": ids.has("youtube"), "Send your finished pages to your site through GitHub": /GitHub/.test(card("publish")?.does ?? "") && /WordPress/.test(card("publish")?.does ?? ""), "Pages in 10 languages": LANGUAGES.length === 10 && ids.has("languages"),
     "Your data stays on your computer": true,
   };
   assert.equal(P.INCLUDES.length, Object.keys(proof).length);

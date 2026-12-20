@@ -45,7 +45,7 @@ export const INCLUDES = Object.freeze([
   "Page and article plans, and drafts with their sources",
   "Your Google Search Console searches (with your own Google sign-in)",
   "YouTube advice: titles, descriptions and topics",
-  "Send your finished pages to WordPress or GitHub, as drafts first if you like",
+  "Send your finished pages to your site through GitHub. WordPress is new: start with a draft",
   "Pages in 10 languages, one at a time, for you to check (with your own AI key)",
   "Your data stays on your computer",
 ]);
@@ -313,7 +313,7 @@ ${r.skipped.length ? `<h3>Pages not read</h3><ul class="nmtext">${r.skipped.slic
 <p class="note">${esc(r.noPromise)}</p></div></section>`;
 }
 
-export const features = () => frame({ path: "/features", title: "Features — AlmiVisibility", description: "One page builder in your own design, daily articles, auto-refresh when a source changes, social posts, a monthly report, ten languages, YouTube, three ways to bring your search data, and a Windows app.",
+export const features = () => frame({ path: "/features", title: "Features — AlmiVisibility", description: "One page builder in your own design, daily articles, auto-refresh when a source changes, captions you post yourself, a monthly report, ten languages, YouTube, three ways to bring your search data, and a Windows app.",
   body: `<section class="hero"><div class="wrap"><p class="eyebrow">Features</p><h1>Everything your visibility needs, in one app</h1><p class="lead">${BUILT_ON} Every plan has every feature.</p></div></section>
 ${section("paper", `<h2>What it does for you</h2>${cardList(FEATURES)}`)}
 ${section("", `<h2>YouTube, too</h2><div class="card tick-card" style="max-width:820px;margin:32px auto 0"><span class="t" aria-hidden="true">✓</span><p style="margin:0">${esc(YOUTUBE)}</p></div>`)}

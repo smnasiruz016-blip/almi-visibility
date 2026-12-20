@@ -21,6 +21,7 @@ const ADDED = { "ai-visibility": ["engineAdvice", "pickModel", "throughAnswer", 
 const ALSO = { "onpage-job": ["rr493-paid-jobs.test.mjs"], aso: ["rr493-paid-jobs.test.mjs"], "keyword-job": ["rr493-paid-jobs.test.mjs", "rr493-screens.test.mjs"], "rank-track": ["rr493-paid-jobs.test.mjs"], serp: ["rr493-paid-jobs.test.mjs"], "seo-jobs": ["rr493-paid-jobs.test.mjs"], watch: ["rr493-links-more.test.mjs"] };
 /* one rule broken each: [name, file, from, to] */
 const NAMED = [
+  ["a description is cut at its apostrophe", "seo-jobs", "content=([\"'])([\\s\\S]*?)\\1", "content=([\"'])([^\"']*)"],
   ["another site's addresses become the client's own pages", "site-tools", "if (given.length && !typed.length) return", "if (false) return"],
   ["two products share one title", "site-tools", "!rows.some((y) => y[k].toLowerCase() === t.toLowerCase())", "true"],
   ["a free button buys a check", "seo-jobs", "if (input.suggest && !(gsc && d.google)) return", "if (false) return"],

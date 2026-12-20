@@ -34,11 +34,12 @@ export function socialSetup(f = {}) {
 export function hashtagSets({ platform, niche, country = "", data = [] }) {
   const w = wordsOf(niche), [lo, hi] = CAPTION_TOOL.hashtags[platform];
   /* the niche's main word is its last one ("easy home COOKING"); a lone adjective (#easy) says nothing, so single words are not tags */
-  const main = w.at(-1) ?? "", joined = [w.join(""), w.slice(-2).join(""), main].filter((x, i, a) => x && a.indexOf(x) === i);
+  /* RR-492 SOC-02: "OET exam practice" gave #practice and #practicehacks: a last word that names no subject is never a tag by itself */
+  const last = w.at(-1) ?? "", vague = /^(practice|prep|preparation|tips|help|course|courses|training|test|tests|lessons|business|shop|services?|ideas|coaching)$/.test(last), main = vague ? w.slice(-2).join("") : last, joined = [w.join(""), w.slice(-2).join(""), main].filter((x, i, a) => x && a.indexOf(x) === i);
   const core = [...new Set([...data.slice(0, 3).map(tagOf), ...joined.map(tagOf)])];
   const sets = [
     { name: "About this video", tags: [...new Set([...core, tagOf(`${main}tips`), tagOf(`${main}ideas`)])].slice(0, hi) },
-    { name: "Reach a little wider", tags: [...new Set([...core.slice(0, 2), tagOf(`${main}forbeginners`), tagOf(`${main}hacks`), tagOf(`learn${main}`)])].slice(0, hi) },
+    { name: "Reach a little wider", tags: [...new Set([...core.slice(0, 2), tagOf(`${main}forbeginners`), tagOf(`learn${main}`), tagOf(`${main}help`)])].slice(0, hi) },
     ...(country ? [{ name: `For ${country}`, tags: [...new Set([...core.slice(0, 2), tagOf(`${main}${country}`), tagOf(country)])].slice(0, hi) }] : []),
   ];
   return sets.filter((s) => s.tags.length >= lo).map((s) => Object.freeze({ ...s, tags: Object.freeze(s.tags), line: s.tags.join(" ") }));
@@ -80,10 +81,10 @@ export function socialPlan({ platform, handle = "", niche, country = "", caption
       .map((idea) => ({ idea, basedOn: "a template from your niche — change the details to your own" })),
   ].slice(0, 6);
   const hooks = [...(data?.hooks ?? []).slice(0, 2).map((h) => ({ hook: h, basedOn: from })),
-    ...[`Nobody tells you this about ${n}…`, `${N} in [number] steps — save this.`, `I tried ${n} for [number] days. Here's what changed.`, `Stop doing this if you're into ${n}.`]
-      .map((hook) => ({ hook, basedOn: "a template — fill in the [brackets] with your own details" }))].slice(0, 4);
+    ...[`Nobody tells you this about ${n}…`, `${N}: the one thing to learn first.`, `If I started ${n} again today, I would begin here.`, `Stop doing this if you're into ${n}.`]
+      .map((hook) => ({ hook, basedOn: "a template from your niche: use it only if your video really says it" }))].slice(0, 4);
   const sets = hashtagSets({ platform, niche, country, data: data?.hashtags ?? [] });
-  const caption = `${hooks[0].hook}\n[One line: what the viewer gets from this video.] ${platform === "tiktok" ? "Follow for part 2!" : "Save this for later and tell me which tip you try."}\n${sets[0]?.line ?? ""}`.trim();
+  const caption = `${hooks[0].hook}\nWhat to know about ${n} before you start. ${platform === "tiktok" ? "Follow for part 2!" : "Save this for later and tell me which tip you try."}\n${sets[0]?.line ?? ""}`.trim();
   const checked = captions.filter((c) => String(c).trim()).slice(0, 5).map((c) => ({ caption: String(c).trim().slice(0, CAPTION_TOOL.maxCaption), check: checkCaption(platform, c, niche) }));
   const times = analytics ? bestTimes(analytics) : null;
   const advice = [

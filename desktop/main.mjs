@@ -42,11 +42,15 @@ import { articlesApp } from "./articles-app.mjs"; // RR-474: the articles, apart
 import { demandPlanPages } from "./demand-plan.mjs"; // RR-389 Part 1
 import { setupSteps, refusalFix } from "./setup-guide.mjs"; // RR-389 Part 5
 import { searchFromLive } from "../src/report/monthly-report.mjs"; // RR-382 item 1c
+import { renderPage } from "./render-page.mjs"; // RR-492
+import { numbersOf } from "./all-numbers.mjs"; // RR-492
+import { keywordRows, csvOf, DIFFICULTY_HELP, INTENTS } from "./keyword-insight.mjs"; // RR-492
 import { menuFor, seoCheck, aeoCheck, geoCheck, linksCheck, languagesCheck } from "./features.mjs";
 import { productStore, productCard } from "./products.mjs";
-import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, publishPagesGithub, testGithubConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
+import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, publishPagesGithub, testGithubConnection, testSiteConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
 import { FIT, fitRowsOf, fitJudgeAll, registerFit, fitOf } from "./answer-fit.mjs"; // RR-387 A1
 import { findIssues, issuesMerge, bugReport, issuesWeek, ISSUES_FILE, BUG_DIR, WHO } from "./issues.mjs"; // RR-387 PART D
+import { sharedGithubKeys, fallbackLine, SHARED_GITHUB, SHARED_SCREEN, GITHUB_REFUSED_FILE } from "./github-token.mjs"; // RR-474c: one GitHub token for all products
 import { aiKeyWatch, REFUSED_FILE } from "./ai-key.mjs"; // RR-474b: one watch over every AI call
 import { oneCycle, nextDue, apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
 import { githubApi, goLive } from "./go-live.mjs"; // RR-386
@@ -127,7 +131,7 @@ import { browserList, browserInstruction, takeBrowserReads, textReader, listFrom
 import { CENTRAL_BANKS, PEGS } from "./rates.mjs"; // RR-322 A3
 import { mondayReport, nextBatch, beforeExpand, refreshDue } from "./indexing.mjs"; // RR-322 C3
 import { builtInList, HOWTO as LIST_HOWTO, WORLD_LISTS, draftList } from "./lists.mjs"; // RR-319 B
-import { searchPower, mergeHistory } from "./search-power.mjs"; // RR-318 D
+import { searchesDue, searchPower, mergeHistory } from "./search-power.mjs"; // RR-318 D
 import { siteNameOf } from "./web-text.mjs";
 import { destinationsIn, COUNTRIES } from "./world.mjs";
 import { newIndexNowKey, checkKeyFile, keyFileHowTo, keyFileUrl, indexNow, inSitemap, submissionLines, INDEXNOW_ENDPOINT } from "./submit.mjs";
@@ -188,7 +192,11 @@ let updateFound = null, updateReady = null, updateDownloading = null; // RR-355:
 /* RR-306 A3: the client's own keys — pasted in the app, kept in Windows' secure store (Credential Manager); this computer's settings by NAME
  * as a fallback. A memory store only for tests (config testSecretsInMemory) — nothing persists there. */
 /* 🔴 RR-386: the runner's headless app (secretsFromEnvOnly) never opens a secure store — not even on Windows: its keys come from its own process only */
-const KEYS = keyStore({ backend: CONFIG.secretsFromEnvOnly === true ? null : CONFIG.testSecretsInMemory === true ? memoryBackend() : secureBackendFor(process.platform, { windows: () => windowsBackend() }) /* RR-388 C: Windows unchanged; the Keychain on a Mac */, env: process.env });
+const OWN_KEYS = keyStore({ backend: CONFIG.secretsFromEnvOnly === true ? null : CONFIG.testSecretsInMemory === true ? memoryBackend() : secureBackendFor(process.platform, { windows: () => windowsBackend() }) /* RR-388 C: Windows unchanged; the Keychain on a Mac */, env: process.env });
+/* 🔴 RR-474c: a product's GitHub token is its own where one was set, else the shared one; a refused own token gives way to the shared one at the call itself */
+const GH = sharedGithubKeys({ keys: OWN_KEYS, fetchImpl: globalThis.fetch, bases: [CONFIG.testPublishBase ?? "https://api.github.com"],
+  load: () => { try { const x = JSON.parse(readFileSync(join(DATA, GITHUB_REFUSED_FILE), "utf8")); return Array.isArray(x) ? x : []; } catch { return []; } }, save: (x) => { try { writeFileSync(join(DATA, GITHUB_REFUSED_FILE), JSON.stringify(x)); } catch { /* known until the app closes */ } } });
+const KEYS = GH.keys; globalThis.fetch = GH.fetch;
 const KEY_ALLOWED = new Set([...FREE_KEY_NAMES, KEY_NAMES.youtube, KEY_NAMES.search, ...AI_PROVIDERS.map((p) => p.keyName), ADS_KEYS.secret, DFS_KEYS.login, DFS_KEYS.password, "PERPLEXITY_API_KEY", "PAGESPEED_API_KEY" /* RR-379 */, "ETSY_API_KEY" /* RR-381 */]); // RR-324 B/C: by name only
 /* RR-306 B + C: the product's YouTube — the right channel, always, and advice (desktop/youtube-app.mjs) */
 /* RR-311: the client's AI cost ledger (a monthly cap the client sets, default $10) and the per-product YouTube sign-in */
@@ -244,7 +252,7 @@ async function checkProduct(id) {
       say({ stage: "Testing that your website's address opens", done: 0, of: 1, secondsLeft: null });
       const o = await addressOpens(s.product.site, { allowLocal }).catch(() => ({ ok: false, why: "That address does not open — check it in your browser." }));
       if (!o.ok) site = { ok: false, why: `${s.product.site}: ${o.why}`, suggestion: o.suggestion ?? null, unreachable: true };
-      else { try { site = await readSite({ url: s.product.site, allowLocal, on, onProgress: say }); } catch (e) { site = { ok: false, why: "the site could not be read now" }; } }
+      else { try { site = await readSite({ url: s.product.site, allowLocal, on, onProgress: say, render: CONFIG.testNoRender === true ? null : (u) => renderPage(u, { userAgent: USER_AGENT }) }); } catch (e) { site = { ok: false, why: "the site could not be read now" }; } }
     }
     const ytOpts = { productUrl: s.product?.site ?? null, productIsChannel: /youtube\.com/i.test(String(s.product?.site ?? "")), relatedPages: s.setup?.youtube?.relatedPages ?? [] };
     if (s.setup?.youtube?.confirmed) { say({ stage: "Reading your YouTube channel", done: 0, of: 1, secondsLeft: null }); try { const r = await YT.read(id); youtube = { confirmed: true, videos: r.videos, opts: ytOpts, check: (await import("../src/video/youtube.mjs")).channelCheck(r.videos, ytOpts) }; } catch (e) { youtube = { why: `YouTube could not be read now (${safeWhy(e)})` }; } }
@@ -269,6 +277,9 @@ function contextOf(id) {
 /* ── RR-308 D · publishing ── */
 /* each product's connection key has its own NAME in Windows' secure store (two products may be two WordPress sites) */
 const publishKeyName = (kind, id) => { const k = TARGETS.find((x) => x.id === kind)?.keyName; return k ? `${k}_${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`.slice(0, 64) : null; }; // "Download the files" has no key
+/** RR-474c: which GitHub token this product works with, and the plain words when the shared one had to stand in */
+const githubUse = (id) => (pread(id, "publish.json")?.kind === "github" ? GH.uses(publishKeyName("github", id)) : null);
+const tokenNote = (id) => (githubUse(id) === "own-refused" ? fallbackLine(store.read(id).product?.name ?? id) : null), tokenWords = (id) => { const n = tokenNote(id); return n ? ` ${n}` : ""; };
 const downloadsFor = (id) => join(CONFIG.downloadsDir ?? join(homedir(), "Downloads", "AlmiVisibility"), id);
 /* 🔴 RR-373 item 1 · THE PUBLISH LOG: every attempt, per page: the status and the site's own message. Never a header, never the key (each line passes scrub) */
 const MIRROR_LOOK = new Map() /* RR-384: the last dry look per product */, PUBLISH_MIRROR = "publish-mirror.json" /* RR-383 */, PUBLISH_LOG = "publish-log.json", PUBLISH_LAST = "publish-last.json", PUBLISH_GROUP = CONFIG.testSecretsInMemory === true && CONFIG.testPublishGroup ? CONFIG.testPublishGroup : 50 /* one commit, so one site build, per group: 295 pages are 6 builds, not 295 */, PUB_STOP = new Set();
@@ -276,7 +287,8 @@ const publishLog = (id, rows) => { const on = new Date().toISOString(); pwrite(i
 /* the reason on the screen: what to do, then the site's own words */
 const reasonOf = (o) => { const w = scrub(o?.why ?? ""), m = scrub(o?.message ?? ""); return `${w}${o?.status && m && !w.includes(m) ? ` (${o.status}: "${m}")` : ""}`.trim(); };
 /* a page written to the preview is done until the pages are made again */
-const waitingToPublish = (pages, records) => { const live = new Set(records.filter((x) => x.state === "LIVE").map((x) => x.url)), shown = new Set(records.filter((x) => x.state === "PREVIEW" && pages?.madeOn && x.made === pages.madeOn).map((x) => x.url)); return (pages?.drafts ?? []).filter((x) => x.readyAsDraft && !x.improve && !live.has(x.url) && !shown.has(x.url) && !holdsWithdrawn(x.html) /* RR-377 item 7 */); };
+const isCopy = (d) => d?.own?.ok === false; // RR-492: too little of its own text
+const waitingToPublish = (pages, records) => { const live = new Set(records.filter((x) => x.state === "LIVE").map((x) => x.url)), shown = new Set(records.filter((x) => x.state === "PREVIEW" && pages?.madeOn && x.made === pages.madeOn).map((x) => x.url)); return (pages?.drafts ?? []).filter((x) => x.readyAsDraft && !x.improve && !live.has(x.url) && !shown.has(x.url) && !holdsWithdrawn(x.html) /* RR-377 item 7 */ && !(isCopy(x) && !records.some((r) => r.url === x.url && (r.state === "LIVE" || r.state === "PREVIEW"))) /* RR-492 PSEO-02 */); };
 /* 🔴 RR-377 items 1 + 7: an answer withdrawn on the owner's word leaves every kept file at once; a page still holding it is not ready (never shown as ready, never published) until it is made again; the pages are listed to be made again */
 function withdrawFalse(id) {
   const today = new Date().toISOString().slice(0, 10), kept = pread(id, FOUND_FILE, null); if (!kept) return [];
@@ -312,6 +324,7 @@ function gateStops(id, url, d, links = null) {
   if (!/data-cta>/.test(d.html ?? "")) return { ok: false, needsCta: true, why: `Not published — the page has no offer button. ${NO_CTA}` };
   if (!d.readyAsDraft) return { ok: false, gates: d.gates, why: `Not published — a check failed right before publishing: ${d.gates.filter((g) => !g.pass && g.failing.length).map((g) => `${g.words}: ${g.failing.join("; ")}`).join(" · ")}` };
   if ((pread(id, "published.json", [])).some((x) => x.url === url && x.state === "LIVE")) return { ok: false, why: "This page is already published." };
+  if (isCopy(d) && !pread(id, "published.json", []).some((x) => x.url === url && x.state === "PREVIEW")) return { ok: false, copy: true, why: `Not published. ${d.own.line}` }; // RR-492 PSEO-02
   /* 🔴 RR-374: a work note never reaches a customer */
   { const n = CONFIG.testOffline === true ? null : noteOnPage(d.html); if (n) return { ok: false, why: `Not published — this page still shows a work note ("${n}"). Press Create SEO pages to make it again.` }; }
   /* 🔴 RR-385 item d · the link guard: a page that links to one of the app's pages that is gone from the site and has no draft any more is never published; the links are listed */
@@ -416,7 +429,7 @@ const mirrorWords = (m) => (!m ? "" : `${m.ok ? (m.rewritten || m.removed || m.r
 async function publishAll(id) {
   const key = `publish:${id}`; if (BOARD.running(key)) return { ok: false, busy: true, line: "Your pages are being published now." };
   const pages = pread(id, "pages.json"), go = waitingToPublish(pages, pread(id, "published.json", [])), N = go.length;
-  if (!N) { /* RR-383: nothing new is ready, but what the site holds must still equal the app */ const conn = withKnownFolder(pread(id, "publish.json")), m = conn?.kind && !publishBlocked(store.read(id)) ? await mirrorTarget(id, conn).catch((e) => ({ ok: false, why: `The site could not be made equal to the app: ${scrub(e?.message ?? e)}` })) : null; return { ok: m ? m.ok : true, of: 0, written: 0, mirror: m, line: m ? `Nothing new to publish.${mirrorWords(m)}` : "Nothing new to publish — make pages first (line 1)." }; }
+  if (!N) { /* RR-383: nothing new is ready, but what the site holds must still equal the app */ const conn = withKnownFolder(pread(id, "publish.json")), m = conn?.kind && !publishBlocked(store.read(id)) ? await mirrorTarget(id, conn).catch((e) => ({ ok: false, why: `The site could not be made equal to the app: ${scrub(e?.message ?? e)}` })) : null; return { ok: m ? m.ok : true, of: 0, written: 0, mirror: m, line: m ? `Nothing new to publish.${mirrorWords(m)}${tokenWords(id)}` : "Nothing new to publish — make pages first (line 1)." }; }
   BOARD.start(key, { product: id, kind: "publish", label: "Publishing your pages", of: N, unit: "pages", what: "Checking every page again, once", long: true, stoppable: true }); PUB_STOP.delete(id);
   pwrite(id, PUBLISH_LAST, { on: new Date().toISOString(), running: true, written: 0, of: N });
   let written = 0, stop = null, stopped = false, preview = null; const failed = [], lives = [];
@@ -447,7 +460,7 @@ async function publishAll(id) {
   PUB_STOP.delete(id); if (written) didIt(id, `Published ${written} page(s).`);
   /* 🔴 RR-383 item 1: when the run was not stopped, the site is made equal to the app (an older page never stays) */
   let mirror = null; if (!stop && !stopped) { BOARD.step(key, { what: "Making the site equal to the app (older pages rewritten or removed)" }); const conn = withKnownFolder(pread(id, "publish.json")); mirror = await mirrorTarget(id, conn).catch((e) => ({ ok: false, why: `The site could not be made equal to the app: ${scrub(e?.message ?? e)}` })); }
-  const ok = !stop && !stopped && !failed.length && written === N && (mirror?.ok ?? true), why = stop ? reasonOf(stop) : failed.length ? `${failed.length} ${failed.length === 1 ? "page was" : "pages were"} not published. The first: ${failed[0].url}: ${reasonOf(failed[0])}` : stopped ? `Stopped by you. Press Publish all ready to go on from there.` : null, words = preview ? `${written} of ${N} written to the preview (branch ${preview.branch}). Not live.` : `${written} of ${N} published.`, line = `${words}${why ? ` ${why}` : ""}${mirrorWords(mirror)}`;
+  const ok = !stop && !stopped && !failed.length && written === N && (mirror?.ok ?? true), why = stop ? reasonOf(stop) : failed.length ? `${failed.length} ${failed.length === 1 ? "page was" : "pages were"} not published. The first: ${failed[0].url}: ${reasonOf(failed[0])}` : stopped ? `Stopped by you. Press Publish all ready to go on from there.` : null, words = preview?.draft ? `${written} of ${N} sent to ${preview.repo} as drafts. Not live: read them there and press Publish.` : preview ? `${written} of ${N} written to the preview (branch ${preview.branch}). Not live.` : `${written} of ${N} published.`, line = `${words}${why ? ` ${why}` : ""}${mirrorWords(mirror)}${tokenWords(id)}`;
   pwrite(id, PUBLISH_LAST, { on: new Date().toISOString(), running: false, ok, written, of: N, status: stop?.status ?? null, stopped, why, line, ...(stop?.needsCta ? { needsCta: true } : {}), ...(stop?.needsConnection ? { needsConnection: true } : {}) });
   BOARD.finish(key, { ok, line }); logLine(DATA, `publish: ${scrub(line)}`);
   return { ok, written, of: N, stopped, why, line, mirror, held: failed.slice(0, 300).map((f) => ({ url: f.url, why: reasonOf(f) })) /* RR-386: the gate's held pages, each with its reason */, ...(stop?.needsConnection ? { needsConnection: true } : {}), ...(stop?.needsCta ? { needsCta: true } : {}) };
@@ -482,6 +495,7 @@ async function publishOneTried(id, url, built = null) {
   if (!out.ok) return out;
   recordWrites(id, [[d, out]], t, made);
   const { sitemap, bing } = await tellEngines(id, site, sc, out.live ? [out.live] : []);
+  if (out.preview?.draft) return { ok: true, status: out.status, live: null, preview: out.preview, sitemap: null, bing: null, line: out.preview.line }; // RR-492: a draft on the client's site
   if (out.preview) return { ok: true, status: out.status, path: out.remote?.path, live: null, preview: out.preview, sitemap: null, bing: null, line: `In the preview ✓ — written to branch ${out.preview.branch} of ${out.preview.repo}, file ${out.preview.path}. It is NOT live, and nothing was sent to Google or Bing: it goes live only when that branch is merged.` };
   return { ok: true, status: out.status, path: out.remote?.path, live: out.live, saved: out.saved ?? null, sitemap, bing, line: out.live ? `Published ✓ — live at ${out.live}` : `Saved ✓ — the page's files are in ${out.saved}. Put index.html on your site at ${url} (the folder has a note saying where).` };
 }
@@ -1715,6 +1729,8 @@ async function weeklyRound() {
     if (CONFIG.testOffline !== true && !jobBusy.has(`${p.id}|rank`)) { jobBusy.add(`${p.id}|rank`); CURRENT_JOB_PRODUCT = p.id; try { await JOBS_RUN().due(p.id); } catch { /* said on the screen next time */ } finally { jobBusy.delete(`${p.id}|rank`); } }
     /* 🔴 RR-382 item 1a: the daily review watch; a new 1–2 star review → a Windows notification (the first screen shows it too) */
     if ((CONFIG.testOffline !== true || CONFIG.testJobBases) && !jobBusy.has(`${p.id}|reviews`)) { jobBusy.add(`${p.id}|reviews`); CURRENT_JOB_PRODUCT = p.id; try { const a = await JOBS_RUN().reviewsDue(p.id); if (a?.length && CONFIG.toasts !== false) windowsToast({ title: `AlmiVisibility: ${a.length} new bad review${a.length === 1 ? "" : "s"}`, line: `${p.product?.name ?? p.name ?? ""}: ${a[0].stars}★ on ${a[0].source}. A reply draft is ready in Reviews and reputation.` }); } catch { /* said on the screen next time */ } finally { jobBusy.delete(`${p.id}|reviews`); } }
+    /* RR-492 INT-01: the searches were read once, when Search Console was connected, and then went stale (six weeks on the owner's app) */
+    if (CONFIG.testOffline !== true) { const sc = searchConsoleOf(p.id); if (searchesDue(sc, Date.now())) { const q = await GOOGLE.queries(sc.site).catch(() => null); if (q) pwrite(p.id, "search-console.json", q); } }
     const id = p.id; if (!weeklyOf(id).on || checking.has(id)) continue;
     /* RR-322 C3: the Monday report — Google's own index state of the live pages, once each Monday (independent of the weekly check) */
     if (new Date().getUTCDay() === 1 && pread(id, "batches.json", []).length && !(Date.now() - Date.parse(pread(id, "index-report.json")?.on ?? 0) < 6 * 864e5)) await indexReport(id).catch(() => null);
@@ -1906,6 +1922,8 @@ const server = createServer((req, res) => {
           if (req.method === "GET" && !r[3]) return send(200, JOBS_RUN().view(id, r[2]));
           if (req.method === "POST" && r[3]) { if (jobBusy.has(`${id}|${r[2]}`)) return send(409, { refused: "This job is already running — wait for it to finish." }); jobBusy.add(`${id}|${r[2]}`); CURRENT_JOB_PRODUCT = id; try { const x = await JOBS_RUN().press(id, r[2], r[3], json()); return send(x.refused ? 400 : 200, x); } finally { jobBusy.delete(`${id}|${r[2]}`); } }
         } }
+      /* RR-492 REP-01 + REP-03: every module's number in one table, each with its source, its date and measured or estimated */
+      { const r = /^\/api\/products\/([^/]+)\/numbers$/.exec(u.pathname); if (r && req.method === "GET" && store.list().some((p) => p.id === r[1])) { const id = r[1]; return send(200, { rows: numbersOf({ read: (n, d) => pread(id, n, d), keywords: () => Object.keys(keywordStore(id).load().keywords ?? {}).length }) }); } }
       { const r = /^\/api\/products\/([^/]+)\/(data-lines|answers\/read|rank|topic-plans)$/.exec(u.pathname);
         if (r && store.list().some((p) => p.id === r[1])) { const id = r[1];
           /* 🔴 RR-376 item 3: drafts only; the owner approves */
@@ -2150,7 +2168,7 @@ const server = createServer((req, res) => {
           }
         } }
       /* ── RR-318 · the website's AI writing, "How many pages can I make?", the official answers, Search Console power ── */
-      { const r = /^\/api\/products\/([^/]+)\/(web\/write|count|count\/make|count\/understand|count\/draftlist|count\/preview|count\/recheck|count\/light|count\/confirm|count\/ai|count\/index|research\/browser|research\/document|research\/handin|research\/file|research\/own|keywords|keywords\/folder|keywords\/ads|keywords\/ads\/start|keywords\/ads\/ideas|keywords\/dfs|keywords\/dfs\/volume|keywords\/service|keywords\/service\/usage|official|official\/suggest|official\/page|search|search\/read|facts-file)$/.exec(u.pathname);
+      { const r = /^\/api\/products\/([^/]+)\/(web\/write|count|count\/make|count\/understand|count\/draftlist|count\/preview|count\/recheck|count\/light|count\/confirm|count\/ai|count\/index|research\/browser|research\/document|research\/handin|research\/file|research\/own|keywords|keywords\/rows|keywords\/csv|keywords\/folder|keywords\/ads|keywords\/ads\/start|keywords\/ads\/ideas|keywords\/dfs|keywords\/dfs\/volume|keywords\/service|keywords\/service\/usage|official|official\/suggest|official\/page|search|search\/read|facts-file)$/.exec(u.pathname);
         if (r) {
           const id = decodeURIComponent(r[1]);
           try { store.read(id); } catch (e) { return send(e.code === "NOT_A_PRODUCT_ID" ? 400 : 404, { refused: e.message }); }
@@ -2332,6 +2350,12 @@ const server = createServer((req, res) => {
           }
           /* RR-324 A: the keyword database — the screen (the folder the client named is read first, new files only), and its folder */
           if (r[2] === "keywords" && req.method === "GET") { const pk = CONFIG.keywordFolder?.auto ? pickUpFolder(id) : { lines: [], read: 0 }; return send(200, { ...keywordView(id), picked: pk }); }
+          /* RR-492 KW-01…03, REP-02: every keyword with its purpose and difficulty, filtered; the same rows as a CSV file */
+          if ((r[2] === "keywords/rows" || r[2] === "keywords/csv") && req.method === "GET") {
+            const g = (k) => u.searchParams.get(k) || null, db = ownDb(keywordStore(id).load(), seedOf(s)), all = keywordRows(db, { currentOf, brands: [s.product?.name], filter: { q: g("q"), intent: INTENTS[g("purpose")] ? g("purpose") : null, questions: g("questions") === "1", location: g("location") } });
+            if (r[2] === "keywords/csv") return send(200, { name: `keywords-${id}.csv`, rows: all.length, csv: csvOf(["Keyword", "Searches a month (estimate)", "Range", "Purpose", "Question", "Difficulty 0-100 (AlmiVisibility's estimate)", "Location", "Period", "Source", "Date"], all.map((k) => [k.text, k.monthly, k.range, k.intent, k.question ? "yes" : "no", k.difficulty, k.location, k.period, k.source, k.on])) });
+            return send(200, { total: all.length, rows: all.slice(0, 200).map(({ intent, ...k }) => ({ ...k, purpose: intent })), help: DIFFICULTY_HELP, purposes: INTENTS, locations: [...new Set(Object.values(db.keywords).flatMap((k) => Object.values(k.now).map((o) => o.location)))].sort() });
+          }
           if (r[2] === "keywords/folder" && req.method === "POST") {
             const v = json(), dir = String(v.dir ?? "").trim();
             if (!dir) { delete CONFIG.keywordFolder; saveConfig(); return send(200, { ok: true, line: "No folder — files are added one by one." }); }
@@ -2509,12 +2533,12 @@ const server = createServer((req, res) => {
           }
         } }
       /* ── RR-308 D · PUBLISH: where the site is built, Approve & Publish (the five gates again, right before), Edit, Unpublish ── */
-      { const r = /^\/api\/products\/([^/]+)\/(publish|publish\/connect|publish\/draft|publish\/undo|publish\/test|publish\/stop|publish\/last\/close|publish\/mirror|draft\/edit)$/.exec(u.pathname);
+      { const r = /^\/api\/products\/([^/]+)\/(publish|publish\/connect|publish\/draft|publish\/undo|publish\/test|publish\/use-shared|publish\/stop|publish\/last\/close|publish\/mirror|draft\/edit)$/.exec(u.pathname);
         if (r) {
           const id = decodeURIComponent(r[1]);
           try { store.read(id); } catch (e) { return send(e.code === "NOT_A_PRODUCT_ID" ? 400 : 404, { refused: e.message }); }
           const s = store.read(id), conn = withKnownFolder(pread(id, "publish.json")), keyName = conn?.kind ? publishKeyName(conn.kind, id) : null;
-          if (r[2] === "publish" && req.method === "GET") return send(200, { submitted: submissionLines(pread(id, "published.json", []), pread(id, "submissions.json", {})), almiworld: publishBlocked(s), targets: TARGETS, target: conn, keySaved: keyName ? KEYS.status(keyName).saved : false, preview: conn?.kind ? previewOf(conn) : null /* RR-370 item 12 */, mirror: pread(id, PUBLISH_MIRROR, null) /* RR-383 item 1 */, mode: s.setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */, answers: answersByTitle(id), records: pread(id, "published.json", []), waiting: waitingToPublish(preadMemo(id, "pages.json"), pread(id, "published.json", [])).length /* RR-373 */, lastPublish: (() => { const l = pread(id, PUBLISH_LAST), now = BOARD.running(`publish:${id}`); if (!l || l.closed || now) return null; if (l.running) return { ...l, line: `Publishing stopped when the app closed, at ${l.written} of ${l.of}. Press Publish all ready to go on from there.`, interrupted: true }; return l.ok ? null : l; })(), drafts: (preadMemo(id, "pages.json")?.drafts ?? []).map(pageRow) /* RR-366 X5: a title and a status; details when a page is opened */, folder: downloadsFor(id) });
+          if (r[2] === "publish" && req.method === "GET") return send(200, { submitted: submissionLines(pread(id, "published.json", []), pread(id, "submissions.json", {})), almiworld: publishBlocked(s), targets: TARGETS, target: conn, keySaved: keyName ? KEYS.status(keyName).saved : false, ownKey: keyName ? OWN_KEYS.status(keyName).saved : false, sharedKey: OWN_KEYS.status(SHARED_GITHUB).saved, tokenNote: tokenNote(id) /* RR-474c */, preview: conn?.kind ? previewOf(conn) : null /* RR-370 item 12 */, mirror: pread(id, PUBLISH_MIRROR, null) /* RR-383 item 1 */, mode: s.setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */, answers: answersByTitle(id), records: pread(id, "published.json", []), waiting: waitingToPublish(preadMemo(id, "pages.json"), pread(id, "published.json", [])).length /* RR-373 */, lastPublish: (() => { const l = pread(id, PUBLISH_LAST), now = BOARD.running(`publish:${id}`); if (!l || l.closed || now) return null; if (l.running) return { ...l, line: `Publishing stopped when the app closed, at ${l.written} of ${l.of}. Press Publish all ready to go on from there.`, interrupted: true }; return l.ok ? null : l; })(), drafts: (preadMemo(id, "pages.json")?.drafts ?? []).map(pageRow) /* RR-366 X5: a title and a status; details when a page is opened */, folder: downloadsFor(id) });
           /* 🔴 RR-373: Stop; the reason closed by the owner; Test connection (nothing written) */
           if (r[2] === "publish/stop" && req.method === "POST") { PUB_STOP.add(id); return send(200, { ok: true, line: "Stopping after the pages being sent now." }); }
           if (r[2] === "publish/last/close" && req.method === "POST") { pwrite(id, PUBLISH_LAST, { ...pread(id, PUBLISH_LAST, {}), running: false, closed: true }); return send(200, { ok: true }); }
@@ -2530,9 +2554,11 @@ const server = createServer((req, res) => {
               if (done?.written) m.published = done.written; if (m?.ok && (m.rewritten || m.removed || m.refreshed)) didIt(id, `Made the site equal the app: ${m.rewritten} rewritten (noindex), ${m.removed} removed, ${m.refreshed ?? 0} refreshed.`); logLine(DATA, `mirror: ${scrub(JSON.stringify({ ok: m?.ok, rewritten: m?.rewritten, removed: m?.removed, equal: m?.equal }))}`);
               return send(m?.ok ? 200 : 400, m?.ok ? { ...m, line: (m.published ? `${m.published} ready page${m.published === 1 ? "" : "s"} published first. ` : "") + (m.rewritten || m.removed || m.refreshed ? `Your site now equals the app: ${m.kept} kept${m.refreshed ? ` (${m.refreshed} of them written again as they go out now)` : ""}, ${m.rewritten} rewritten with only checked lines (noindex), ${m.removed} removed.` : "Your site already equals the app — nothing was changed.") } : { refused: m?.why ?? "Nothing was changed." }); }
           }
-          if (r[2] === "publish/test" && req.method === "POST") { if (conn?.kind !== "github") return send(200, { ok: false, rows: [], line: "Test connection checks a GitHub connection." }); const t = await testGithubConnection({ target: conn, key: KEYS.get(keyName), allowLocal, testBase: CONFIG.testPublishBase ?? null }); publishLog(id, t.rows.map((x) => ({ check: x.check, ok: x.ok, status: x.status, message: x.message, why: x.ok ? null : x.line }))); pwrite(id, "publish-test.json", { on: new Date().toISOString(), ok: t.ok === true }) /* RR-389 Part 5.2 */; keepExpiry(id, "Your GitHub token", t.expires ?? null, { where: "Publish settings", fix: "make a new GitHub token (Contents and Pull requests: Read and write on your site's repository), paste it under Publish settings and press Test connection" }); return send(200, t); }
+          /* RR-474c: this product's own GitHub token removed, so it uses the shared one; never when there is no shared one */
+          if (r[2] === "publish/use-shared" && req.method === "POST") { if (conn?.kind !== "github") return send(400, { refused: "This product does not publish through GitHub." }); if (!OWN_KEYS.status(SHARED_GITHUB).saved) return send(400, { refused: `Save your shared GitHub token first: ${SHARED_SCREEN}.` }); KEYS.remove(keyName); return send(200, { ok: true, line: "This product now uses your shared GitHub token. Press Test connection to check it." }); }
+          if (r[2] === "publish/test" && req.method === "POST") { if (conn?.kind === "wordpress" || conn?.kind === "shopify") { const t = await testSiteConnection({ target: conn, key: KEYS.get(keyName), allowLocal, testBase: CONFIG.testPublishBase ?? null }); pwrite(id, "publish-test.json", { on: new Date().toISOString(), ok: t.ok === true }); return send(200, t); } if (conn?.kind !== "github") return send(200, { ok: false, rows: [], line: "Files saved on this computer need no connection, so there is nothing to test." }); GH.retry(keyName); const t = await testGithubConnection({ target: conn, key: KEYS.get(keyName), allowLocal, testBase: CONFIG.testPublishBase ?? null }); const use = githubUse(id), common = use === "shared" || use === "own-refused"; t.uses = use; if (use === "own-refused") t.rows.push({ check: "shared", ok: true, status: null, message: null, line: tokenNote(id) }); else if (use === "shared") t.rows.push({ check: "shared", ok: true, status: null, message: null, line: "This product uses your shared GitHub token." }); publishLog(id, t.rows.map((x) => ({ check: x.check, ok: x.ok, status: x.status, message: x.message, why: x.ok ? null : x.line }))); pwrite(id, "publish-test.json", { on: new Date().toISOString(), ok: t.ok === true }) /* RR-389 Part 5.2 */; keepExpiry(id, common ? "Your GitHub token" : "Your shared GitHub token", null); keepExpiry(id, common ? "Your shared GitHub token" : "Your GitHub token", t.expires ?? null, common ? { where: SHARED_SCREEN, fix: "make a new GitHub token (Contents and Pull requests: Read and write on all your sites' repositories), paste it in App settings → GitHub token and press Test all products" } : { where: "Publish settings", fix: "make a new GitHub token (Contents and Pull requests: Read and write on your site's repository), paste it under Publish settings and press Test connection" }); return send(200, t); }
           if (r[2] === "publish/connect" && req.method === "POST") {
-            const v = json(); const t = { kind: v.kind, site: v.site ? String(v.site).trim() : null, user: v.user ? String(v.user).trim() : null, repo: v.repo ? String(v.repo).trim() : null, branch: v.branch ? String(v.branch).trim() : null, folder: v.folder ? String(v.folder).trim() : "", shop: v.shop ? String(v.shop).trim().replace(/^https?:\/\//, "").replace(/\/+$/, "") : null };
+            const v = json(); const t = { kind: v.kind, site: v.site ? String(v.site).trim() : null, user: v.user ? String(v.user).trim() : null, repo: v.repo ? String(v.repo).trim() : null, branch: v.branch ? String(v.branch).trim() : null, folder: v.folder ? String(v.folder).trim() : "", shop: v.shop ? String(v.shop).trim().replace(/^https?:\/\//, "").replace(/\/+$/, "") : null, ...(v.kind === "wordpress" || v.kind === "shopify" ? { sendAs: v.sendAs === "live" ? "live" : "draft" } : {}) }; /* RR-492: a draft there unless the client chose live */
             const bad = checkTarget(t, { allowLocal }); if (bad) return send(400, { refused: bad });
             /* 🔴 RR-373: a token copied with a hidden character cannot be sent at all: said when it is pasted. And the answer says whether the key changed */
             if (/[^\x20-\x7e]/.test(String(v.key ?? "").trim())) return send(400, { refused: "That key holds a hidden character. Copy it again, paste it here, and press Save." });
@@ -2540,9 +2566,9 @@ const server = createServer((req, res) => {
             const k = TARGETS.find((x) => x.id === t.kind).keyName;
             /* a WordPress application password is shown with spaces ("abcd efgh …"); WordPress takes it without them */
             if (k && String(v.key ?? "").trim()) { const saved = KEYS.set(publishKeyName(t.kind, id), t.kind === "wordpress" ? String(v.key).replace(/\s+/g, "") : v.key); if (!saved.ok) return send(400, { refused: saved.why }); }
-            if (k && !KEYS.status(publishKeyName(t.kind, id)).saved) return send(400, { refused: "Paste the key for this connection — it is kept safely on this computer." });
+            if (k && !KEYS.status(publishKeyName(t.kind, id)).saved) return send(400, { refused: t.kind === "github" ? `Paste a GitHub token here, or save one for all products in ${SHARED_SCREEN}. It is kept safely on this computer.` : "Paste the key for this connection — it is kept safely on this computer." });
             pwrite(id, "publish.json", t);
-            return send(200, { ok: true, keySaved: k ? newKey : null, line: `Connected: ${TARGETS.find((x) => x.id === t.kind).label}. Drafts can now be published${t.kind === "download" ? ` as files in ${downloadsFor(id)}` : ""}.${k ? (newKey ? " The new key is saved." : " The saved key was kept: nothing was pasted.") : ""}${t.kind === "github" ? " Press Test connection to check it." : ""}` });
+            return send(200, { ok: true, keySaved: k ? newKey : null, line: `Connected: ${TARGETS.find((x) => x.id === t.kind).label}. Drafts can now be published${t.kind === "download" ? ` as files in ${downloadsFor(id)}` : ""}.${k ? (newKey ? " The new key is saved." : t.kind === "github" && !OWN_KEYS.status(publishKeyName(t.kind, id)).saved ? " It uses your shared GitHub token." : " The saved key was kept: nothing was pasted.") : ""}${t.kind === "github" ? " Press Test connection to check it." : ""}` });
           }
           if (r[2] === "draft/edit" && req.method === "POST") {
             const v = json(), p = pread(id, "pages.json"); const d = p?.drafts?.find((x) => x.url === v.url); if (!d) return send(404, { refused: "no such draft" });
@@ -2684,6 +2710,18 @@ const server = createServer((req, res) => {
         return send(200, r.ok ? { ...searchDataView(), ok: true, line: `Connected ✓ — Google's results for "${q}" were read: ${r.results.length} results, ${r.paa.length} "People also ask" questions. This search cost $${Number(cost).toFixed(4)}${r.tries > 1 ? ` (DataForSEO failed ${r.tries - 1} time${r.tries === 2 ? "" : "s"} first — tried again; a failed try costs nothing)` : ""}. The real price per search: $${realPrice(ledger).price.toFixed(4)} — ${realPrice(ledger).from}.`, top: r.results.slice(0, 10).map((x) => ({ title: x.title, url: x.url })), paa: r.paa.slice(0, 5) } : { ...searchDataView(), line: undefined, ok: false, refused: `Not connected — ${r.why} Nothing was charged for it${Number(cost) ? ` beyond $${Number(cost).toFixed(4)}` : ""}.` });
       }
       if (u.pathname === "/api/spend" && req.method === "GET") return send(200, spendView());
+      /* 🔴 RR-474c · the one GitHub token for all products: saved, replaced, removed. No answer carries the token, its ending or its length */
+      if (u.pathname === "/api/github-token") {
+        const view = () => ({ saved: OWN_KEYS.status(SHARED_GITHUB).saved, products: store.list().map((p) => ({ id: p.id, name: p.name ?? p.product?.name ?? p.id, uses: githubUse(p.id), repo: pread(p.id, "publish.json")?.repo ?? null, note: tokenNote(p.id) })).filter((p) => p.uses) });
+        if (req.method === "GET") return send(200, view());
+        if (req.method === "POST") {
+          const v = json(); if (v.remove === true) { KEYS.remove(SHARED_GITHUB); return send(200, { ok: true, line: "Removed. Products without a token of their own cannot publish until you save one.", ...view() }); }
+          const typed = String(v.token ?? "").trim(); if (!typed) return send(400, { refused: "Paste the token first." }); if (/[^\x21-\x7e]/.test(typed)) return send(400, { refused: "That token holds a hidden character. Copy it again from GitHub, paste it here, and press Save." });
+          if (!(CONFIG.testSecretsInMemory === true && !CONFIG.testPublishBase) && (await GH.check(typed)) === false) return send(400, { refused: "GitHub does not accept this token, so it was not saved: it is wrong or has expired. Copy it again, or make a new one." });
+          const k = KEYS.set(SHARED_GITHUB, typed); if (!k.ok) return send(400, { refused: k.why });
+          return send(200, { ok: true, line: "Saved. Every product without a token of its own uses it now.", ...view() });
+        }
+      }
       if (req.method === "GET" && u.pathname === "/api/keys") return send(200, { where: KEYS.where, available: KEYS.available, keys: Object.fromEntries([...KEY_ALLOWED].map((n) => [n, KEYS.status(n)])), aiProviders: AI_PROVIDERS });
       { const k = /^\/api\/keys\/([A-Z][A-Z0-9_]{2,63})(\/remove)?$/.exec(u.pathname);
         if (k && req.method === "POST") {

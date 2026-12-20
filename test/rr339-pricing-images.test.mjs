@@ -14,7 +14,7 @@ const sales = { home: P.liteHome({ sales: true }), pricing: P.pricing({ sales: t
 
 test("RR-339 · pricing: the owner's heading and line; each plan says who it is for; the removed lines are gone everywhere", () => {
   const p = sales.pricing;
-  assert.match(p, /<h1>Rank higher on Google\. Get found in ChatGPT\. One app, from \$30\.<\/h1>/);
+  assert.match(p, /<h1>Built for Google\. Ready for ChatGPT\. One app, from \$30\.<\/h1>/);
   assert.ok(p.includes("Real research. No risky backlinks. Every plan has every feature — just pick how many products. Try the free site score first, no card needed."));
   for (const [price, who] of [[30, "One website, shop or YouTube channel"], [40, "A small business with several products"], [60, "A growing business"], [80, "Agencies and big businesses"]]) assert.match(p, new RegExp(`\\$${price}<small> / month</small>[\\s\\S]*?<p class="note" data-for>${who}</p>`), who);
   for (const html of [...Object.values(sales), P.pricing(), P.home(), P.liteHome(), P.features(), P.download({ setupAvailable: true })]) {

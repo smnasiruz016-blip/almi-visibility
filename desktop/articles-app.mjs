@@ -8,6 +8,7 @@
  */
 import { articleFaults, articlePosts, formatOf, renderArticle, slugOfTitle, toneOf, unitsOf, citesIn, FORMATS, TONES } from "./blog-post.mjs";
 import { writeArticle, heldFacts, ARTICLE } from "./blog-writer.mjs";
+import { factReport } from "./page-evidence.mjs"; // RR-492 CNT-06
 import { CLAIMS_FILE, claimsOfProduct, usableClaims, claimFrom } from "./product-claims.mjs";
 import { officialHostsOf } from "./answer-finder.mjs";
 import { PRICES } from "./ai-coach.mjs";
@@ -93,7 +94,7 @@ export function articlesApp(d) {
     const k = keyName(id, t), out = await d.publishDraft({ id, draft: { ...a, description: a.article.description }, target: t, key: k ? d.keys.get(k) : null }); if (!out.ok) return out;
     d.record(id, a, out, t, { ownSite: !site(id) });
     const live = out.live ?? null; if (live && live !== a.url) d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, posts: x.posts.map((p) => JSON.parse(JSON.stringify(p).split(a.url).join(live))) } : x)));
-    const line = out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`; d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
+    const line = out.preview?.draft ? out.preview.line : out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`; d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
   }
   /** today's article, for the dashboard: it reads, it never spends */
   function state(id, s) {
@@ -110,7 +111,7 @@ export function articlesApp(d) {
       await write(id, { by: "the day's article" });
     } catch { /* the next hour */ } }
   }
-  const view = (id, s) => ({ tone: tone(s), tones: TONES.map(({ id: i, name, rule }) => ({ id: i, name, rule })), formats: FORMATS, claims: claims(id, s), site: site(id) ? { site: site(id).site, user: site(id).user, category: site(id).category ?? null } : null, model: ARTICLE.writer, judge: ARTICLE.judge, prices: Boolean(PRICES[ARTICLE.writer]), articles: list(id).slice(-20).reverse().map((a) => ({ url: a.url, title: a.title, h1: a.h1, day: a.day, format: a.format, score: a.score, low: a.low, cost: costLine(a.costUsd), live: d.pread(id, "published.json", []).find((x) => x.url === a.url && x.state === "LIVE")?.live ?? null })) });
+  const view = (id, s) => ({ tone: tone(s), tones: TONES.map(({ id: i, name, rule }) => ({ id: i, name, rule })), formats: FORMATS, claims: claims(id, s), site: site(id) ? { site: site(id).site, user: site(id).user, category: site(id).category ?? null } : null, model: ARTICLE.writer, judge: ARTICLE.judge, prices: Boolean(PRICES[ARTICLE.writer]), articles: list(id).slice(-20).reverse().map((a) => ({ url: a.url, title: a.title, h1: a.h1, day: a.day, format: a.format, score: a.score, low: a.low, cost: costLine(a.costUsd), checked: (() => { const f = factReport(a.html, { site: a.url }); return { line: f.line, rows: f.rows.slice(0, 80) }; })(), live: d.pread(id, "published.json", []).find((x) => x.url === a.url && x.state === "LIVE")?.live ?? null })) });
   function saveClaims(id, rows) { const out = []; for (const r of Array.isArray(rows) ? rows.slice(0, 60) : []) { const c = claimFrom(r); if (c.refused) return { refused: `${clean(r?.text).slice(0, 60) || "A line"}: ${c.refused}` }; out.push(c.claim); } d.pwrite(id, CLAIMS_FILE, { on: new Date().toISOString(), claims: out }); return { ok: true, line: `Saved ✓ — ${out.length} claim${out.length === 1 ? "" : "s"}. Your articles use only these.` }; }
   function saveSite(id, v) {
     if (v.remove === true) { const k = d.keyNameOf("wordpress", `${id}-articles`); if (k && d.keys.status(k).saved) d.keys.remove(k); d.pwrite(id, BLOG_SITE_FILE, null); return { ok: true, line: "Your articles go to the product's own site again." }; }

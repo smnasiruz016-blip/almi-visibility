@@ -2,7 +2,7 @@
  * 🔴 RR-307 B1 · VISIBILITY READS THE CLIENT'S OWN SITE (owner: "it didn't get any info other than the description"). The full version of
  * the public free test's reader (site/free-test.mjs): the same safety — only http(s) on a PUBLIC address (never a private or local one),
  * ROBOTS OBEYED (an unreadable robots.txt fails closed), GET only, no cookies, no form, no login, ONE request at a time, PACED — but more:
- *   · the pages: from the sitemap (robots.txt "Sitemap:" lines and /sitemap.xml) and from the links on EVERY page read, up to 50 pages;
+ *   · the pages: from the sitemap (robots.txt "Sitemap:" lines and /sitemap.xml) and from the links on EVERY page read, up to 250 pages (RR-492: it was 50, and faults on later pages were missed);
  *   · per page: its title, description, headings, prices, facts (sentences with numbers), questions and answers (FAQ markup, <details>,
  *     headings that ask), structured data types, images without a text, links;
  *   · the design: the logo, the menu and the footer — for drafts that look like the client's own pages;
@@ -18,9 +18,11 @@ import { AI_SEARCH_BOTS } from "../src/page/page-gates.mjs";
 import { cleanAnswer, wholeSentences } from "./web-text.mjs";
 const ANSWER_MAX = 1500;
 
-export const FULL = Object.freeze({ pages: 50, linkChecks: 60, paceMs: 1000, timeoutMs: 15000, maxBytes: 2_000_000, sitemaps: 3 });
+export const FULL = Object.freeze({ pages: 250, linkChecks: 200, renders: 10, paceMs: 1000, timeoutMs: 15000, maxBytes: 2_000_000, sitemaps: 3 });
 import { USER_AGENT } from "./user-agent.mjs"; // RR-328: one module of its own
 export { USER_AGENT };
+import { siteHealth, pageFacts, aiBotAccess, robotsLine, keyOf } from "./site-health.mjs"; // RR-492
+const readsEmpty = (html, url) => pageFacts({ url, html }).needsScript;
 const htmlish = (u) => !/\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|css|js|xml|json|ico|txt|woff2?)(\?|$)/i.test(u);
 const decode = (s) => String(s ?? "").replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, " ");
 const strip = (s) => decode(String(s ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
@@ -152,17 +154,25 @@ export async function readShell({ url, fetchImpl = fetch, allowLocal = false, re
  * pageReads/securityReads/linkObs are what the engine's own score (src/report/visibility-score.mjs) is made from; the caller does not keep
  * the HTML. `allowLocal` is for TESTS ONLY (a stand-in site on this computer).
  */
-export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, paceMs = FULL.paceMs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), on = new Date().toISOString(), allowLocal = false, resolve, onProgress = () => {} }) {
+export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, paceMs = FULL.paceMs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), on = new Date().toISOString(), allowLocal = false, resolve, render = null, onProgress = () => {} }) {
   /* RR-307 (owner, 22 Oct): a long check shows how far it is — what it reads now, how many of how many, and about how long is left */
   const tell = (stage, done, of) => { try { onProgress({ stage, done, of, secondsLeft: Math.max(0, Math.round(((of - done) * Math.max(paceMs, 300)) / 1000)) }); } catch {} };
   tell("Opening your site", 0, 1);
   let start;
   if (allowLocal) { try { start = new URL(url).href; } catch { return { ok: false, why: "That is not a web address." }; } }
   else { const t = await testableUrl(url, resolve ? { resolve } : {}); if (!t.ok) return { ok: false, why: t.why }; start = t.url; }
-  const origin = new URL(start).origin;
-  let last = 0;
+  let origin = new URL(start).origin, last = 0;
   const pace = async () => { const wait = last + paceMs - Date.now(); if (wait > 0) await sleep(wait); last = Date.now(); };
   const get = async (u, accept = "text/html") => { await pace(); try { return await fetchImpl(u, { method: "GET", redirect: "manual", headers: { "User-Agent": USER_AGENT, Accept: accept }, signal: AbortSignal.timeout(FULL.timeoutMs) }); } catch (e) { return { failed: e.name === "TimeoutError" ? "timed out" : "no answer" }; } finally { last = Date.now(); } };
+  /* RR-492: the address typed may only lead to the site's real address (example.com → www.example.com, http → https). That address is read;
+   * a move to any OTHER site is not followed. Every hop passes the same safety test as the typed address. */
+  for (let hop = 0, u = start; hop < 5; hop++) {
+    const r = await get(u); if (r.failed || !(r.status >= 300 && r.status < 400) || !r.headers.get("location")) { if (hop && !r.failed) { start = u; origin = new URL(u).origin; } break; }
+    const next = new URL(r.headers.get("location"), u), bare = (h) => h.replace(/^www\./, "");
+    if (!/^https?:$/.test(next.protocol) || bare(next.hostname) !== bare(new URL(u).hostname) || (next.origin === new URL(u).origin && next.href === u)) break;
+    if (!allowLocal && !(await testableUrl(next.href, resolve ? { resolve } : {})).ok) break;
+    u = next.href;
+  }
   const robots = createRobotsCache({ fetchImpl, userAgent: USER_AGENT, beforeRequest: pace });
   const skipped = [];
   /* robots.txt as text too: its Sitemap lines, and what it says to the AI search bots */
@@ -183,6 +193,7 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
   const queue = [start, ...[...sitemapUrls].filter((u) => htmlish(u))], seen = new Set(), pages = [], pageReads = [], linkSets = new Map();
   let design = null, shell = null;
   const notChecked = { signup: [], parameters: [], noindex: [] };
+  const raw = [], moves = new Map(), blocked = [], dead = new Map(); let rendered = 0; // RR-492: what the whole-site checks read
   while (queue.length && pages.length < maxPages) {
     tell("Reading your pages", pages.length, Math.min(maxPages, pages.length + queue.length) + Math.min(FULL.linkChecks, 30));
     const u = queue.shift();
@@ -193,14 +204,17 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
     const kind = u === start ? null : notForSearch(u);
     if (kind) { notChecked[kind].push(u); continue; }
     const allowed = await robots.check(u);
-    if (!allowed.allowed) { skipped.push({ url: u, why: allowed.state === "UNKNOWN" ? "robots.txt could not be read — not read" : "robots.txt asks us not to read it — not read" }); continue; }
+    if (!allowed.allowed) { if (allowed.state !== "UNKNOWN") blocked.push({ url: u, rule: robotsLine(robotsTxt, "AlmiVisibility", new URL(u).pathname).line }); skipped.push({ url: u, why: allowed.state === "UNKNOWN" ? "robots.txt could not be read — not read" : "robots.txt asks us not to read it — not read" }); continue; }
     const res = await get(u);
-    if (res.failed) { skipped.push({ url: u, why: `could not be read (${res.failed})` }); continue; }
-    if (res.status >= 300 && res.status < 400) { const to = res.headers.get("location"); if (to) { const next = new URL(to, u).href; if (new URL(next).origin === origin && !seen.has(next)) queue.unshift(next); else skipped.push({ url: u, why: `moves to ${next}` }); } continue; }
-    if (!res.ok || !/text\/html|application\/xhtml/i.test(res.headers.get("content-type") ?? "")) { skipped.push({ url: u, why: `not a web page (answer ${res.status})` }); continue; }
-    const html = Buffer.from(await res.arrayBuffer()).subarray(0, FULL.maxBytes).toString("utf8");
-    const page = readPage(html, u);
+    if (res.failed) { dead.set(keyOf(u), 0); skipped.push({ url: u, why: `could not be read (${res.failed})` }); continue; }
+    if (res.status >= 300 && res.status < 400) { const to = res.headers.get("location"); if (to) { const next = new URL(to, u).href; moves.set(u, { status: res.status, to: next }); if (new URL(next).origin === origin && !seen.has(next)) queue.unshift(next); else skipped.push({ url: u, why: `moves to ${next}` }); } continue; }
+    if (!res.ok || !/text\/html|application\/xhtml/i.test(res.headers.get("content-type") ?? "")) { if (!res.ok) dead.set(keyOf(u), res.status); skipped.push({ url: u, why: `not a web page (answer ${res.status})` }); continue; }
+    let html = Buffer.from(await res.arrayBuffer()).subarray(0, FULL.maxBytes).toString("utf8"), ran = false; const xRobots = res.headers.get("x-robots-tag");
+    /* RR-492: a page that is empty until JavaScript runs is read again after it ran (when the app can), and said so */
+    if (render && rendered < FULL.renders && readsEmpty(html, u)) { rendered++; tell("Opening a page that needs JavaScript", pages.length, pages.length + queue.length + 1); const after = await render(u).catch(() => null); if (after) { html = after.slice(0, FULL.maxBytes); ran = true; } }
+    const seenPage = readPage(html, u), page = !seenPage.noindex && /\b(noindex|none)\b/i.test(xRobots ?? "") && pageFacts({ url: u, html, xRobots }).noindex ? Object.freeze({ ...seenPage, noindex: true }) : seenPage;
     const links = extractLinkDetails(html, u, { maxLinks: 300 }).links.map((l) => l.to.replace(/#.*$/, "")).filter((l) => { try { return new URL(l).origin === origin; } catch { return false; } });
+    raw.push({ url: u, html, xRobots, links, rendered: ran });
     /* a page that asks search engines not to list it (noindex) is not scored — counted apart; its links are still followed */
     if (page.noindex && u !== start) { notChecked.noindex.push(u); for (const l of links) if (htmlish(l) && !seen.has(l) && !queue.includes(l)) queue.push(l); continue; }
     pageReads.push({ url: u, html, recorded_at: on, read_id: `site-read:${pages.length + 1}` });
@@ -220,21 +234,44 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
   /* links: each internal link target once — read pages are known to open; the rest are asked, robots obeyed, up to 60 */
   const status = new Map(pages.map((p) => [p.url, 200]));
   const targets = [...new Set([...linkSets.values()].flat())].filter((t) => !status.has(t));
-  const toCheck = targets.slice(0, FULL.linkChecks);
+  const toCheck = targets.slice(0, FULL.linkChecks), chains = new Map();
+  const endOf = async (first) => {
+    if (chains.has(first)) return chains.get(first);
+    const hops = [], been = new Set(); let u = first, out = null;
+    while (!out) {
+      if (been.has(u)) { out = { hops, final: u, status: 0, loop: true }; break; } been.add(u);
+      let m = moves.get(u), s = statusNow(u);
+      if (!m && s === null) { if (new URL(u).origin !== origin || hops.length > 9 || !(await robots.check(u)).allowed) { out = { hops, final: u, status: null }; break; } const r = await get(u, "*/*"), loc = r.failed ? null : r.headers.get("location"); if (!r.failed && r.status >= 300 && r.status < 400 && loc) { m = { status: r.status, to: new URL(loc, u).href }; moves.set(u, m); } else { s = r.failed ? 0 : r.status; dead.set(keyOf(u), s); } }
+      if (m) { hops.push({ url: u, ...m }); u = m.to; } else out = { hops, final: u, status: s };
+    }
+    chains.set(first, { start: first, loop: false, ...out, from: [...linkSets.entries()].filter(([, l]) => l.includes(first)).map(([f]) => f) }); return chains.get(first);
+  };
+  const openKeys = new Set(raw.map((p) => keyOf(p.url))), statusNow = (u) => (openKeys.has(keyOf(u)) ? 200 : dead.get(keyOf(u)) ?? null);
+  for (const u of [...moves.keys()]) { const c = await endOf(u); status.set(u, c.loop ? 0 : c.status ?? 200); }
   for (const [i, t] of toCheck.entries()) {
     tell("Checking that your links open", i, toCheck.length);
     const allowed = await robots.check(t);
     if (!allowed.allowed) continue;
     const r = await get(t, "*/*");
-    if (r.failed) status.set(t, 0); else status.set(t, r.status >= 300 && r.status < 400 ? 200 : r.status);
+    /* RR-492: a link that moves is followed to its end: a move to a dead page is a dead link, and a long chain is said */
+    const to = !r.failed && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (to) moves.set(t, { status: r.status, to: new URL(to, t).href });
+    const end = to ? await endOf(t) : null;
+    status.set(t, end ? (end.loop ? 0 : end.status ?? 200) : r.failed ? 0 : r.status);
   }
   const linkObs = [...linkSets.entries()].flatMap(([from, tos]) => tos.filter((t) => status.has(t)).map((t) => ({ fromUrl: from, finalStatus: status.get(t), to: t })));
   /* what robots.txt tells the AI search bots about the start page */
+  for (const [u, s] of status) if (!openKeys.has(keyOf(u)) && !moves.has(u)) dead.set(keyOf(u), s);
+  /* canonical addresses that were not read: do they open? */
+  for (const c of [...new Set(raw.flatMap((p) => pageFacts(p).canonicals.map((h) => { try { return new URL(h, p.url).href; } catch { return null; } })).filter(Boolean))].filter((c) => new URL(c).origin === origin && statusNow(c) === null && !moves.has(c)).slice(0, 20)) { if (!(await robots.check(c)).allowed) continue; const r = await get(c, "*/*"); dead.set(keyOf(c), r.failed ? 0 : r.status >= 300 && r.status < 400 ? 200 : r.status); }
+  const health = siteHealth({ start: raw.find((p) => keyOf(p.url) === keyOf(start))?.url ?? raw[0].url, raw, sitemapUrls, statuses: dead, chains: [...chains.values()], blocked, complete: !queue.some((u) => !seen.has(u)) });
+  const aiAccess = robotsTxt === null && rt.status !== 404 ? null : aiBotAccess(robotsTxt ?? "", new URL(start).pathname);
   const aiBots = Object.fromEntries(AI_SEARCH_BOTS.map((b) => [b, robotsTxt === null ? (rt.status === 404 ? true : null) : isAllowedByRules(parseRobots(robotsTxt, b), start)]));
   return Object.freeze({
     ok: true, origin, start, readOn: on, pages, design, shell, skipped, notChecked: notCheckedLine(notChecked),
     sitemap: { found: sitemapFound, urls: sitemapUrls.size },
-    robots: { found: robotsTxt !== null, aiBots },
+    robots: { found: robotsTxt !== null, aiBots, aiAccess },
+    health, // RR-492
     /* for the five gates: the site's own robots.txt and its sitemap's addresses */
     robotsTxt, sitemapUrls: [...sitemapUrls].slice(0, 5000),
     brokenLinks: linkObs.filter((o) => o.finalStatus >= 400 || o.finalStatus === 0).map((o) => ({ from: o.fromUrl, to: o.to, status: o.finalStatus })),

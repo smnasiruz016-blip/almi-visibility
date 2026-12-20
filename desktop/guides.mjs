@@ -77,9 +77,9 @@ export const GUIDES = Object.freeze({
     steps: [
       { do: "Open github.com/settings/personal-access-tokens/new (GitHub → your picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token).", draw: { title: "Fine-grained tokens", path: ["Settings", "Developer settings", "Personal access tokens"], press: "Generate new token" } },
       { do: "Token name: AlmiVisibility. Expiration: the longest GitHub offers you (or none, if it offers that). Visibility reads the date from GitHub and warns you 7 days before it ends.", draw: { title: "New token", path: ["Fine-grained tokens", "New"], fields: ["Token name: AlmiVisibility", "Expiration: the longest offered"] } },
-      { do: "Repository access: Only select repositories → your site's repository (and your pages repository, if you have one).", draw: { title: "Repository access", path: ["New token", "Repository access"], fields: ["Only select repositories", "your site's repository"] } },
+      { do: "Repository access: one token can serve all your products. Choose All repositories, or Only select repositories → the repository of every site you publish to.", draw: { title: "Repository access", path: ["New token", "Repository access"], fields: ["All repositories", "or: every site's repository"] } },
       { do: "Permissions → Repository permissions: Contents: Read and write; Pull requests: Read and write. Nothing else is needed.", draw: { title: "Repository permissions", path: ["New token", "Permissions"], fields: ["Contents: Read and write", "Pull requests: Read and write"] } },
-      { do: "Generate token → copy it (GitHub shows it once) → in Visibility: Publish settings → \"Paste your GitHub access token here\" → Save → Test connection. It should say \"All good\".", draw: { title: "Visibility › Publish settings", path: ["Your product", "Publish settings"], fields: ["Paste your GitHub access token here"], press: "Test connection" } },
+      { do: "Generate token → copy it (GitHub shows it once) → in Visibility: All products → App settings → GitHub token → paste it once → Save and test all products. Each product should say \"All good\". Only if one product needs a token of its own: that product's Publish settings.", draw: { title: "Visibility › App settings", path: ["All products", "App settings"], fields: ["GitHub token for all products"], press: "Save and test all products" } },
     ],
   },
   "publish-branch": {
@@ -172,8 +172,15 @@ export const HELP_GUIDES = Object.freeze({
     "Open your product → Every kind of SEO → AI search visibility. Check your brand's name, other names, your domain and your competitors.",
     "Press Suggest questions (from the searches and questions Visibility holds), or type your own: real questions your customers ask.",
     "Add your own keys for ChatGPT (OpenAI), Perplexity and Gemini on this screen; Claude uses your AI connection; Google's AI Overviews use your search-data account. An assistant with no key is skipped and said.",
-    "Press Ask the assistants. You get a score (half for being named, half for being cited), each answer with the sites it cited, and for each answer you are missing, what page would win it (Create SEO pages makes it).",
+    "Choose how many times to ask each question. Assistants change their answers, so three runs or more say more than one.",
+    "Press Ask the assistants. You get the share of the runs that named you and that cited you, your share next to your competitors, each answer with the sites it cited, and for each answer you are missing, what page would win it (Create SEO pages makes it).",
     "Ask again each month to see the trend.",
+  ] },
+  "seo-onpage": { title: "One page, one search: score it, fix it, score it again", for: "One page or one draft, and the search you want it to be found for.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → One page, one search. Type the search.",
+    "For a writing brief, paste the addresses of two to ten pages that rank for it, one per line, and press Make a writing brief. With a search-data account you may leave the box empty: Visibility finds the first page of Google for you (under a cent).",
+    "Press Score my page for a page that is live, or paste your text and press Score my draft. Each line that fails says what to change.",
+    "Change it and press again: the new score is shown next to the old one. It is Visibility's own score, not Google's, and it promises no position.",
   ] },
   /* 🔴 RR-381: one guide per kind of SEO of wave 2 (each job screen links "How this works") */
   "seo-reviews": { title: "Reviews and reputation: one score from every source", for: "Google, Trustpilot, Tripadvisor, the app stores and reviews you paste (Facebook, others). Visibility never changes, hides or posts a review.", steps: [

@@ -45,6 +45,23 @@ export const TARGETS = Object.freeze([
 /* 🔴 RR-371: a connection with no folder writes to the top of the repository, where a site that serves its pages from a folder of its own never shows them. Read from that site's own code (lists/publish-folders.json); a folder the client set stands */
 export const PUBLISH_FOLDERS = Object.freeze(JSON.parse(readFileSync(new URL("./lists/publish-folders.json", import.meta.url), "utf8")).rows);
 export const withKnownFolder = (t, rows = PUBLISH_FOLDERS) => { if (t?.kind !== "github" || String(t.folder ?? "").replace(/^\/+|\/+$/g, "")) return t; const r = rows.find((x) => x.repo.toLowerCase() === String(t.repo ?? "").toLowerCase()); return r ? { ...t, folder: r.folder } : t; };
+/* RR-492 CNT-04: a new WordPress or Shopify connection sends DRAFTS; a connection made before this keeps going live, as its owner set it up */
+const asDraft = (t) => t?.sendAs === "draft";
+const draftNote = (where, edit) => ({ draft: true, branch: "draft", repo: where, path: edit, line: `Waiting in ${where} as a draft ✓. It is not live: open ${edit}, read it, and press Publish there.` });
+/** RR-492 INT-02: does the site take the saved key, and may it write pages? Reads only; nothing is written. */
+export async function testSiteConnection({ target, key, fetchImpl = fetch, allowLocal = false, testBase = null }) {
+  const rows = [], send = caller({ target, fetchImpl, allowLocal }), row = (check, ok, r, line) => { rows.push({ check, ok, status: r?.status ?? null, message: r?.ok ? null : r?.message || null, line }); return ok; }, done = (ok, line) => ({ ok, rows, line });
+  if (!key) { row("key", false, null, "No key is saved. Paste it under Publish settings and press Save."); return done(false, rows[0].line); }
+  if (target.kind === "wordpress") {
+    const base = testBase ?? new URL(target.site).origin, r = await send(`${base}/wp-json/wp/v2/users/me?context=edit`, { method: "GET", headers: { authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` } });
+    if (!row("sign-in", r.ok, r, r.ok ? `WordPress knows you as ${r.body?.name ?? target.user}.` : r.status === 404 ? "This address has no WordPress connection (its REST API did not answer). Check the address, or ask your host whether it is switched off." : r.status === 401 || r.status === 403 ? "WordPress refused the user name or the application password. Make a new one in WordPress → Users → Profile → Application Passwords, and paste it here." : "WordPress did not answer. Check the address and try again.")) return done(false, rows.at(-1).line);
+    const can = r.body?.capabilities ?? {}, need = asDraft(target) ? ["edit_pages", "edit_posts"] : ["publish_pages", "publish_posts"], ok = need.every((c) => can[c] === true);
+    row("rights", ok, r, ok ? `You may write pages and posts. They are sent ${asDraft(target) ? "as drafts" : "live at once"}.` : "This WordPress user may not write pages. Use an Editor or Administrator.");
+    return done(ok, ok ? "The connection works ✓" : rows.at(-1).line);
+  }
+  const base = testBase ?? `https://${target.shop}`, r = await send(`${base}/admin/api/${SHOPIFY_API_VERSION}/pages/count.json`, { method: "GET", headers: { "x-shopify-access-token": key } });
+  row("sign-in", r.ok, r, r.ok ? `Shopify let us read your pages. New ones are sent ${asDraft(target) ? "hidden, for you to publish" : "live at once"}. Whether the token may also write is seen at the first page.` : "Shopify refused the token. It needs the read and write content rights."); return done(r.ok, r.ok ? "The connection works ✓" : rows.at(-1).line);
+}
 export const previewOf = (t) => (t?.kind === "github" && t.branch && !/^(?:main|master|production)$/i.test(String(t.branch)) ? { branch: t.branch, repo: t.repo, folder: String(t.folder ?? "").replace(/^\/+|\/+$/g, "") } : null);
 export const SHOPIFY_API_VERSION = "2026-07"; // Shopify's dated admin version — not yet tried against a live shop (none available to AlmiWorld)
 const slugOf = (url) => String(url).replace(/^https?:\/\/[^/]+/, "").replace(/^\/+|\/+$/g, "").replace(/[^a-z0-9/-]+/gi, "-").slice(0, 120) || "page";
@@ -88,7 +105,7 @@ export function refusedWhy(target, status, body = {}, what = null) {
   const msg = String(body?.message ?? body?.code ?? ""), none = " Nothing was published.";
   if (target?.kind === "github") {
     const repo = target.repo ?? "your repository", branch = target.branch || "main";
-    if (status === 401) return `GitHub says your token is not valid or has expired — make a new token on GitHub (Settings → Developer settings → Personal access tokens), give it "Contents: Read and write" for ${repo}, and paste it in Publish settings.${none}`;
+    if (status === 401) return `GitHub says your token is not valid or has expired — make a new token on GitHub (Settings → Developer settings → Personal access tokens), give it "Contents: Read and write" for ${repo}, and paste it in App settings → GitHub token (one for all products), or in this product's Publish settings.${none}`;
     /* 🔴 RR-373 item 4: 403 is two things: said which */
     if (status === 429 || (status === 403 && /rate limit/i.test(msg))) return `GitHub's limit on how fast a token may write was reached: your token is fine. Wait about an hour, then press Publish all ready: it goes on from where it stopped.${none}`;
     if (status === 403) return `Your token cannot write files in ${repo} — on GitHub, give the token "Contents: Read and write" permission for this repository, then paste it again in Publish settings.${none}`;
@@ -154,8 +171,9 @@ export async function publishDraft({ draft, target, key, fetchImpl = fetch, down
     const base = testBase ?? new URL(target.site).origin;
     /* RR-474 item 10: an article is a blog POST, never a page; the theme prints its headline, so it is not said twice */
     const blog = draft.kind === "blog", type = blog ? "posts" : "pages", content = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html);
-    const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}) }) });
+    const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: asDraft(target) ? "draft" : "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}) }) });
     if (!r.ok) return clean(r);
+    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("WordPress", `${base}/wp-admin/post.php?post=${r.body.id}&action=edit`), remote: { id: r.body.id, ...(blog ? { type } : {}) } };
     return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) } };
   }
   if (target.kind === "github") {
@@ -179,8 +197,9 @@ export async function publishDraft({ draft, target, key, fetchImpl = fetch, down
   }
   if (target.kind === "shopify") {
     const base = testBase ?? `https://${target.shop}`;
-    const r = await send(`${base}/admin/api/${SHOPIFY_API_VERSION}/pages.json`, { method: "POST", headers: { "content-type": "application/json", "x-shopify-access-token": key }, body: JSON.stringify({ page: { title, body_html: mainOf(html), handle: slug, published: true } }) });
+    const r = await send(`${base}/admin/api/${SHOPIFY_API_VERSION}/pages.json`, { method: "POST", headers: { "content-type": "application/json", "x-shopify-access-token": key }, body: JSON.stringify({ page: { title, body_html: mainOf(html), handle: slug, published: !asDraft(target) } }) });
     if (!r.ok) return clean(r);
+    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("Shopify", `https://${target.shop}/admin/pages/${r.body.page?.id}`), remote: { id: r.body.page?.id } };
     return { ok: true, status: r.status, live: `https://${target.shop}/pages/${r.body.page?.handle ?? slug}`, remote: { id: r.body.page?.id } };
   }
   return { ok: false, why: "Choose where your site is built." };
@@ -451,7 +470,7 @@ export async function testGithubConnection({ target, key, fetchImpl = fetch, all
   const api = testBase ?? "https://api.github.com", repo = target?.repo ?? "your repository", branch = target?.branch ?? "main", rows = [], gh = ghHeaders(key), send = caller({ target, fetchImpl, allowLocal });
   const row = (check, ok, r, line) => { rows.push({ check, ok, status: r?.status ?? null, message: r?.ok ? null : r?.message || null, line }); return ok; };
   const done = (ok, line) => ({ ok, rows, line, ...(rows.expires ? { expires: rows.expires } : {}) });
-  if (!key) { row("token", false, null, "No token is saved. Paste it in Publish settings and press Save."); return done(false, rows[0].line); }
+  if (!key) { row("token", false, null, "No token is saved. Paste one for all products in App settings → GitHub token, or one for this product in Publish settings, and press Save."); return done(false, rows[0].line); }
   if (/[^\x21-\x7e]/.test(key)) { row("token", false, null, "The saved token holds a hidden character. Copy it again from GitHub, paste it here and press Save."); return done(false, rows[0].line); }
   const rate = "GitHub's limit on how fast a token may call it was reached: your token is not the problem. Wait about an hour and test again.";
   const a = await send(`${api}/repos/${repo}`, { method: "GET", headers: gh });

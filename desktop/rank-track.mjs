@@ -38,7 +38,13 @@ export function serpPosition(result, domain) {
   const mine = items.find((x) => hostOf(x.url) === domain || hostOf(x.url)?.endsWith(`.${domain}`));
   return { rank: mine?.rank_group ?? null, url: mine?.url ?? null, above: items.filter((x) => !mine || x.rank_group < mine.rank_group).slice(0, 5).map((x) => hostOf(x.url)) };
 }
-export const serpTask = (keyword, country, language = "en") => ({ keyword, location_name: countryName(country), language_code: language, depth: RANK.depth, priority: 1 });
+export const serpTask = (keyword, country, language = "en", device = "desktop") => ({ keyword, location_name: countryName(country), language_code: language, depth: RANK.depth, priority: 1, ...(device === "mobile" ? { device: "mobile", os: "android" } : {}) });
+/** RR-492 RNK-02: is there an AI Overview above the results, and does it cite the client? */
+export function aiOverviewFor(result, domain) {
+  const ai = (result ?? []).flatMap((r) => r?.items ?? []).filter((x) => x?.type === "ai_overview"); if (!ai.length) return "no";
+  const urls = new Set(); const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") { if (typeof o.url === "string") urls.add(o.url); Object.values(o).forEach(walk); } }; walk(ai);
+  return domain && [...urls].some((u) => { const h = hostOf(u); return h === domain || h?.endsWith(`.${domain}`); }) ? "yes, and it cites you" : "yes, without you";
+}
 /** keep a measurement: history.points [{ key, keyword, country, engine, on, rank, url, source }] (one per key, engine and day) */
 export function keepPoint(history, p) {
   const h = history ?? { points: [] }; h.points = (h.points ?? []).filter((x) => !(x.key === p.key && x.engine === p.engine && x.on === p.on)); h.points.push(p); h.points.sort((a, b) => (a.on < b.on ? -1 : 1));
@@ -54,7 +60,7 @@ export function rankChart(history) {
 /** the table under the chart: latest per keyword, with the change since the measurement before */
 export function rankTable(history) {
   const by = new Map(); for (const p of history?.points ?? []) { const id = `${p.key}|${p.engine}`; (by.get(id) ?? by.set(id, []).get(id)).push(p); }
-  return [...by.values()].map((ps) => { const last = ps[ps.length - 1], before = ps.length > 1 ? ps[ps.length - 2] : null; return { keyword: last.keyword, country: String(last.country).toUpperCase(), engine: last.engine, rank: last.rank, change: last.rank && before?.rank ? before.rank - last.rank : null, url: last.url ?? null, on: last.on, source: last.source }; });
+  return [...by.values()].map((ps) => { const last = ps[ps.length - 1], before = ps.length > 1 ? ps[ps.length - 2] : null; return { keyword: last.keyword, country: String(last.country).toUpperCase(), engine: last.engine, rank: last.rank, change: last.rank && before?.rank ? before.rank - last.rank : null, url: last.url ?? null, ai: last.ai ?? null, on: last.on, source: last.source }; });
 }
 
 /* ── CTR fixes ── */

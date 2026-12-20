@@ -21,7 +21,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 export const HERO = Object.freeze({
   /* RR-350 COPY v2 (owner, 30 Oct 2026); was "Get found on Google, ChatGPT — and YouTube." */
   headline: "Stop Guessing. Start Getting Found.",
-  sub: "AI grows your website, YouTube, TikTok and Instagram — every single day, while you sleep. Pages, articles, hooks and captions. All for $30 a month.",
+  sub: "AI checks your website, finds what people ask and writes your pages and articles. Plus titles, hooks and captions for YouTube, TikTok and Instagram. All for $30 a month.",
   score: "Get My Free Site Score", buy: "Buy Now — $30/month",
   /* the owner's third tick was "You approve every change"; on a website the client may choose automatic publishing after every check
    * passes (desktop publishMode AUTO_AFTER_GATES), so the true line is that the client chooses */
@@ -75,7 +75,7 @@ export const YT = Object.freeze({
   heading: "Stop Making Videos Nobody Finds.", // RR-350 COPY v2; was "SEO for YouTube, TikTok & Instagram — not just your website."
   eyebrow: "YouTube · TikTok · Instagram",
   /* the owner's line, with "hashtags" for "tags": the app suggests hashtags, not the hidden tags field */
-  sub: "Hooks that stop the scroll. Titles that get clicked. Hashtags that get found. Turn your low-view videos into ones people actually watch.",
+  sub: "Hooks that stop the scroll. Titles that say what you get. Hashtags that fit your video. Give your low-view videos a second chance.",
   example: Object.freeze({ before: "my morning routine vlog", after: "My 5 AM Morning Routine in Iceland — What I Never Skip" }),
   cards: Object.freeze([
     { title: "Better titles & hashtags", screen: [["Title", "Morning Routine Before Work: What I Never Skip"], ["Hashtags", "#morningroutine #5amclub #productivity"]], line: "For each video: three ready titles with the main words first, a description and three relevant hashtags — each saying what it is based on." },
@@ -165,7 +165,7 @@ export function newBand() {
 export const SOCIAL = Object.freeze({
   eyebrow: "TikTok · Instagram",
   heading: "Now you can do SEO for TikTok and Instagram too.",
-  sub: "Hooks that stop the scroll. Captions that get found. Hashtags that fit your video.",
+  sub: "Hooks that stop the scroll. Captions with the words people search. Hashtags that fit your video.",
   example: Object.freeze({ before: "cooking today #fyp #viral #foryou", after: "3-ingredient chicken karahi in 15 minutes 🔥 Save this for dinner tonight! #karahi #easyrecipes #pakistanifood" }),
   /* the three mini screens: what the checker and the app give, each marked Example */
   cards: Object.freeze([
@@ -201,7 +201,7 @@ export function downloadHero(installer = null) {
 
 export const DAYS = Object.freeze({
   eyebrow: "Your own SEO team for $30 a month.",
-  heading: "Give AI Your Website. Wake Up to New Pages Every Day.", // RR-350: the owner's words, in title case
+  heading: "Give AI Your Website. Wake Up to New Pages.", // RR-350: the owner's words, in title case
   sub: "SEO agencies charge hundreds a month. AlmiVisibility does the daily work for $30.",
   plan: Object.freeze([
     ["Day 1", "Your site's score — out of 100, with what to fix first."],
@@ -231,7 +231,7 @@ export const FAQ = Object.freeze([
 ].map(Object.freeze));
 
 /* RR-350 COPY v2 · the heading above the plans, and the last band of the page */
-export const PLANS_BAND = Object.freeze({ heading: "Fire Your SEO Agency. Hire AI for $30.", sub: "Agencies charge hundreds a month. AlmiVisibility builds your pages, writes your articles and pushes your content up Google, ChatGPT and social media — every day." });
+export const PLANS_BAND = Object.freeze({ heading: "Fire Your SEO Agency. Hire AI for $30.", sub: "Agencies charge hundreds a month. AlmiVisibility checks your site, builds your pages, writes your articles and prepares your captions. You choose what goes live." });
 export const FINAL_CTA = Object.freeze({ line: "Your competitors are already using AI. Are you?", button: "Start Now — $30/month" });
 export function finalCta(buyHref = "/pricing") {
   return `<section class="finalcta" data-final-cta><div class="wrap"><h2>${esc(FINAL_CTA.line)}</h2><p><a class="pill big" href="${esc(buyHref)}" data-buy>${esc(FINAL_CTA.button)}</a></p></div></section>`;

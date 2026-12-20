@@ -64,13 +64,14 @@ const urlIn = (lang, url) => { const u = new URL(url); return lang === "en" ? u.
  * Build the language versions of ONE page by the one renderer. `page` { url, title, items, questions }, its English `cards`,
  * `translations` [t...]. The sources, links and checked dates are the page's own — never translated. Returns { versions, refused }.
  */
+export const alternatesFor = (langs, urlOf) => [...langs.map((l) => `<link rel="alternate" hreflang="${l}" href="${urlOf(l)}">`), `<link rel="alternate" hreflang="x-default" href="${urlOf("en")}">`].join(""); // RR-492: every version carries the same list, itself included
 export function languageVersions({ page, keyFacts = [], translations = [], design, on, related = () => [] }) {
   const claims = page.items.flatMap((it) => it.claims);
   const source = { question: page.title, claims: claims.map((c) => ({ claimId: c.claimId, text: c.text })), cards: keyFacts.filter((k) => claims.some((c) => c.claimId === k.claimId)) };
   const refused = [], ok = [];
   for (const t of translations) { const r = checkTranslation(source, t); (r.ok ? ok : refused).push(r.ok ? t : { lang: t?.lang ?? null, url: urlIn(t?.lang ?? "en", page.url), why: r.why }); }
   const langs = ["en", ...ok.map((t) => t.lang)];
-  const alternates = (urlOf) => [...langs.map((l) => `<link rel="alternate" hreflang="${l}" href="${urlOf(l)}">`), `<link rel="alternate" hreflang="x-default" href="${urlOf("en")}">`].join("");
+  const alternates = (urlOf) => alternatesFor(langs, urlOf);
   const dress = (html, lang) => { const L = byCode.get(lang); return String(html).replace('<html lang="en">', `<html lang="${lang}"${L.dir === "rtl" ? ' dir="rtl"' : ""}>`).replace("</head>", `${alternates((l) => urlIn(l, page.url))}</head>`); };
   const versions = [];
   for (const lang of langs) {

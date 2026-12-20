@@ -45,8 +45,8 @@ export const INCLUDES = Object.freeze([
   "Page and article plans, and drafts with their sources",
   "Your Google Search Console searches (with your own Google sign-in)",
   "YouTube advice: titles, descriptions and topics",
-  "Send your finished pages to WordPress",
-  "Pages in 10 languages (with your own AI key)",
+  "Send your finished pages to WordPress or GitHub, as drafts first if you like",
+  "Pages in 10 languages, one at a time, for you to check (with your own AI key)",
   "Your data stays on your computer",
 ]);
 export const LANGS = Object.freeze(["English (EN)", "Spanish (ES)", "German (DE)", "Italian (IT)", "French (FR)", "Portuguese (PT)", "Arabic (AR)", "Urdu (UR)", "Hindi (HI)", "Chinese (ZH)"]);
@@ -197,7 +197,7 @@ const SALES_NAV = [["/", "Home"], ["/#score", "Free score"], ["/pricing", "Prici
 /* RR-338 · the owner's marketing lines (28 Oct 2026): bold, never "guaranteed", no invented number */
 export const MARKETING = Object.freeze({
   headline: HERO.headline, // RR-347 (owner, 29 Oct 2026): YouTube at the top; was "Rank higher on Google — and get recommended by ChatGPT"
-  pricingHeading: "Rank higher on Google. Get found in ChatGPT. One app, from $30.",
+  pricingHeading: "Built for Google. Ready for ChatGPT. One app, from $30.",
   pricingLine: "Real research. No risky backlinks. Every plan has every feature — just pick how many products. Try the free site score first, no card needed.",
   data: "Real research. No risky backlinks.",
 });
@@ -282,7 +282,7 @@ ${section("paper", `<h2>What AlmiVisibility does</h2><p class="sub">Clear, corre
   ["It checks before it publishes", "Five gates — no duplicate, no competing page, clean technical basics, a known cost, existing pages first. A page that fails a gate is not published, and you are told why."],
 ])}`)}
 ${section("", `<h2>The features</h2><p class="sub">Every plan has every feature.</p>${cardList(FEATURES.slice(0, 6))}<p class="center" style="margin-top:24px"><a class="pill ghost" href="/features">All features</a></p>`)}
-${section("peach", `<h2>Ten languages</h2><p class="sub">The same facts, numbers, sources and dates in every language — only the wording changes. Arabic and Urdu are written right to left.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`)}
+${section("peach", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`)}
 ${section("", `<h2>YouTube, too</h2><div class="card tick-card" style="max-width:820px;margin:32px auto 0"><span class="t" aria-hidden="true">✓</span><p style="margin:0">${esc(YOUTUBE)}</p></div>`)}
 ${section("paper", `<h2>How it works</h2>${cardList([
   ["Install the app", "Download AlmiVisibility for Windows and install it like any program. Your data stays on your computer."],
@@ -317,7 +317,7 @@ export const features = () => frame({ path: "/features", title: "Features — Al
   body: `<section class="hero"><div class="wrap"><p class="eyebrow">Features</p><h1>Everything your visibility needs, in one app</h1><p class="lead">${BUILT_ON} Every plan has every feature.</p></div></section>
 ${section("paper", `<h2>What it does for you</h2>${cardList(FEATURES)}`)}
 ${section("", `<h2>YouTube, too</h2><div class="card tick-card" style="max-width:820px;margin:32px auto 0"><span class="t" aria-hidden="true">✓</span><p style="margin:0">${esc(YOUTUBE)}</p></div>`)}
-${section("peach", `<h2>Ten languages</h2><p class="sub">The same facts, numbers, sources and dates in every language — only the wording changes. Arabic and Urdu are written right to left.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`)}
+${section("peach", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`)}
 ${section("", `<div class="final"><h2>Start with the free test</h2><p>See your score before you decide.</p><p><a class="pill big" href="/#test">Test my site</a></p></div>`)}` });
 
 export const pricing = ({ sales = false, setupAvailable = false } = {}) => frame({ path: "/pricing", lite: sales ? "sales" : false, title: "Pricing — AlmiVisibility", description: "AlmiVisibility plans: $30 a month for 1 product, $40 for up to 5, $60 for up to 10, $80 for unlimited products. Every plan has every feature.",
@@ -455,7 +455,7 @@ ${result ? resultDetail(result, left) : ""}
 ${section("paper", finderSection(finder, owner) + (sales && owner ? IMG.finder : ""))}
 ${sales ? section("", `<h2 id="app">The AlmiVisibility app</h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`) + section("paper", `<h2 id="plans">${esc(PLANS_BAND.heading)}</h2><p class="sub">${esc(PLANS_BAND.sub)}</p>${priceCards(true)}<p class="center" style="margin-top:16px"><a class="pill ghost" href="/download">Download for Windows</a></p>`) + faqSection()
     : section("", `<h2 id="app">AlmiVisibility app<span class="soon">Coming soon</span></h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`)}
-${section("peach", `<h2>Ten languages</h2><p class="sub">The same facts, numbers, sources and dates in every language — only the wording changes. Arabic and Urdu are written right to left.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p class="made">Made by <a href="https://almiworld.com/">AlmiWorld</a> · live beautifully</p>`)}
+${section("peach", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p class="made">Made by <a href="https://almiworld.com/">AlmiWorld</a> · live beautifully</p>`)}
 ${sales ? `${finalCta(BUY_NOW.href)}<div class="wrap"><p class="fine footnote" data-footnote>The app runs on your Windows computer and works while it is on. ${esc(NO_PROMISE)}</p></div>` : ""}
 <script src="/score.js" defer></script>${sales && title.result ? '<script src="/copy.js" defer></script>' : ""}` });
 

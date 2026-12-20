@@ -72,3 +72,10 @@ test("8 · ONE TIMEOUT is not a dead page: it is asked again; a page that fails 
   const r = await readSite({ url: S + "/", fetchImpl, paceMs: 0, sleep: async () => {}, resolve: async () => [{ address: "93.184.216.34", family: 4 }] });
   assert.deepEqual(r.pages.map((x) => x.url).sort(), [S + "/", S + "/slow"]); assert.ok(asked["/never"] >= 2); assert.deepEqual(r.skipped.map((x) => x.url), [S + "/never"]);
 });
+
+test("9 · THE LINE GOES: six pages in a row without an answer end the reading; what was read stays, no page is called broken, and it is said", async () => {
+  let up = true; const urls = ["/", ...Array.from({ length: 12 }, (_, i) => "/p" + i)];
+  const fetchImpl = async (u) => { const p = new URL(u).pathname; if (!up) throw new Error("no line"); if (p === "/p2") up = false; return p === "/robots.txt" ? new Response("User-agent: *", { status: 200 }) : p === "/sitemap.xml" ? new Response("<urlset>" + urls.map((x) => "<url><loc>" + S + x + "</loc></url>").join("") + "</urlset>", { status: 200 }) : new Response(page(p, "T" + p, long("q")).html, { status: 200, headers: { "content-type": "text/html" } }); };
+  const r = await readSite({ url: S + "/", fetchImpl, paceMs: 0, sleep: async () => {}, resolve: async () => [{ address: "93.184.216.34", family: 4 }] });
+  assert.equal(r.stopped, true); assert.equal(r.pages.length, 4); assert.equal(r.skipped.length, 6); assert.deepEqual(r.brokenLinks, []); assert.ok(!r.health.issues.some((i) => /dead|broken|open/i.test(i.id))); assert.match(r.health.note, /after 4 pages.*No page is called broken/);
+});

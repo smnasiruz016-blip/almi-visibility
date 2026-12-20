@@ -18,6 +18,7 @@ import { googlesLink } from "./serp.mjs";
 const LABS_APPS = "/dataforseo_labs"; // RR-493: …/apple|google/keywords_for_app/live
 import { tubeJob, TUBE_JOB } from "./tube-job.mjs"; // RR-493
 import { reportJob, REPORT_JOB } from "./report-job.mjs"; import { planJob, PLAN_JOB } from "./plan-job.mjs"; // RR-493
+import { localMore } from "./local-more.mjs"; // RR-493
 import { asoWatch } from "./aso-watch.mjs"; // RR-493
 import { aiWatchJob, AIWATCH_JOB } from "./ai-watch-job.mjs"; import { intentOf } from "./keyword-insight.mjs"; // RR-493
 const WANTS = Object.freeze({ informational: "learn", commercial: "compare", transactional: "buy or sign up", navigational: "find you" });
@@ -182,7 +183,7 @@ export function seoJobs(d) {
   }
   const geocode = async (q) => { const j = await getJson(`${LOCAL.nominatim}?q=${encodeURIComponent(q)}&format=json&limit=1`); const g = Array.isArray(j) ? j[0] : null; return g ? `${Number(g.lat).toFixed(5)},${Number(g.lon).toFixed(5)},14z` : null; };
   async function localRank(id, input) {
-    await localSave(id, input); const x = load(id, "local"), p = x.profile, words = listOf(p.keywords).slice(0, 5), cities = (listOf(p.cities).length ? listOf(p.cities) : [p.city]).slice(0, 5);
+    await localSave(id, input); const x = load(id, "local"), p = x.profile, words = listOf(p.keywords).slice(0, 10) /* RR-493 LOC-02 */, cities = (listOf(p.cities).length ? listOf(p.cities) : [p.city]).slice(0, 5);
     if (!words.length) return { refused: "Give the words customers search (Keywords), e.g. \"halal restaurant\"." };
     const b = buyer("local"), rows = []; let stopped = null;
     for (const c of cities) { const coord = await geocode(`${c}, ${p.country}`); await pace(d.geoMs ?? 1100); for (const w of words) { const r = await b.live(LOCAL.mapsPath, mapsTask(w, coord ? { coordinate: coord } : { location: countryName(p.country.slice(0, 2)) ?? p.country }), { worst: WORST.mapsLive, what: `local results "${w}" in ${c}` }); if (!r.ok) { stopped = r.why; break; } const m = mapsMatch(r.result, p); rows.push({ city: c, keyword: w, rank: m.found?.rank ?? null, top: m.top.slice(0, 3).map((t) => t.title), on: today(now), source: `Google Maps results via DataForSEO${coord ? ` around ${c}` : ""}` }); } if (stopped) break; }
@@ -206,8 +207,9 @@ export function seoJobs(d) {
     (x.directory ??= {})[pg.slug] = { title: pg.title, slug: pg.slug, places: pg.places, indexable: pg.indexable, on: today(now), source: pg.source, sample: places.slice(0, 8) }; keep(id, "local", x); d.pwrite(id, `directory-${pg.slug}.html`, pg.html);
     return { ok: true, line: `${pg.title}: ${pg.places} places from OpenStreetMap (${pg.indexable ? "enough for Google" : "fewer than 6: the page stays out of Google until it has more"}). The draft is saved with your pages' files.` };
   }
+  const localX = localMore({ d: { saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, buyer, getHtml, getJson, today: () => today(now), pace: (ms) => pace(d.pageMs ?? ms), hostOf, countryName }); // RR-493
   function localView(id) {
-    const x = load(id, "local"), p = x.profile ?? {}, sections = [];
+    const x = load(id, "local"), p = x.profile ?? {}, sections = localX.sections(id, x);
     if (x.nap) sections.push({ title: `Name, address and phone: ${x.nap.score ?? "–"}% the same`, read: `Checked ${x.nap.on}.${x.nap.googleWhy ? ` ${x.nap.googleWhy}` : ""}`, lines: x.nap.lines });
     if (x.nap?.google) { const g = x.nap.google; sections.push({ title: "Your Google listing", read: "As Google's map results show it (DataForSEO).", lines: [{ ok: true, line: `${g.title} · ${g.address} · ${g.phone || "no phone"} · ${g.category || "no category"}` }, g.claimed === false ? { ok: false, line: "The listing is not claimed.", problem: "Your Google listing is not claimed by you.", solution: "Claim it in Google Business Profile so you can fix its details and answer reviews.", ready: [] } : { ok: true, line: "The listing is claimed." }, { ok: g.rating == null ? null : g.rating >= 4, line: `${g.rating ?? "–"}★ from ${g.votes} reviews.` }] }); }
     if (x.ranks?.length) { const last = x.ranks.filter((r) => r.on === x.ranks[x.ranks.length - 1].on); sections.push({ title: "Where you stand on the map", read: `Read ${last[0]?.on}. ${last[0]?.source ?? ""}`, table: { cols: ["City", "Words", "Your place", "Top 3"], rows: last.map((r) => [r.city, r.keyword, r.rank ?? "not in top 20", r.top.join(" · ")]) } }); }
@@ -217,8 +219,8 @@ export function seoJobs(d) {
     if (x.directory) sections.push({ title: "Directory pages (places from open data)", read: "Links only: name, address, website and map link, with source and date. A page with fewer than 6 places stays out of Google.", table: { cols: ["Page", "Places", "In Google", "Checked", "Source"], rows: Object.values(x.directory).map((g) => [g.title, g.places, g.indexable ? "yes" : "not yet", g.on, g.source.name]) } });
     return { job: "local", ...JOBS.local, money: moneyLine("local"),
       fields: [["name", "Business name"], ["street", "Street address"], ["city", "City"], ["region", "Region / state"], ["postcode", "Postcode"], ["country", "Country (2 letters, e.g. GB)"], ["phone", "Phone"], ["website", "Website"], ["hours", "Hours (e.g. Mon-Fri 09:00-17:00; Sat 10:00-14:00)"], ["categories", "Categories (comma between)"], ["keywords", "Words customers search (comma between)"], ["cities", "Cities or areas you serve (comma between)"]].map(([name, label]) => ({ name, label, value: p[name] ?? "" }))
-        .concat([{ name: "listings", label: "Other listings, one per line: where | name | address | phone (e.g. Bing Places | …)", value: x.listings ?? "", kind: "area" }, { name: "reviews", label: "Or paste reviews, one per line: stars | text", value: "", kind: "area" }, { name: "kind", label: `Directory: what to list (${Object.keys(DIRECTORY_KINDS).join(", ")})`, value: "" }, { name: "city", label: "Directory: city", value: "" }]),
-      buttons: [{ press: "save", label: "Save my business", cost: "Free" }, { press: "check", label: "Check my name, address and phone", cost: "About $0.002 (your search-data account)" }, { press: "rank", label: "Where am I on the map?", cost: "About $0.002 per word and city" }, { press: "reviews", label: "Read reviews and draft replies", cost: "About $0.01 + $0.02 AI" }, { press: "directory", label: "Make a directory page", cost: "Free (OpenStreetMap)" }], sections };
+        .concat([{ name: "listings", label: "Other listings, one per line: where | name | address | phone (e.g. Bing Places | …)", value: x.listings ?? "", kind: "area" }, { name: "reviews", label: "Or paste reviews, one per line: stars | text", value: "", kind: "area" }, { name: "kind", label: `Directory: what to list (${Object.keys(DIRECTORY_KINDS).join(", ")})`, value: "" }, { name: "city", label: "Directory: city", value: "" }, ...localX.fields(x)]),
+      buttons: [{ press: "save", label: "Save my business", cost: "Free" }, { press: "check", label: "Check my name, address and phone", cost: "About $0.002 (your search-data account)" }, { press: "rank", label: "Where am I on the map?", cost: "About $0.002 per word and city" }, { press: "reviews", label: "Read reviews and draft replies", cost: "About $0.01 + $0.02 AI" }, { press: "directory", label: "Make a directory page", cost: "Free (OpenStreetMap)" }, ...localX.buttons], sections };
   }
 
   /* ───────────── TECHNICAL ───────────── */
@@ -372,7 +374,7 @@ export function seoJobs(d) {
   const report = reportJob({ d: { numbers: () => [], worse: () => [], saveFile: () => { throw new Error("no folder"); }, ...d }, load, keep, aiArgs, today: () => today(now) }); // RR-493
   const plan = planJob({ d, load, keep, buyer, getHtml, today: () => today(now), aiArgs, moneyLine, pace: d.pace ?? ((ms) => new Promise((r) => setTimeout(r, ms))), hostOf }); // RR-493
   const VIEW = { ...kw.VIEW, plan: plan.view, report: report.view, aiwatch: aiWatch.view, site: siteTools.view, tube: tube.view, onpage: onpage.view, aso: asoView, local: localView, tech: techView, rank: rankView, ctr: ctrView, aiv: aivView, ...more.VIEW };
-  const PRESS = { ...kw.PRESS, plan: plan.press, report: report.press, aiwatch: aiWatch.press, site: siteTools.press, tube: tube.press, onpage: onpage.press, aso: { read: asoRead, ideas: asoIdeas, keywords: asoPlaces, write: asoWrite, reviews: asoReviews, ...asoMore.press }, local: { save: localSave, check: localCheck, rank: localRank, reviews: localReviews, directory: localDirectory }, tech: { run: techRun }, rank: { suggest: (id, i) => rankRun(id, { ...i, suggest: true }), run: rankRun }, ctr: { find: ctrFind, write: ctrWrite, changed: ctrChanged, compare: ctrCompare }, aiv: { suggest: (id, i) => aivRun(id, { ...i, suggest: true }), run: aivRun }, ...more.PRESS };
+  const PRESS = { ...kw.PRESS, plan: plan.press, report: report.press, aiwatch: aiWatch.press, site: siteTools.press, tube: tube.press, onpage: onpage.press, aso: { read: asoRead, ideas: asoIdeas, keywords: asoPlaces, write: asoWrite, reviews: asoReviews, ...asoMore.press }, local: { save: localSave, check: localCheck, rank: localRank, reviews: localReviews, directory: localDirectory, ...localX.press }, tech: { run: techRun }, rank: { suggest: (id, i) => rankRun(id, { ...i, suggest: true }), run: rankRun }, ctr: { find: ctrFind, write: ctrWrite, changed: ctrChanged, compare: ctrCompare }, aiv: { suggest: (id, i) => aivRun(id, { ...i, suggest: true }), run: aivRun }, ...more.PRESS };
   /** 🔴 RR-381 item 10: one plain line per kind of SEO, for the monthly report (a kind never run says so, never zero) */
   function kinds(id) {
     const bad = (l) => (l ?? []).filter((y) => y.ok === false).length, a = load(id, "aso"), app = a.current ? a.apps?.[a.current] : null, lo = load(id, "local"), te = load(id, "tech"), rk = load(id, "rank"), h = d.pread(id, "rank-history.json", null), ct = load(id, "ctr"), av = load(id, "aiv"), run = av.runs?.[av.runs.length - 1];
@@ -403,6 +405,7 @@ export function seoJobs(d) {
     /** the weekly (or daily) round: rank tracking that is due, by itself */
     async due(id) {
       if (report.due(id)) await PRESS.report.make(id).catch(() => null); // RR-493 REP-04: once a week when the client turned it on
+      await more.shopDue(id).catch(() => null); // RR-493 ECO-03: the shop's list once a week, free
       await tube.due(id).catch(() => null); // RR-493 YT-09: once a week, on the free key
       /* RR-492 ASO-02: an Apple app's words, once a day, through Apple's own free search only; nothing is ever bought by itself */
       const a = load(id, "aso"), app = a.current ? a.apps?.[a.current] : null; if (app?.store === "apple" && app.listing && app.keywords?.length && app.ranked !== today(now)) { await asoPlaces(id, {}, { freeOnly: true }); const y = load(id, "aso"); if (y.apps?.[y.current]) { y.apps[y.current].ranked = today(now); keep(id, "aso", y); } }

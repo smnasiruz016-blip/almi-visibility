@@ -21,6 +21,9 @@ const ADDED = { "ai-visibility": ["engineAdvice", "pickModel", "throughAnswer", 
 const ALSO = { "onpage-job": ["rr493-paid-jobs.test.mjs"], aso: ["rr493-paid-jobs.test.mjs"], "keyword-job": ["rr493-paid-jobs.test.mjs", "rr493-screens.test.mjs"], "rank-track": ["rr493-paid-jobs.test.mjs"], serp: ["rr493-paid-jobs.test.mjs"], "seo-jobs": ["rr493-paid-jobs.test.mjs"], watch: ["rr493-links-more.test.mjs"] };
 /* one rule broken each: [name, file, from, to] */
 const NAMED = [
+  ["a refused scheduled article is not said", "articles-app", "if (!sent.ok) d.didIt", "if (false) d.didIt"],
+  ["the markup never reaches WordPress", "publish", "content = markup ? `${body}\\n${markup}` : body", "content = body"],
+  ["stripped markup stays as text on the page", "publish", "if (markup && typeof kept === \"string\"", "if (false && typeof kept === \"string\""],
   ["a description is cut at its apostrophe", "seo-jobs", "content=([\"'])([\\s\\S]*?)\\1", "content=([\"'])([^\"']*)"],
   ["another site's addresses become the client's own pages", "site-tools", "if (given.length && !typed.length) return", "if (false) return"],
   ["two products share one title", "site-tools", "!rows.some((y) => y[k].toLowerCase() === t.toLowerCase())", "true"],

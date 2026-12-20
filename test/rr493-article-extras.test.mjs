@@ -40,6 +40,12 @@ test("4 · TO WORDPRESS AS A DRAFT: the cover first (its bytes and alt text), th
   assert.deepEqual(s.got.map((g) => g.p), ["/wp-json/wp/v2/media", "/wp-json/wp/v2/media/71", "/wp-json/wp/v2/posts"]); assert.equal(s.got[0].h.get("content-type"), "image/png"); assert.ok(Buffer.from(s.got[0].body).equals(png)); assert.match(s.got[0].h.get("content-disposition"), /referral\.png/);
   assert.deepEqual(JSON.parse(s.got[1].body), { alt_text: "Cover: Referral letter mistakes" }); const post = JSON.parse(s.got[2].body); assert.deepEqual([post.status, post.title, post.excerpt, post.categories, post.featured_media], ["draft", "Referral letter mistakes", "What goes wrong.", [5], 71]);
 });
+test("4b · THE MARKUP GOES WITH IT: one line each, unreadable markup left out; a WordPress that takes the tags out gets the article alone, and it is said", async () => {
+  const LD = '<script type="application/ld+json">\n[{"@type":"BlogPosting",\n\n"headline":"a </b> b"}]\n</script><script type="application/ld+json">{broken</script>', withLd = { ...draft, html: draft.html.replace("<head>", `<head>${LD}`) };
+  const run = async (raw) => { const got = [], r = await publishDraft({ draft: { ...withLd, picture: null }, target, key: "k", fetchImpl: async (u, i) => { const b = JSON.parse(i.body); got.push({ p: new URL(u).pathname, b }); return new Response(JSON.stringify({ id: 90, content: { raw: raw(b.content) } }), { status: 201, headers: { "content-type": "application/json" } }); } }); return { r, got }; };
+  const kept = await run((c) => c), sent = kept.got[0].b.content; assert.equal(kept.got.length, 1); assert.equal(kept.r.note, undefined); assert.equal((sent.match(/ld\+json/g) ?? []).length, 1); assert.match(sent, /<script type="application\/ld\+json">\[\{"@type":"BlogPosting","headline":"a \\u003c\/b> b"\}\]<\/script>$/);
+  const stripped = await run((c) => c.replace(/<\/?script[^>]*>/g, "")); assert.equal(stripped.r.ok, true); assert.equal(stripped.got.length, 2); assert.equal(stripped.got[1].p, "/wp-json/wp/v2/posts/90"); assert.ok(!/BlogPosting/.test(stripped.got[1].b.content)); assert.match(stripped.r.note, /may not add markup/);
+});
 test("5 · A REFUSED PICTURE NEVER STOPS THE ARTICLE, and is said", async () => {
   const s = wp({ media: () => new Response("{\"code\":\"rest_cannot_create\"}", { status: 403 }) }), r = await publishDraft({ draft, target, key: "k", fetchImpl: s.fetchImpl }); assert.equal(r.ok, true); assert.match(r.picture, /did not take the cover/); assert.equal(JSON.parse(s.got.at(-1).body).featured_media, undefined);
 });
@@ -50,9 +56,9 @@ test("6 · THE COVER: the headline and the name, a picture with alt text; no bro
 test("7 · THE CHOSEN TIME: before it nothing goes; at it the day's finished article goes once; a low one never goes by itself", async () => {
   assert.equal(timeHasCome("09:00", new Date(2026, 11, 20, 8, 59)), false); assert.equal(timeHasCome("09:00", new Date(2026, 11, 20, 9, 0)), true); assert.equal(timeHasCome(null), true); assert.ok(!TIME.test("25:00"));
   assert.equal(checkStep("articlesPerDay", { perDay: 1, at: "09:30" }), null); assert.match(checkStep("articlesPerDay", { perDay: 1, at: "9.30" }), /hours and minutes/);
-  const day = new Date().toISOString().slice(0, 10), files = { [BLOG_FILE]: [{ url: "u1", h1: "One", day, article: { sections: [] }, facts: [], posts: [] }, { url: "u2", day, low: true, article: {}, facts: [] }] }, tried = [];
-  const run = async (at) => { const a = articlesApp({ pread: (id, f, or) => files[f] ?? or ?? null, pwrite: (id, f, v) => { files[f] = v; }, products: () => [{ id: "p" }], read: () => ({ product: { name: "Ex" }, setup: { articlesPerDay: { perDay: 1, at } } }), conn: () => target, auto: () => true, mayPublish: (id) => { tried.push(id); return { why: "stand-in" }; }, hasWebsite: () => false, board: { running: () => false } }); await a.daily(); };
+  const day = new Date().toISOString().slice(0, 10), files = { [BLOG_FILE]: [{ url: "u1", h1: "One", day, article: { sections: [] }, facts: [], posts: [] }, { url: "u2", day, low: true, article: {}, facts: [] }] }, tried = [], said = [];
+  const run = async (at) => { const a = articlesApp({ pread: (id, f, or) => files[f] ?? or ?? null, pwrite: (id, f, v) => { files[f] = v; }, products: () => [{ id: "p" }], read: () => ({ product: { name: "Ex" }, setup: { articlesPerDay: { perDay: 1, at } } }), conn: () => target, auto: () => true, mayPublish: (id) => { tried.push(id); return { why: "stand-in" }; }, hasWebsite: () => false, didIt: (id, l) => said.push(l), board: { running: () => false } }); await a.daily(); };
   const now = new Date(), hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (now.getHours() < 23) { await run("23:59"); assert.equal(tried.length, 0, "it went before its time"); }
-  await run(hm(now)); assert.equal(tried.length, 1); await run(hm(now)); assert.equal(tried.length, 1, "it went twice");
+  await run(hm(now)); assert.equal(tried.length, 1); await run(hm(now)); assert.equal(tried.length, 1, "it went twice"); assert.equal(said.length, 1); assert.match(said[0], /"One" did not go out at .*stand-in/);
 });

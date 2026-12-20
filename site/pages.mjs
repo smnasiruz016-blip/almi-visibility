@@ -45,7 +45,7 @@ export const INCLUDES = Object.freeze([
   "Page and article plans, and drafts with their sources",
   "Your Google Search Console searches (with your own Google sign-in)",
   "YouTube advice: titles, descriptions and topics",
-  "Send your finished pages to your site through GitHub. WordPress is new: start with a draft",
+  "Send your finished pages to WordPress or GitHub, as drafts first if you like",
   "Pages in 10 languages, one at a time, for you to check (with your own AI key)",
   "Your data stays on your computer",
 ]);

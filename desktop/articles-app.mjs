@@ -106,7 +106,7 @@ export function articlesApp(d) {
     const k = keyName(id, t), out = await d.publishDraft({ id, draft: { ...a, description: a.article.description, picture }, target: t, key: k ? d.keys.get(k) : null }); if (!out.ok) return out;
     d.record(id, a, out, t, { ownSite: !site(id) });
     const live = out.live ?? null; if (live && live !== a.url) d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, posts: x.posts.map((p) => JSON.parse(JSON.stringify(p).split(a.url).join(live))) } : x)));
-    let line = out.preview?.draft ? out.preview.line : out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`, pic = out.picture === true ? " With its cover picture." : out.picture ? ` ${out.picture}` : ""; line += pic; d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
+    let line = out.preview?.draft ? out.preview.line : out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`, pic = out.picture === true ? " With its cover picture." : out.picture ? ` ${out.picture}` : ""; line += pic + (out.note ? ` ${out.note}` : ""); d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
   }
   /** today's article, for the dashboard: it reads, it never spends */
   function state(id, s) {
@@ -120,7 +120,7 @@ export function articlesApp(d) {
     for (const p of d.products()) { try {
       const id = p.id, s = d.read(id), per = s.setup?.articlesPerDay?.perDay, at = s.setup?.articlesPerDay?.at ?? null;
       /* RR-493 CNT-04: at the chosen time the day's finished articles go out (as drafts, or live: the client's own choice); they are written up to 45 minutes before it */
-      if (at && timeHasCome(at) && d.auto(id, s) && target(id)?.kind) { const out = new Set(d.pread(id, "published.json", []).map((x) => x.url)); for (const a of list(id).filter((x) => x.day === today() && !x.low && !x.sentFor && !out.has(x.url) && !out.has(x.live))) { d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, sentFor: at } : x))); await publish(id, a.url); } }
+      if (at && timeHasCome(at) && d.auto(id, s) && target(id)?.kind) { const out = new Set(d.pread(id, "published.json", []).map((x) => x.url)); for (const a of list(id).filter((x) => x.day === today() && !x.low && !x.sentFor && !out.has(x.url) && !out.has(x.live))) { d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, sentFor: at } : x))); const sent = await publish(id, a.url).catch(() => ({ ok: false, why: "something went wrong while sending" })); if (!sent.ok) d.didIt(id, `The article "${a.h1}" did not go out at ${at}: ${sent.why ?? "it was refused"} Open it and press Publish when that is solved.`); } }
       if (at && !timeHasCome(at, new Date(Date.now() + 45 * 60e3))) continue;
       if (!Number.isInteger(per) || per < 1 || blocked(id, s) || d.board.running(`article:${id}`)) continue;
       const made = list(id).filter((x) => x.day === today()).length, last = d.pread(id, LAST_FILE, null); if (made >= per || last?.day === today() && !last.ok) continue; // one failed try a day: it is never paid for twice

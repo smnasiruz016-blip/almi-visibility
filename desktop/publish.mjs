@@ -68,6 +68,8 @@ const slugOf = (url) => String(url).replace(/^https?:\/\/[^/]+/, "").replace(/^\
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /* the page's own content (its <main>, else its <body>) — for a builder that puts it inside its own page frame */
 export const mainOf = (html) => (/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? String(html)).trim();
+/* RR-493 (seen on a real WordPress): the markup for Google stands in the page's head, so a body alone never carried it. One line each: WordPress makes paragraphs of empty lines */
+export const markupOf = (html) => [...String(html).matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].flatMap((m) => { try { return [`<script type="application/ld+json">${JSON.stringify(JSON.parse(m[1])).replace(/</g, "\\u003c")}</script>`]; } catch { return []; } }).join("\n");
 export const titleOf = (html, fallback = "") => (/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? fallback).trim();
 
 /** 🔴 RR-373 item 8: a site names its own sitemap in robots.txt (AlmiOET: /sitemap-index.xml; /sitemap.xml is a 404 there) */
@@ -170,14 +172,16 @@ export async function publishDraft({ draft, target, key, fetchImpl = fetch, down
   if (target.kind === "wordpress") {
     const base = testBase ?? new URL(target.site).origin;
     /* RR-474 item 10: an article is a blog POST, never a page; the theme prints its headline, so it is not said twice */
-    const blog = draft.kind === "blog", type = blog ? "posts" : "pages", content = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html);
+    const blog = draft.kind === "blog", type = blog ? "posts" : "pages", body = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html), markup = /ld\+json/i.test(body) ? "" : markupOf(html), content = markup ? `${body}\n${markup}` : body;
     /* RR-493 CNT-04: the article's cover picture first (with its alt text), then the post that shows it; a picture that is refused never stops the article, and is said */
     let picture = null, media = null; const auth = { authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` };
     if (blog && draft.picture?.png) { const m = await send(`${base}/wp-json/wp/v2/media`, { method: "POST", headers: { "content-type": "image/png", "content-disposition": `attachment; filename="${draft.picture.name}"`, ...auth }, body: draft.picture.png }); if (m.ok && m.body?.id) { media = m.body.id; picture = true; await send(`${base}/wp-json/wp/v2/media/${media}`, { method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ alt_text: draft.picture.alt }) }); } else picture = "WordPress did not take the cover picture: add one in the editor."; }
     const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: asDraft(target) ? "draft" : "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}), ...(media ? { featured_media: media } : {}) }) });
     if (!r.ok) return clean(r);
-    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("WordPress", `${base}/wp-admin/post.php?post=${r.body.id}&action=edit`), remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}) };
-    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}) };
+    /* a WordPress user without the right to post scripts: the tags are taken out and their text would stand on the page. Then the body goes alone, and it is said */
+    let note = null; const kept = r.body?.content?.raw; if (markup && typeof kept === "string" && !/application\/ld\+json/i.test(kept)) { const again = await send(`${base}/wp-json/wp/v2/${type}/${r.body.id}`, { method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ content: body }) }); note = again.ok ? "Your WordPress user may not add markup for Google, so it was left out. An Administrator's application password adds it." : "WordPress changed the end of this page: open it and remove the lines of code at the bottom."; }
+    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("WordPress", `${base}/wp-admin/post.php?post=${r.body.id}&action=edit`), remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}), ...(note ? { note } : {}) };
+    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}), ...(note ? { note } : {}) };
   }
   if (target.kind === "github") {
     const api = testBase ?? "https://api.github.com";

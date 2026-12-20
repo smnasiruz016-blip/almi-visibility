@@ -118,7 +118,7 @@ const WP = { kind: "wordpress", site: "https://blog.example", user: "owner" }, D
 test("CNT-04 · a WordPress page goes as a draft when the client chose drafts, live when they chose live, and an old connection is not changed", async () => {
   const sent = []; const go = async (sendAs) => publishDraft({ draft: DRAFT, target: { ...WP, ...(sendAs ? { sendAs } : {}) }, key: "k", fetchImpl: async (u, i) => { const b = i.body ? JSON.parse(i.body) : null; if (b) sent.push(b.status); return json(i.method === "POST" ? { id: 5, link: "https://blog.example/a/" } : []); } });
   const d = await go("draft"); assert.equal(sent.at(-1), "draft"); assert.equal(d.live, null); assert.match(d.preview.line, /It is not live/); const l = await go("live"); assert.equal(sent.at(-1), "publish"); assert.equal(l.live, "https://blog.example/a/"); await go(null); assert.equal(sent.at(-1), "publish");
-  assert.match(readFileSync(join(REPO, "desktop", "main.mjs"), "utf8"), /sendAs: v\.sendAs === "live" \? "live" : "draft"/, "a new connection sends drafts unless live is chosen");
+  assert.match(readFileSync(join(REPO, "desktop", "main.mjs"), "utf8"), /sendAs: v\.sendAs === "live" \? "live" : "draft"/, "a new connection sends drafts unless live is chosen"); assert.match(readFileSync(join(REPO, "desktop", "main.mjs"), "utf8"), /preview\?\.draft \? `\$\{written\} of \$\{N\} sent to \$\{preview\.repo\} as drafts/, "many drafts at once are said as drafts, never as a branch");
 });
 
 test("INT-02 · the WordPress test reads only, and says why a key is refused or may not write", async () => {

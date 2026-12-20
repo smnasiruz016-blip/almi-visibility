@@ -208,7 +208,7 @@ test("D IN THE APP: the plan after the check; Do it for me creates the pages, pu
     const made = await a.post(`/api/products/${id}/do`, { what: "create-pages" });
     assert.match(made.line, /^\d+ drafts? made — read them under "Pages and articles"\.$/);
     assert.equal((await a.post(`/api/products/${id}/do`, { what: "publish" })).open, "publish-settings");
-    assert.equal((await a.post(`/api/products/${id}/publish/connect`, { kind: "wordpress", site: base, user: "owner", key: "test app password" })).http, 200);
+    assert.equal((await a.post(`/api/products/${id}/publish/connect`, { kind: "wordpress", site: base, user: "owner", key: "test app password", sendAs: "live" /* RR-492 */ })).http, 200);
     const pub = await a.post(`/api/products/${id}/do`, { what: "publish" });
     assert.match(pub.line, /^(\d+) of \1 published\.$/); assert.equal(pub.ok, true);
     /* no key file on the site yet: Bing is NOT sent, said; Google is sent through the sitemap */

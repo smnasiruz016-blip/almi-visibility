@@ -1,6 +1,7 @@
-/* RR-492 · THE RED PROOF. Run by hand: node test/helpers/rr492-faults.mjs
+/* RR-492 · THE RED PROOF. Run by hand: node test/helpers/rr492-faults.mjs --deliberate
  * It copies the tracked files to a temporary folder and works only there, so the repository is never broken. For each gate it puts one fault in the
  * CODE, runs that test file, and asks that the NAMED test fails on an assertion (not on a broken import). Then it puts the code back and asks for all green. */
+import "./harness-gate.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";

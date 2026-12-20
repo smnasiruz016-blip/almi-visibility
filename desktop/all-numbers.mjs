@@ -20,7 +20,7 @@ export function numbersOf({ read, keywords = () => 0 }) {
   add("Keywords kept", keywords() || null, "searches a month are Google's estimates", "Google Keyword Planner, or the source named in each row", Object.values(read("keyword-db.json", null)?.files ?? {}).map((f) => f.on ?? f.readOn ?? f.importedOn).filter(Boolean).sort().at(-1) ?? null);
   add("One page, one search", one && `${one.score} of 100`, "measured", "AlmiVisibility's own checks of one text", one?.on);
   add("YouTube channel score, of 100", yt?.score ?? null, "measured", "YouTube's official data, AlmiVisibility's score", c?.on);
-  add("New pages ready", pages?.drafts ? pages.drafts.filter((d) => d.readyAsDraft && !d.improve && d.own?.ok !== false).length : null, "measured", "this app", pages?.madeOn);
+  add("New pages ready", pages?.drafts ? pages.drafts.filter((d) => d.readyAsDraft && !d.improve).length : null, "measured", "this app", pages?.madeOn);
   add("Pages published by this app", pub.length ? pub.filter((x) => x.state === "LIVE").length : null, "measured", "this app's own record", pub.at(-1)?.on);
   return rows;
 }

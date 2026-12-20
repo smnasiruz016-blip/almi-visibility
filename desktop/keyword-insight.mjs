@@ -4,7 +4,7 @@
  */
 export const INTENTS = Object.freeze({ transactional: "wants to buy or sign up", commercial: "is comparing before buying", informational: "wants to know something", navigational: "is looking for one site" });
 const has = (t, re) => re.test(t);
-const BUY = /\b(buy|purchase|order|book|booking|hire|rent|coupon|promo code|discount|deals?|for sale|cheap(?:est)?|near me|subscribe|subscription|sign ?up|register|registration|enrol|enroll|apply|download|free trial|kaufen|bestellen|acheter|comprar|comprare|bestellen|kopen)\b/i;
+const BUY = /\b(buy|purchase|order|book|booking|hire|rent|coupon|promo code|discount|deals?|for sale|cheap(?:est)?|near me|subscribe|subscription|sign ?up|register|registration|enrol|enroll|apply|download|trial|kaufen|bestellen|acheter|comprar|comprare|bestellen|kopen)\b/i;
 const COMPARE = /\b(best|top|vs|versus|compar(?:e|ison)|reviews?|alternatives?|price|prices|pricing|cost|costs|fees?|which is better|recommended|ranking|meilleur|mejor|migliore|beste|preis|prix|precio)\b/i;
 const KNOW = /^(what|how|why|when|where|who|which|can|is|are|do|does|should|was|were|will)\b|\b(meaning|definition|guide|tutorial|tips|examples?|template|syllabus|format|explained|requirements?|eligibility|difference|list of|pdf|sample|practice|preparation|learn|ideas)\b|\?$/i;
 const SITE = /\b(login|log in|signin|sign in|portal|official (?:site|website)|website|customer service|contact number|my account)\b|\.(com|org|net|co|io)\b/i;

@@ -129,7 +129,7 @@ import { TYPE_WORDS } from "./page-types.mjs"; // RR-362
 import { keywordService, usageLine, SERVICE_LOCATIONS, serviceOnLine, SERVICE_OFF_LINE, PLAN_REUSE_DAYS, collectForPlan, countryFactsForPlan, ownDb } from "./keyword-service.mjs"; // RR-326 E; RR-327 the plan reads it
 import { dataForSeo, DFS_KEYS, emptyLedger as emptyDfsLedger, PRICES as DFS_PRICES } from "./dataforseo.mjs"; // RR-324 C
 import { nativeWords, COUNTRY_OF_LANGUAGE } from "./language-pages.mjs"; // RR-493
-import { worseOf } from "./watch.mjs"; // RR-493
+import { worseOf } from "./watch.mjs"; import { answerMcp, localHost } from "./mcp.mjs"; import { mentionRates } from "./ai-visibility.mjs"; // RR-493
 import { scanRecord } from "./site-tools.mjs"; // RR-493
 import { explainPagesAI, translatePagesAI, samplesAI } from "./web-ai.mjs"; // RR-322 A5, B4; RR-323 samples
 import { browserList, browserInstruction, withoutGooglePages, GOOGLE_PAGES, takeBrowserReads, textReader, listFromRows, BROWSER, councilReads, stillFresh, splitAnswered, alreadyRead, keepReads, readsLine, fileRefusedLine } from "./browser-list.mjs"; // RR-322 A2–A4, C2
@@ -908,6 +908,11 @@ const moneyLines = (id) => { const ai = LEDGER.month(), aiToday = LEDGER.today()
 const hostOfSite = (id) => { try { return new URL(store.read(id)?.product?.site).hostname.replace(/^www\./, ""); } catch { return null; } };
 /* 🔴 RR-379: the six new SEO jobs, on this app's own stores, keys, ledgers and connections */
 const jobBusy = new Set(), ENGINES_FILE = join(DATA, "ai-engines-usage.json");
+/* RR-493: one function for the screen, the PDF and the assistant's connection */
+const numbersFor = (id) => numbersOf({ read: (n, d) => pread(id, n, d), keywords: () => Object.keys(keywordStore(id).load().keywords ?? {}).length });
+const mcpRead = { products: () => store.list().map((p) => ({ id: p.id, name: p.name ?? p.product?.name ?? p.id, site: p.site ?? p.product?.site ?? null })), numbers: numbersFor, issues: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed).map(({ what, where, who, step, found }) => ({ what, where, who, step, found })),
+  keywords: (id, n) => { const w = pread(id, "seo-words.json", null), s = w?.sets?.[w.current]; return s ? { country: s.country, language: s.language, on: s.on, searches: "estimates from Google Ads through DataForSEO Labs", rows: s.rows.slice(0, n).map((r) => ({ text: r.text, searchesAMonth: r.monthly ?? r.volume ?? null, difficulty: r.difficulty ?? null })) } : []; },
+  ai: (id) => { const x = pread(id, "seo-aiv.json", null), last = x?.runs?.at(-1); if (!last) return []; const r = mentionRates(x.runs.filter((y) => (Date.parse(last.on) - Date.parse(y.on)) / 864e5 <= 30).flatMap((y) => y.rows)); return { upTo: last.on, days: 30, all: r.all, assistants: r.engines, questions: r.questions }; } };
 const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === true && !CONFIG.testJobBases,
   /* 🔴 RR-429 · Gmail DRAFTS for the links step — the client's own Google sign-in, on this computer only (never in the server's runner); a draft
    * is created and checked, never sent: there is no send call anywhere (test/rr429-links.test.mjs) */
@@ -920,6 +925,7 @@ const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === 
   productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s) }; },
   sitePages: (id) => (pread(id, "site-read.json")?.pages ?? []).map((p) => p.url).filter(Boolean), gscSite: (id) => { const sc = searchConsoleOf(id); return sc?.kind === "CONNECTED" ? sc.site ?? null : null; },
   phrases: (id) => phraseItems(id), asked: (id) => askedOf(id),
+  numbers: numbersFor, worse: (id) => worseOf({ read: (f) => pread(id, f, null) }), todo: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed && x.step).map((x) => `${x.what}. ${x.step}`), saveFile: (id, name, bytes) => { const at = join(downloadsFor(id), "Reports", name); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, bytes); return at; }, assistant: { on: () => CONFIG.mcpOn === true, set: (v) => { CONFIG.mcpOn = v === true; saveConfig(); }, address: () => `http://127.0.0.1:${server.address()?.port ?? 0}/mcp` }, // RR-493
   scan: (id) => pread(id, "site-read.json", null), scans: (id) => pread(id, "site-scans.json", []),
   youtube: () => YT.forJobs(), colourOf: (id) => (pread(id, "site-read.json")?.design?.colours ?? []).find((c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 60 && Math.max(...v) < 235; }) ?? null, // RR-493
   keys: { get: (n) => KEYS.get(n), saved: (n) => KEYS.status(n).saved },
@@ -1821,6 +1827,8 @@ const server = createServer((req, res) => {
     try {
       const u = new URL(req.url, "http://127.0.0.1");
       const json = () => (body ? JSON.parse(body) : {});
+      /* RR-493 INT-08: read-only, off until turned on, this computer only */
+      if (u.pathname === "/mcp") { if (CONFIG.mcpOn !== true) return send(404, { refused: "The connection for AI assistants is off. Turn it on under Your report as a PDF." }); if (!localHost(req.headers.host) || req.headers.origin) return send(403, { refused: "not from this computer" }); if (req.method !== "POST") return send(405, { refused: "POST only" }); let m; try { m = json(); } catch { m = null; } const a = answerMcp(m, { read: mcpRead, version: VERSION }); return a ? send(200, a) : send(202, {}); }
       /* RR-306: the app answers its own window only — a POST sent by another website (its Origin header) is refused (keys are saved here) */
       if (req.method === "POST" && req.headers.origin && req.headers.origin !== `http://127.0.0.1:${server.address().port}`) return send(403, { refused: "not from this app" });
       if (req.method === "GET" && u.pathname === "/") return send(200, page(), "text/html; charset=utf-8");
@@ -1950,7 +1958,7 @@ const server = createServer((req, res) => {
           if (req.method === "POST" && r[3]) { if (jobBusy.has(`${id}|${r[2]}`)) return send(409, { refused: "This job is already running — wait for it to finish." }); jobBusy.add(`${id}|${r[2]}`); CURRENT_JOB_PRODUCT = id; try { const x = await JOBS_RUN().press(id, r[2], r[3], json()); return send(x.refused ? 400 : 200, x); } finally { jobBusy.delete(`${id}|${r[2]}`); } }
         } }
       /* RR-492 REP-01 + REP-03: every module's number in one table, each with its source, its date and measured or estimated */
-      { const r = /^\/api\/products\/([^/]+)\/numbers$/.exec(u.pathname); if (r && req.method === "GET" && store.list().some((p) => p.id === r[1])) { const id = r[1]; return send(200, { rows: numbersOf({ read: (n, d) => pread(id, n, d), keywords: () => Object.keys(keywordStore(id).load().keywords ?? {}).length }) }); } }
+      { const r = /^\/api\/products\/([^/]+)\/numbers$/.exec(u.pathname); if (r && req.method === "GET" && store.list().some((p) => p.id === r[1])) { const id = r[1]; return send(200, { rows: numbersFor(id) }); } }
       { const r = /^\/api\/products\/([^/]+)\/(data-lines|answers\/read|rank|topic-plans)$/.exec(u.pathname);
         if (r && store.list().some((p) => p.id === r[1])) { const id = r[1];
           /* 🔴 RR-376 item 3: drafts only; the owner approves */

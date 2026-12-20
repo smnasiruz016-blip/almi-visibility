@@ -202,13 +202,13 @@ test("REAL PROOF FIXES: an SVG image is never sent to the AI (Gymshark's missing
 });
 test("MONTHLY REPORT (item 10): every kind of SEO has its line (never run = 'not run yet', never zero); the day's articles are listed", () => {
   const { d } = deps(); const J = seoJobs(d), kinds = J.kinds("p");
-  assert.equal(kinds.length, 21); /* RR-492: one page, one search; RR-493: words, competitor words, YouTube */ assert.ok(kinds.every((k) => /not run yet\.$/.test(k)));
+  assert.equal(kinds.length, 22); /* RR-492: one page, one search; RR-493: words, competitor words, YouTube */ assert.ok(kinds.every((k) => /not run yet\.$/.test(k)));
   const rep = monthReport({ product: "Ex", month: "2026-11", drafts: [], articles: [{ url: "https://ex.com/a", title: "How to wash wool", day: "2026-11-03" }, { url: "https://ex.com/old", title: "Old", day: "2026-10-03" }], kinds });
   assert.ok(rep.lines.includes("## Every kind of SEO")); assert.ok(rep.lines.some((l) => /Article \(2026-11-03\): How to wash wool/.test(l))); assert.ok(!rep.lines.some((l) => /Old/.test(l)));
   assert.match(rep.html, /width=device-width/);
 });
-test("HOME + GUIDE (item 12): the twenty-one kinds are jobs; six open on the first screen, the others one click away; each has its guide; the app routes every job id", () => {
-  assert.equal(JOB_IDS.length, 21); assert.deepEqual([...SEO_KINDS].sort(), [...JOB_IDS].sort()); assert.equal(SEO_KINDS_OPEN, 6);
+test("HOME + GUIDE (item 12): the twenty-two kinds are jobs; six open on the first screen, the others one click away; each has its guide; the app routes every job id", () => {
+  assert.equal(JOB_IDS.length, 22); assert.deepEqual([...SEO_KINDS].sort(), [...JOB_IDS].sort()); assert.equal(SEO_KINDS_OPEN, 6);
   for (const f of FEATURES.filter((x) => JOB_IDS.includes(x.id))) assert.doesNotMatch(`${f.title} ${f.does} ${f.youGet} ${f.time}`, /Google Ads|Keyword Planner|DataForSEO|Ads API|keyword service|search volumes?/i, `${f.id}: a card never names a data source (RR-361 ruling 3)`);
   for (const id of JOB_IDS) { assert.ok(FEATURES.some((f) => f.id === id), id); assert.ok(guideList().some((g) => g.id === `seo-${id}`), `guide seo-${id}`); }
   const ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8"), main = readFileSync(join(REPO, "desktop", "main.mjs"), "utf8"), build = readFileSync(join(REPO, "desktop", "build.mjs"), "utf8");

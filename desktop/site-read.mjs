@@ -197,7 +197,7 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
   const notChecked = { signup: [], parameters: [], noindex: [] };
   const raw = [], moves = new Map(), blocked = [], dead = new Map(), cut = new Set(); let rendered = 0, silent = [], stopped = false; // RR-492: what the whole-site checks read
   while (queue.length && pages.length < maxPages) {
-    tell("Reading your pages", pages.length, Math.min(maxPages, pages.length + queue.length) + Math.min(FULL.linkChecks, 30));
+    const aside = notChecked.noindex.length + skipped.length; tell("Reading your pages", pages.length + aside, Math.min(maxPages + aside, pages.length + aside + queue.length) + Math.min(FULL.linkChecks, 30)); /* RR-493: pages hidden from search are read too; without them the count looked stopped */
     const u = queue.shift();
     if (seen.has(u)) continue;
     seen.add(u);

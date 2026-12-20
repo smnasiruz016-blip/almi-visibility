@@ -201,6 +201,12 @@ export const HELP_GUIDES = Object.freeze({
     "Press Check what AI says about me after you have asked the assistants in AI search visibility. Each statement is shown with its exact words, beside your own sentence when they differ.",
     "Forum threads: type the subject and the country. Read the thread and its rules first; keep the line that says who you are.",
   ] },
+  "seo-report": { title: "Your report as a PDF", for: "Every number the app holds, with its source and day. The file stays on this computer until you send it.", steps: [
+    "Type the name to show, choose a colour and your logo, then press Make the PDF. Reports made for clients can carry your name instead of ours.",
+    "Press Write the summary with my AI for a few plain sentences. A sentence with a number that is not in the report is taken out.",
+    "Press Save the numbers for Sheets or Excel, then in Google Sheets choose File → Import → Upload.",
+    "Press Make one every week to get a new PDF each week while the app is open. It shows what changed since the one before.",
+  ] },
   "seo-site": { title: "Your site over time, redirects, spelling and your own columns", for: "Your website. Everything here is read from your own pages; nothing on your site is changed.", steps: [
     "Press Check my site on your product first. Each check is kept, so the next one can be compared with it: open your product → Every kind of SEO → More kinds of SEO → Your site over time, and press Compare my last two checks.",
     "Press Make redirect rules to see addresses that no longer open and the page that fits each. Check each one, then copy the rules for your host: Vercel, Netlify, Apache or Shopify.",

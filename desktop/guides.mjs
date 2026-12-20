@@ -182,6 +182,27 @@ export const HELP_GUIDES = Object.freeze({
     "Press Score my page for a page that is live, or paste your text and press Score my draft. Each line that fails says what to change.",
     "Change it and press again: the new score is shown next to the old one. It is Visibility's own score, not Google's, and it promises no position.",
   ] },
+  /* RR-493 */
+  "seo-words": { title: "Keyword research: what people search, in any country", for: "Finding the words to write for, in the language people there really use. It uses your own DataForSEO account (Settings → Search results data), inside your caps.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → Keyword research. Type one word or phrase as people there type it, and the country (2 letters). The language is that country's main one; type another if you need it.",
+    "Press Find words. Searches a month and ad prices are Google's estimates; difficulty is DataForSEO's estimate, 0 easy to 100 hard.",
+    "Type questions (or a purpose, or a word) in Show only, and press Show only these. Press Download this list to open it in Excel or Sheets.",
+    "Type one word and press Look at one word closely: the first page of Google there, the boxes Google shows (an AI Overview, People also ask, videos), and the year month by month.",
+    "Paste your own words, one per line, and press Group my words: the words Google answers with the same pages belong on one page of yours.",
+  ] },
+  "seo-gap": { title: "Competitor words: what they are found for and you are not", for: "Two to five competitors' websites and yours. It uses your own DataForSEO account, inside your caps.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → Competitor words. Type your competitors' websites with a comma between, and the country.",
+    "Press Find the gap. Words several competitors share stand first: they are the safest to write for. Press Download this list to keep it.",
+    "Press Put websites side by side for up to ten of them, or Show its best pages and words for one. Visits are estimates, places are what was last seen on Google.",
+  ] },
+  "seo-tube": { title: "YouTube research: ideas, a score before you post, your places", for: "A channel, or one video. It uses your own free YouTube key (your product → YouTube shows how to get it). Nothing is posted or changed on YouTube.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → YouTube research. Type a subject and the country, and press Find ideas. Views are counted on the videos YouTube returned; YouTube does not publish how often a word is searched.",
+    "Type the search your video is for, its title, description and tags, and press Score my draft. Each missing point says what to change and how much it is worth.",
+    "Press Write a better version: your AI rewrites it from your draft only. It is shown only when it scores higher. Read it, then copy it into YouTube Studio.",
+    "Press Draw thumbnails for three pictures with two to six big words; click one to save it. Press Check a thumbnail to have your AI look at one that is already on YouTube.",
+    "Give the words to follow and press Read my places: the place of your videos in what YouTube returns. It is read again once a week while the app is open.",
+    "Give other channels and press Read other channels: how often they post, what their videos usually get, and the videos that did at least three times better.",
+  ] },
   /* 🔴 RR-381: one guide per kind of SEO of wave 2 (each job screen links "How this works") */
   "seo-reviews": { title: "Reviews and reputation: one score from every source", for: "Google, Trustpilot, Tripadvisor, the app stores and reviews you paste (Facebook, others). Visibility never changes, hides or posts a review.", steps: [
     "Open your product → Every kind of SEO → More kinds of SEO → Reviews and reputation. Fill in your business name and city (to find your Google listing), and your Trustpilot or Tripadvisor page if you have one.",

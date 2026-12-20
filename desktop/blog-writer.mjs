@@ -53,7 +53,7 @@ export function heldFacts(topic, rows = [], { max = 16 } = {}) {
 export async function research({ key, question, format, audience, subject, own = null, held = [], officialHosts = new Set(), read, today, onUsage, onStep = () => {}, ...o }) {
   onStep("Looking for sources");
   const tool = { type: AI_SEARCH.tool, name: "web_search", max_uses: ARTICLE.searches };
-  const s = await call({ ...o, key, model: ARTICLE.reader, system: SEARCH_SYSTEM, tools: [tool], maxTokens: 2500, body: `Article topic: ${question}\nFormat: ${format}\nReaders: ${audience}\nSubject: ${subject ?? ""}` }); if (s.usage) onUsage("research", s.usage); if (s.fail && s.stop) return { fail: s.fail };
+  const s = await call({ ...o, key, model: ARTICLE.reader, system: SEARCH_SYSTEM, tools: [tool], maxTokens: 2500, body: `Article topic: ${question}\nFormat: ${format}\nReaders: ${audience}\nSubject: ${subject ?? ""}` }); if (s.usage) onUsage("research", s.usage); if (s.fail && (s.stop || held.length < 6)) return { fail: s.fail }; /* RR-493 (live): a search that failed was told as "not enough could be proved" */
   const given = new Set((s.results ?? []).map((x) => x.url)), chosen = (String(s.text ?? "").match(/https?:\/\/[^\s)>\]]+/g) ?? []).map((u) => u.replace(/[.,;]+$/, "")).filter((u) => given.has(u)); // only an address the search really returned
   const urls = [...new Set([...chosen, ...given])].filter((u) => sourceClass(u, officialHosts) !== "never" && hostOf(u) !== hostOf(own)).slice(0, ARTICLE.pages), facts = [...held], notes = [];
   onStep(`Reading ${urls.length} pages`);
@@ -103,7 +103,7 @@ Never "In this article", never "N questions answered below".
 "questionShown": the searched question, written as a clean question. "answer": 40 to 60 words that answer it directly, with at least one F link. A reader who stops there has the answer.
 
 SHAPE OF THIS ARTICLE (${format}): ${SHAPES[format]}
-Every heading says a benefit, a mistake or a verdict in the reader's words; never Introduction, Overview, Pros, Conclusion. At least one "before" and "after". At least one exact quotation of 5 words or more from a named source, linked. Paragraphs of 1 to 4 short sentences; average sentence under 18 words. Usually 900 to 1,400 words; never pad. Blocks: "text" for p, why, fix, before, after, quote; "items" for list and numbers (text may introduce it); leave the other one empty. An article with no table: empty caption, no columns, no rows. No verdict needed: empty.
+Every heading says a benefit, a mistake or a verdict in the reader's words; never Introduction, Overview, Pros, Conclusion. At least one "before" and "after". At least one exact quotation of 5 words or more from a named source, linked. Paragraphs of 1 to 4 short sentences; average sentence under 18 words. Length: 1,600 to 2,000 words when the fact sheet has 10 facts or more, else as long as its facts carry; more depth, examples and worked lines, never padding. Blocks: "text" for p, why, fix, before, after, quote; "items" for list and numbers (text may introduce it); leave the other one empty. An article with no table: empty caption, no columns, no rows. No verdict needed: empty.
 
 OFFERS for ${product}: softCta (one line after the answer), mainCta (what it does, its price, its free taste, from P facts, each linked), finalCta (one short line). True and specific; strong is fine.
 

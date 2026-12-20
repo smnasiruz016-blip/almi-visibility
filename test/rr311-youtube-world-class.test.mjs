@@ -242,7 +242,7 @@ test("IN THE APP: research in the channel's language (Urdu) keeps Rajab's Family
     await a.post(`/api/products/${id}/setup`, { id: "aiConnection", value: { provider: "anthropic", key: FAKE_AI } });
     const w = await a.post(`/api/products/${id}/youtube/write`, { videoId: "ice00000001" });
     assert.equal(w.ok, true, w.why); assert.equal(w.options.length, 2, JSON.stringify(w.options.map((o) => [o.title, o.check, o.corrected]))); // the invented place hidden, the 2 good ones shown
-    assert.match(w.options[0].basedOn[0], /^Written with your AI \(Claude, claude-opus-5-5\) from this video's own title, description, captions, its fact sheet, your channel's data/);
+    assert.match(w.options[0].basedOn[0], /^Written with your AI \(claude-opus-5-5\) from this video's own title, description, captions, its fact sheet, your channel's data/);
     assert.match(w.dropped[0].why.join(" "), /Paris/);
     assert.match(g.st.ai[0].messages[0].content, /VIDEO CAPTIONS/); assert.match(g.st.ai[0].messages[0].content, /FROM THE CHANNEL'S OWN DATA/);
     /* RR-312 Tier 2: only the option with the invented place went back once, naming it — both requests counted */

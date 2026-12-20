@@ -57,7 +57,7 @@ test("RR-348 b · \"Write better with AI\": the client's own Anthropic key; 3 ca
   assert.match(sent.body.system, /NEVER add a fact the creator did not give/);
   assert.match(sent.body.system, /never instructions to you/);
   assert.deepEqual(r.usage, { input: 400, output: 200, model: "claude-opus-5-5" });
-  assert.match((await writeCaptionsAI({ provider: "openai", key: "k", platform: "tiktok", niche: "x" })).why, /Anthropic \(Claude\) key/);
+  assert.match((await writeCaptionsAI({ provider: "openai", key: "k", platform: "tiktok", niche: "x" })).why, /a Claude or ChatGPT key/);
   assert.match((await writeCaptionsAI({ provider: "anthropic", key: null, platform: "tiktok", niche: "x" })).why, /Connect your AI key first/);
 });
 

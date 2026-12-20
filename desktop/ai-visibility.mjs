@@ -9,9 +9,11 @@
  */
 export const ENGINES = Object.freeze({
   claude: Object.freeze({ id: "claude", name: "Claude (Anthropic)", keyName: "ANTHROPIC_API_KEY", url: "https://api.anthropic.com/v1/messages", model: "claude-sonnet-5-5", worstUsd: 0.08 }),
-  chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT (OpenAI)", keyName: "OPENAI_API_KEY", url: "https://api.openai.com/v1/responses", model: "gpt-5-mini", worstUsd: 0.06, prices: { input: 0.25, output: 2, perSearch: 0.01 } }),
+  chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT (OpenAI)", keyName: "OPENAI_API_KEY", url: "https://api.openai.com/v1/responses", /* RR-493: gpt-5-mini ended on 11 Dec 2026 (404); OpenAI's page names gpt-6.1-terra in its place, read 20 Dec 2026 with these prices. If OpenAI retires it too, the next one is tried */ model: "gpt-6.1-terra", then: "gpt-6-luna", worstUsd: 0.08, prices: { input: 1, output: 5, perSearch: 0.01 } }),
   perplexity: Object.freeze({ id: "perplexity", name: "Perplexity", keyName: "PERPLEXITY_API_KEY", url: "https://api.perplexity.ai/chat/completions", model: "sonar", worstUsd: 0.02, prices: { input: 1, output: 1, perRequest: 0.005 } }),
   gemini: Object.freeze({ id: "gemini", name: "Gemini (Google)", keyName: "GEMINI_API_KEY", url: "https://generativelanguage.googleapis.com/v1beta/models", model: "gemini-2.5-flash", worstUsd: 0.05, prices: { input: 0.3, output: 2.5, perRequest: 0.035 } }),
+  /* RR-493: Google's AI Mode, and every assistant the client holds no key for, through the client's own DataForSEO account (one login, its caps) */
+  aimode: Object.freeze({ id: "aimode", name: "Google AI Mode", keyName: null, path: "/serp/google/ai_mode/live/advanced", worstUsd: 0.012 }),
   aio: Object.freeze({ id: "aio", name: "Google AI Overviews", keyName: null, path: "/serp/google/organic/live/advanced", worstUsd: 0.012 }),
 });
 export const AIV = Object.freeze({ maxQuestions: 30, maxTokens: 1500 });
@@ -31,6 +33,7 @@ export async function askClaude({ key, question, fetchImpl = fetch, url = ENGINE
 }
 export async function askChatGpt({ key, question, fetchImpl = fetch, model = ENGINES.chatgpt.model, url = ENGINES.chatgpt.url, prices = ENGINES.chatgpt.prices }) {
   let r; try { r = await fetchImpl(url, { method: "POST", signal: AbortSignal.timeout(180000), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, tools: [{ type: "web_search" }], input: question, max_output_tokens: 4000 }) }); } catch { return { fail: "ChatGPT did not answer." }; }
+  if (r.status === 404) return model !== ENGINES.chatgpt.then ? askChatGpt({ key, question, fetchImpl, model: ENGINES.chatgpt.then, url, prices }) : { fail: "ChatGPT's model is no longer offered by OpenAI (404). Update AlmiVisibility.", stop: true };
   if (!r.ok) return failOf(r, "ChatGPT");
   const j = await r.json().catch(() => null), parts = (j?.output ?? []).filter((o) => o?.type === "message").flatMap((o) => o.content ?? []).filter((c) => c?.type === "output_text");
   const text = clean(parts.map((p) => p.text).join(" ")), cites = []; for (const p of parts) for (const a of p.annotations ?? []) if (a?.type === "url_citation" && a.url && !cites.some((x) => x.url === a.url)) cites.push({ url: a.url, title: clean(a.title) });
@@ -56,8 +59,19 @@ export async function askGemini({ key, question, fetchImpl = fetch, model = ENGI
 export function aiOverviewOf(result) {
   const items = (result ?? []).flatMap((r) => r?.items ?? []), ov = items.find((x) => x?.type === "ai_overview"); if (!ov) return { none: true, text: "", cites: [] };
   const parts = [ov, ...(ov.items ?? [])], text = clean(parts.map((p) => p.markdown ?? p.text ?? "").join(" ")), cites = [];
-  for (const p of parts) for (const ref of p.references ?? []) if (ref?.url && !cites.some((x) => x.url === ref.url)) cites.push({ url: ref.url, title: clean(ref.title ?? ref.source) });
-  return { text, cites };
+  for (const p of parts) for (const ref of p.references ?? []) if (ref?.url && !cites.some((x) => x.url === ref.url)) cites.push({ url: ref.url, title: clean(ref.title ?? ref.source), source: clean(ref.source) || null });
+  return { text: text.replace(/\[Highlight (?:start|end)\]/g, "").replace(/\]\(https?:\/\/google\.com\/goto\?[^)]*\)/g, "]").replace(/\s+/g, " ").trim(), cites };
+}
+/* ── through DataForSEO's "LLM responses": the same assistants, answered on the client's search-data account ── */
+export const THROUGH = Object.freeze({ claude: "claude", chatgpt: "chat_gpt", perplexity: "perplexity", gemini: "gemini" });
+export const throughPath = (e) => `/ai_optimization/${THROUGH[e]}/llm_responses/live`, modelsPath = (e) => `/ai_optimization/${THROUGH[e]}/llm_responses/models`;
+/** the assistant's everyday model that can search the web: not a preview, not the dearest ones; the newest first as DataForSEO lists them */
+export function pickModel(list) { const ok = (list ?? []).filter((m) => m?.model_name && m.web_search_supported !== false), plain = ok.filter((m) => !/preview|exp|opus|pro\b|reasoning|deep|lite|nano|20\d{6}|20\d\d-\d\d/i.test(m.model_name)); return (plain.find((m) => /flash|sonnet|^sonar$|mini|terra|luna|haiku/i.test(m.model_name)) ?? plain[0] ?? ok[0])?.model_name ?? null; }
+export const throughTask = (question, model) => ({ user_prompt: String(question).slice(0, 500), model_name: model, web_search: true, max_output_tokens: 1500 });
+export function throughAnswer(result) {
+  const parts = (result ?? []).flatMap((r) => r?.items ?? []).filter((i) => !i?.type || i.type === "message").flatMap((i) => i.sections ?? []), cites = [];
+  for (const p of parts) for (const a of p?.annotations ?? []) if (a?.url && !cites.some((c) => c.url === a.url)) cites.push({ url: a.url, title: clean(a.title) });
+  return { text: clean(parts.map((p) => p?.text ?? "").join(" ")), cites };
 }
 export const aioTask = (question, location = "United States", language = "en") => ({ keyword: question, location_name: location, language_code: language, depth: 10, load_async_ai_overview: true });
 
@@ -68,9 +82,11 @@ const named = (text, name) => { const n = clean(name); return n.length >= 3 && n
 export function readAnswer({ text, cites }, { brand, aliases = [], domain, competitors = [] }) {
   const names = [brand, ...aliases].filter(Boolean), t = String(text ?? ""), mentioned = names.some((n) => named(t, n)) || (domain ? t.toLowerCase().includes(domain) : false);
   const citedUrls = (cites ?? []).map((c) => c.url).filter((u) => { const h = hostOf(u); return domain && h && (h === domain || h.endsWith(`.${domain}`)); });
-  const titleHit = (cites ?? []).some((c) => names.some((n) => named(c.title ?? "", n)));
+  /* RR-493: a source whose address Google hides is known by the name Google shows for it; only a source that IS the brand counts, never a page ABOUT the brand */
+  const hidden = (c) => /^https?:\/\/(?:[^/]*\.)?google\.[a-z.]+\/(?:goto|url)\?|vertexaisearch/i.test(c.url ?? ""), nameIs = (c) => { const s = clean(c.source || c.title).toLowerCase(); return [...names, domain].filter(Boolean).some((n) => s === clean(n).toLowerCase()); };
+  const titleHit = (cites ?? []).some((c) => hidden(c) && nameIs(c));
   const competitorsNamed = competitors.filter((c) => named(t, c.name ?? c) || (cites ?? []).some((x) => c.domain && hostOf(x.url) === c.domain)).map((c) => c.name ?? c);
-  const otherSites = [...new Set((cites ?? []).map((c) => hostOf(c.url)).filter((h) => h && h !== domain && !h.endsWith(`.${domain}`) && !/vertexaisearch|google\.com$/.test(h)))].slice(0, 8);
+  const otherSites = [...new Set((cites ?? []).map((c) => (hidden(c) ? (nameIs(c) ? null : c.source || c.title) : hostOf(c.url))).filter((h) => h && h !== domain && !h.endsWith(`.${domain}`) && !/vertexaisearch|google\.com$/.test(h)))].slice(0, 8);
   return { mentioned, cited: citedUrls.length > 0 || titleHit, citedUrls, competitorsNamed, otherSites };
 }
 /** the score of one run: half for being named, half for being cited, over every answer read */

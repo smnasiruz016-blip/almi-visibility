@@ -41,6 +41,7 @@ import { HONEST as LADDER_HONEST } from "./answer-ladder.mjs";
 import { holdsNote, withoutNotes, datedQuestionWhy } from "./empty-answers.mjs"; // RR-374; RR-378
 import { goodToRead, topicOf as pageTopicOf, offTopic, ownPart, partsMissing, looksLikeSite, cleanFact, brokenCard, QUALITY_GATE, LOOK_GATE } from "./page-quality.mjs"; // RR-355
 import { PEOPLE_WORD, inCountry } from "./recognition.mjs";
+import { linkLanguages, languagePath } from "./language-pages.mjs"; // RR-493 PSEO-03
 import { ownShare, ownLine } from "./page-evidence.mjs"; // RR-492 PSEO-02
 import { duplicationReview, freshness, covers } from "./recipe.mjs"; // RR-356 the recipe
 
@@ -194,7 +195,8 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
     const needs = [], meta = new Map(), usedSite = new Map(); // a line of the client's site → how many pages it answers on (at most 3)
     const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
     for (const p of pagePlan) {
-      const qs = (p.questions ?? []).map((q) => q.question ?? q), base = `need-${slug(p.title)}`;
+      if (p.kind === "language" && p.content?.untranslated) continue; /* RR-493: an English page under another language's name is never made */
+      const qs = (p.questions ?? []).map((q) => q.question ?? q), base = `need-${p.kind === "language" ? `${slug(p.base)}-${p.lang}` : slug(p.title)}`; /* RR-493: a title in another script has no plain letters */
       /* RR-355: a page planned as a set of questions (desktop/exam-plan.mjs) — each part its own question with its own facts; the client's own
        * pages fill it further: each question people ask that one of its pages answers (on the page's own topic) becomes one more part */
       if (Array.isArray(p.items)) {
@@ -238,9 +240,9 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
       }
       const needId = base;
       /* RR-321 proof: a page planned from the list keeps ALL its own facts (a section per country) — never its first five */
-      const claims = p.claims?.length > 5 ? p.claims.slice(0, 60) : [...(p.claims?.length ? p.claims : p.country ? official[p.country] ?? [] : []), ...answersFromSite([p.title, ...qs].join(" "), site)].slice(0, 5);
-      meta.set(needId, { demand: { text: p.title, source: p.weak ? `How many pages (${p.kind}): an opportunity page — no search asks for it yet` : `How many pages (${p.kind}): answers ${qs.length} question${qs.length === 1 ? "" : "s"} people ask`, weight: 4 }, answers: claims, alsoAsked: qs, links: p.links ?? null, lastChecked: p.lastChecked ?? null, content: p.content ?? null, kind: p.kind, about: p.body ?? p.uni?.name ?? null, sample: p.sample?.check?.ok ? p.sample : null });
-      needs.push({ needId, label: "DEMAND", path: `/${slug(p.title)}`, question: p.title, claims });
+      const claims = p.kind === "language" ? (p.claims ?? []).slice(0, 60).map((c) => ({ ...c, claimId: `${c.claimId}-${p.lang}` })) /* RR-493: the same facts said in another language are a page of their own, never a section of the English page */ : p.claims?.length > 5 ? p.claims.slice(0, 60) : [...(p.claims?.length ? p.claims : p.country ? official[p.country] ?? [] : []), ...answersFromSite([p.title, ...qs].join(" "), site)].slice(0, 5);
+      meta.set(needId, { demand: { text: p.title, source: p.weak ? `How many pages (${p.kind}): an opportunity page — no search asks for it yet` : `How many pages (${p.kind}): answers ${qs.length} question${qs.length === 1 ? "" : "s"} people ask`, weight: 4 }, answers: claims, alsoAsked: qs, links: p.links ?? null, lastChecked: p.lastChecked ?? null, content: p.content ?? null, kind: p.kind, about: p.body ?? p.uni?.name ?? null, sample: p.sample?.check?.ok ? p.sample : null, lang: p.content?.lang ?? null, base: p.base ?? null });
+      needs.push({ needId, label: "DEMAND", path: p.kind === "language" ? languagePath(slug(p.base), p.lang) : `/${slug(p.title)}`, question: p.title, claims });
     }
     return finish({ needs, meta });
   }
@@ -432,6 +434,8 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
   { const key = (u) => { try { const x = new URL(u); return `${x.origin}${x.pathname.replace(/\/+$/, "")}`; } catch { return null; } }, live = drafts.map((d) => ({ url: d.url, html: asPublished(String(d.html).replace(THIN_MARK, ""), d.url) }));
     const known = new Set([...live.map((p) => p.url), ...(site.pages ?? []).map((p) => p.url), ...(site.sitemapUrls ?? []), ...live.flatMap((p) => [...(/<nav class="av-bar"[\s\S]*?<\/nav>/.exec(p.html)?.[0] ?? "").matchAll(/href="([^"#]+)"/g)].map((m) => m[1]))].map(key).filter(Boolean)), set = setFaults(live);
     drafts.forEach((d, i) => { const f = [...pageFaults(live[i].html, { url: d.url, known }), ...(set.get(d.url) ?? [])]; d.gates.push({ gate: "Z", words: "what a customer may see (the Q&A law)", pass: !f.length, failing: f, afterPublishing: [] }); if (f.length) d.pass = false; }); }
+  /* RR-493 PSEO-03 · the versions of one page in several languages name each other */
+  linkLanguages(drafts, (url) => { const b = built.find((x) => x.url === url); return b ? meta.get(b.needId) ?? null : null; });
   for (const d of drafts) d.readyAsDraft = d.gates.every((g) => g.pass || g.failing.length === 0);
   /* RR-492 PSEO-02: each new page's own share of text, shown on its row; main.mjs holds back a copy that is not on the site yet (a page already there is never touched) */
   { const fresh = drafts.filter((d) => !d.improve), own = ownShare(fresh); fresh.forEach((d, i) => { d.own = { percent: own[i].percent, like: own[i].like, ok: own[i].ok, line: ownLine(own[i]) }; }); }

@@ -9,6 +9,12 @@
  *   · App Data has no live method: a task is posted, then collected (collecting is free). Live methods answer at once.
  * Official API only (docs.dataforseo.com/v3). Nothing here reads a store page, a Google page or a map page itself.
  */
+import { realUrl } from "./serp.mjs";
+/** RR-493 (live proof, 20 Dec: all ten pages of a brief were "google.com/goto?…", so none could be read, and no position was found): a results
+ * page's items carry the page's own address; where Google cut it short the site's own domain is kept beside the redirect */
+export const realItems = (path, result) => (/^\/serp\//.test(path) ? (result ?? []).map((r) => ({ ...r, items: (r?.items ?? []).map((i) => (i?.type === "organic" && i.url ? { ...i, url: realUrl(i) } : i)) })) : result);
+/** money promised to a purchase still on its way: two jobs side by side count each other's */
+const PROMISED = new WeakMap();
 export const DFS_BASE = "https://api.dataforseo.com/v3";
 /** the most each kind of task can cost, counted BEFORE it is sent (the price DataForSEO reports afterwards is what is booked) */
 export const WORST = Object.freeze({ appTask: 0.01, mapsLive: 0.01, organicLive: 0.01, organicAiLive: 0.012, bingLive: 0.01 });
@@ -18,9 +24,9 @@ export const jobSpent = (ledger, job, now = new Date().toISOString()) => ({ toda
 const keyOf = (path, task) => `${path}|${JSON.stringify(task)}`;
 
 /** may one more task be bought? → { ok, why } */
-export function mayBuyTask(ledger, { worst, capDay, capMonth, runLeft = Infinity, now = new Date().toISOString() }) {
+export function mayBuyTask(ledger, { worst, capDay, capMonth, runLeft = Infinity, promised = 0, now = new Date().toISOString() }) {
   if (!(capDay > 0 && capMonth > 0)) return { ok: false, why: "No spending cap is set for search data (Settings → Search results data)." };
-  const day = sumOf(ledger, dayOf(now)), month = sumOf(ledger, monthOf(now));
+  const day = sumOf(ledger, dayOf(now)) + promised, month = sumOf(ledger, monthOf(now)) + promised;
   if (worst > runLeft + 1e-9) return { ok: false, why: "This run's budget is used up; the rest goes on next time." };
   if (day + worst > capDay + 1e-9) return { ok: false, why: `Today's search-data cap ($${capDay.toFixed(2)}) is reached; it goes on tomorrow.` };
   if (month + worst > capMonth + 1e-9) return { ok: false, why: `This month's search-data cap ($${capMonth.toFixed(2)}) is reached.` };
@@ -53,17 +59,20 @@ export function dfsBuyer({ job, ledger, save = () => {}, creds, settings, runBud
   const kept = (path, task) => { const k = ledger.jobCache?.[keyOf(path, task)]; return k && (Date.parse(now()) - Date.parse(k.on)) / 864e5 <= keepDays ? k : null; };
   const keep = (path, task, result) => { (ledger.jobCache ??= {})[keyOf(path, task)] = { on: now(), result }; };
   const book = (cost, what) => { spentRun += cost; (ledger.spent ??= []).push({ on: now(), cost, what, job }); };
-  const gate = (worst) => { const o = off(); if (o) return { ok: false, why: o, off: true }; return mayBuyTask(ledger, { worst, capDay: settings.capDay, capMonth: settings.capMonth, runLeft: runBudget - spentRun, now: now() }); };
-  return Object.freeze({
+  const gate = (worst) => { const o = off(); if (o) return { ok: false, why: o, off: true }; return mayBuyTask(ledger, { worst, capDay: settings.capDay, capMonth: settings.capMonth, runLeft: runBudget - spentRun, promised: PROMISED.get(ledger) ?? 0, now: now() }); };
+  const promise = async (worst, go) => { PROMISED.set(ledger, (PROMISED.get(ledger) ?? 0) + worst); try { return await go(); } finally { PROMISED.set(ledger, Math.max(0, (PROMISED.get(ledger) ?? 0) - worst)); } };
+  const buyerOf = Object.freeze({
     get spent() { return spentRun; },
     off,
-    /** a live method: answered at once. → { ok, result, cost, fromKept, why } */
-    async live(path, task, { worst, what }) {
-      const k = kept(path, task); if (k) return { ok: true, result: k.result, cost: 0, fromKept: true };
+    /** a live method: answered at once. → { ok, result, cost, fromKept, why }; fresh: asked again although the same was asked before (an assistant answers differently each time) */
+    async live(path, task, { worst, what, fresh = false }) {
+      const k = fresh ? null : kept(path, task); if (k) return { ok: true, result: k.result, cost: 0, fromKept: true };
       const g = gate(worst); if (!g.ok) return { ok: false, why: g.why, off: g.off === true };
-      const t = taskOf(await call(path, [task])); book(t.cost, what); if (t.ok) keep(path, task, t.result); save(ledger);
+      const t = await promise(worst, async () => taskOf(await call(path, [task]))); t.result = realItems(path, t.result); book(t.cost, what); if (t.ok && !fresh) keep(path, task, t.result); save(ledger);
       return { ok: t.ok, result: t.result, cost: t.cost, why: t.why };
     },
+    /** a free list (no purchase, no cap): the models an assistant offers. → [] when there is no answer */
+    async list(path) { if (off()) return []; const t = taskOf(await call(path, null, "GET")); return t.ok ? t.result ?? [] : []; },
     /** a standard-queue method (App Data): post, then collect (free) for at most waitMs. → { ok, result, cost, fromKept, why, later } */
     async queued(pathBase, task, { worst, what, waitMs: wait = waitMs, getPath = "/task_get/advanced/" /* Business Data reviews: "/task_get/" (docs.dataforseo.com, RR-379 proof: 40400 on /advanced) */, fresh = false /* RR-382: the daily review watch must read today's reviews, never the 7-day copy */ }) {
       const waitMs0 = wait;
@@ -72,17 +81,30 @@ export function dfsBuyer({ job, ledger, save = () => {}, creds, settings, runBud
       let id = pending?.id ?? null, cost = 0;
       if (!id) {
         const g = gate(worst); if (!g.ok) return { ok: false, why: g.why, off: g.off === true };
-        const t = taskOf(await call(`${pathBase}/task_post`, [task])); cost = t.cost; book(t.cost, what);
+        const t = await promise(worst, async () => taskOf(await call(`${pathBase}/task_post`, [task]))); cost = t.cost; book(t.cost, what);
         if (!t.ok || !t.id) { save(ledger); return { ok: false, why: t.why ?? "DataForSEO took no task.", cost }; }
         id = t.id; (ledger.jobPending ??= {})[keyOf(pathBase, task)] = { id, on: now() }; save(ledger);
       }
       for (let waited = 0; waited <= waitMs0; waited += everyMs) {
-        const g = taskOf(await call(`${pathBase}${getPath}${id}`, null, "GET"));
+        const g = taskOf(await call(`${pathBase}${getPath}${id}`, null, "GET")); g.result = realItems(pathBase, g.result);
         if (g.ok && g.result) { delete ledger.jobPending[keyOf(pathBase, task)]; keep(pathBase, task, g.result); save(ledger); return { ok: true, result: g.result, cost }; }
         if (!g.waiting && !g.queued) { delete ledger.jobPending[keyOf(pathBase, task)]; save(ledger); return { ok: false, why: g.why, cost }; }
         if (everyMs <= 0 || waited + everyMs > waitMs0) break; await sleep(everyMs);
       }
       return { ok: false, later: true, cost, why: "DataForSEO is still working on it; it is collected free next time." };
     },
+    /**
+     * RR-493 (live, 20 Dec: fifty words on two engines waited one after another, longer than the screen could wait): many tasks of one kind — each posted
+     * once, then all asked for together, round after round, for at most totalMs in all; what is not ready is collected free next time.
+     */
+    async many(pathBase, tasks, { worst, what = () => "", totalMs = 150000, at = 6, getPath } = {}) {
+      const out = new Array(tasks.length).fill(null), until = Date.now() + totalMs; let left = tasks.map((_, i) => i), stop = null;
+      for (;;) {
+        const next = []; let k = 0;
+        await Promise.all(Array.from({ length: Math.min(at, left.length) }, async () => { while (k < left.length) { const i = left[k++]; if (stop) { out[i] = stop; continue; } const r = await buyerOf.queued(pathBase, tasks[i], { worst, what: what(tasks[i]), waitMs: 0, ...(getPath ? { getPath } : {}) }); out[i] = r; if (r.later) next.push(i); else if (!r.ok && (r.off || /cap|budget/i.test(r.why ?? ""))) stop = r; } }));
+        left = next; if (!left.length || everyMs <= 0 || Date.now() + everyMs > until) return out; await sleep(everyMs);
+      }
+    },
   });
+  return buyerOf;
 }

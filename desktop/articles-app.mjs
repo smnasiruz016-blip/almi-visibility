@@ -13,6 +13,7 @@ import { CLAIMS_FILE, claimsOfProduct, usableClaims, claimFrom } from "./product
 import { officialHostsOf } from "./answer-finder.mjs";
 import { PRICES } from "./ai-coach.mjs";
 import { coverPicture, linkable, nearest, openNow, placeLinks, timeHasCome } from "./article-extras.mjs"; // RR-493
+import { pageFaults as ruleFaults, plain } from "./page-rules.mjs"; // RR-493: the generator rules
 
 export const BLOG_FILE = "blog-articles.json", LAST_FILE = "article-last.json", BLOG_SITE_FILE = "articles-site.json";
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
@@ -36,6 +37,7 @@ export function nextQuestion(questions, articles = []) {
 }
 export const costLine = (c) => (c ? `$${c.total.toFixed(2)} of your AI (research $${c.research.toFixed(2)}, writing $${c.write.toFixed(2)}, judging $${c.judge.toFixed(2)})` : null);
 
+const mainOf = (h) => `${/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(h ?? "")?.[1] ?? h ?? ""}${(String(h ?? "").match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi) ?? []).join("")}`;
 export function articlesApp(d) {
   const list = (id) => d.pread(id, BLOG_FILE, []), today = () => new Date().toISOString().slice(0, 10);
   const find = (id, url) => list(id).find((x) => x.url === url) ?? null;
@@ -83,7 +85,7 @@ export function articlesApp(d) {
   async function keep(id, s, question, out) {
     const look = site(id) ? null : await d.ensureLook(id), a = out.article, t = target(id), taken = new Set(list(id).map((x) => x.url));
     const base = t?.kind === "github" || site(id) ? originOf(id, s) : `${new URL(s.product.site).origin}/blog`; let slug = slugOfTitle(a.title), url = `${base}/${slug}`; for (let n = 2; taken.has(url); n++) url = `${base}/${slug}-${n}`;
-    const drawn = d.inSiteLook(renderArticle(a, { facts: out.facts, design: look?.shell || !look ? null : d.designFromSite(look), cta: d.ctaOf(s), url, on: today(), author: s.product?.name ?? id }), look?.shell ?? null);
+    const drawn = d.inSiteLook(renderArticle(a, { facts: out.facts, design: look?.shell || !look ? null : d.designFromSite(look), cta: d.ctaOf(s), url, on: today(), author: s.product?.name ?? id, person: clean(s.setup?.articlesPerDay?.person) || null, made: s.setup?.articlesPerDay?.made === true }), look?.shell ?? null);
     /* RR-493 CNT-05: links to the client's own pages, each opened now; none is made up */
     const origin = (() => { try { return new URL(s.product.site).origin; } catch { return null; } })(), known = origin && d.sitePages ? linkable(d.sitePages(id), { self: url, origin }) : [], open = known.length ? await openNow(nearest(known, drawn.replace(/<[^>]+>/g, " ")), { fetchImpl: d.openPage }) : [], { html, links } = placeLinks(drawn, open);
     const used = new Set(unitsOf(a).flatMap((u) => citesIn(u.text))), { titles, ...article } = a;
@@ -98,6 +100,8 @@ export function articlesApp(d) {
     const t = target(id); if (!t?.kind) return { ok: false, needsConnection: true, why: "First choose where your articles are published." };
     if (d.pread(id, "published.json", []).some((x) => x.url === url && (x.state === "LIVE" || x.state === "PREVIEW"))) return { ok: false, why: "This article is already published." };
     const faults = articleFaults(a.article, { facts: a.facts, product: s.product?.name ?? "", year: Number(a.day.slice(0, 4)) }); if (faults.length) return { ok: false, why: `Not published — a check failed right before publishing: ${faults.slice(0, 3).map((f) => f.why).join("; ")}` };
+    /* RR-493 · the rules for every page this app writes, counted on the finished article: no copy of another article, no list of places, markup that says what is shown, no promise */
+    const broken = ruleFaults({ title: a.title, html: mainOf(a.html), keyword: null }, { others: list(id).filter((x) => x.url !== a.url && !x.sameAs).map((x) => ({ title: x.h1, text: plain(mainOf(x.html)) })) }); if (broken.length) return { ok: false, why: `Not published — ${broken.slice(0, 3).map((f) => f.why).join("; ")}.` };
     const picture = t.kind === "wordpress" && d.picture ? await d.picture({ title: a.h1, brand: s.product?.name ?? "" }).catch(() => null) : null;
     const k = keyName(id, t), out = await d.publishDraft({ id, draft: { ...a, description: a.article.description, picture }, target: t, key: k ? d.keys.get(k) : null }); if (!out.ok) return out;
     d.record(id, a, out, t, { ownSite: !site(id) });

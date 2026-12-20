@@ -913,6 +913,27 @@ const numbersFor = (id) => numbersOf({ read: (n, d) => pread(id, n, d), keywords
 const mcpRead = { products: () => store.list().map((p) => ({ id: p.id, name: p.name ?? p.product?.name ?? p.id, site: p.site ?? p.product?.site ?? null })), numbers: numbersFor, issues: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed).map(({ what, where, who, step, found }) => ({ what, where, who, step, found })),
   keywords: (id, n) => { const w = pread(id, "seo-words.json", null), s = w?.sets?.[w.current]; return s ? { country: s.country, language: s.language, on: s.on, searches: "estimates from Google Ads through DataForSEO Labs", rows: s.rows.slice(0, n).map((r) => ({ text: r.text, searchesAMonth: r.monthly ?? r.volume ?? null, difficulty: r.difficulty ?? null })) } : []; },
   ai: (id) => { const x = pread(id, "seo-aiv.json", null), last = x?.runs?.at(-1); if (!last) return []; const r = mentionRates(x.runs.filter((y) => (Date.parse(last.on) - Date.parse(y.on)) / 864e5 <= 30).flatMap((y) => y.rows)); return { upTo: last.on, days: 30, all: r.all, assistants: r.engines, questions: r.questions }; } };
+/* RR-311 D1, RR-493 YT-11 · the one path that changes videos on YouTube: preview, then the client's confirm; the old text kept for Undo */
+async function applyYouTube(yid, v) {
+  const s = store.read(yid);
+  if (isAlmiWorld(s)) return { ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here (owner's rule)." };
+  const st = YT_SIGNIN.status(yid);
+  if (!st.signedIn || !st.write) return { ok: false, refused: "Turn on \"Apply to YouTube\" first: sign in to YouTube with that permission." };
+  const items = (Array.isArray(v.items) ? v.items : []).slice(0, 50).filter((x) => /^[\w-]{6,20}$/.test(String(x.videoId ?? "")));
+  if (!items.length) return { refused: "Nothing to apply." };
+  const rows = [];
+  for (const it of items) {
+    const old = await YT_SIGNIN.snippet(yid, it.videoId); if (!old) { rows.push({ videoId: it.videoId, ok: false, why: "not found on YouTube" }); continue; }
+    if (typeof it.add === "string") { if (String(old.description).includes(it.add)) { rows.push({ videoId: it.videoId, ok: false, why: "it already has this line" }); continue; } it.description = `${String(old.description ?? "").trimEnd()}${old.description ? "\n\n" : ""}${it.add}`; if (it.description.length > 5000) { rows.push({ videoId: it.videoId, ok: false, why: "its description would be too long" }); continue; } }
+    const next = { ...old, title: String(it.title ?? old.title).slice(0, 100), description: String(it.description ?? old.description).slice(0, 5000), tags: Array.isArray(it.tags) ? it.tags.slice(0, 30) : old.tags ?? [] };
+    if (v.confirm !== true) { rows.push({ videoId: it.videoId, before: { title: old.title, description: old.description }, after: { title: next.title, description: next.description } }); continue; }
+    try { await YT_SIGNIN.updateSnippet(yid, it.videoId, next); } catch (e) { rows.push({ videoId: it.videoId, ok: false, why: `YouTube refused (${e.status ?? "no answer"})` }); continue; }
+    pwrite(yid, "youtube-applied.json", [...pread(yid, "youtube-applied.json", []), { videoId: it.videoId, on: new Date().toISOString(), before: { title: old.title, description: old.description, tags: old.tags ?? [] }, after: { title: next.title, description: next.description, tags: next.tags } }]);
+    rows.push({ videoId: it.videoId, ok: true, title: next.title });
+  }
+  if (v.confirm === true && rows.some((x) => x.ok)) didIt(yid, `Applied to YouTube: ${rows.filter((x) => x.ok).length} video(s) changed (the old text kept — Undo puts it back).`);
+  return { ok: true, preview: v.confirm !== true, rows };
+}
 const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === true && !CONFIG.testJobBases,
   /* 🔴 RR-429 · Gmail DRAFTS for the links step — the client's own Google sign-in, on this computer only (never in the server's runner); a draft
    * is created and checked, never sent: there is no send call anywhere (test/rr429-links.test.mjs) */
@@ -927,7 +948,7 @@ const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === 
   phrases: (id) => phraseItems(id), asked: (id) => askedOf(id),
   numbers: numbersFor, worse: (id) => worseOf({ read: (f) => pread(id, f, null) }), todo: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed && x.step).map((x) => `${x.what}. ${x.step}`), saveFile: (id, name, bytes) => { const at = join(downloadsFor(id), "Reports", name); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, bytes); return at; }, assistant: { on: () => CONFIG.mcpOn === true, set: (v) => { CONFIG.mcpOn = v === true; saveConfig(); }, address: () => `http://127.0.0.1:${server.address()?.port ?? 0}/mcp` }, // RR-493
   scan: (id) => pread(id, "site-read.json", null), scans: (id) => pread(id, "site-scans.json", []),
-  youtube: () => YT.forJobs(), colourOf: (id) => (pread(id, "site-read.json")?.design?.colours ?? []).find((c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 60 && Math.max(...v) < 235; }) ?? null, // RR-493
+  youtube: () => YT.forJobs(), applyYouTube, youtubeSigned: (id) => (YT_SIGNIN.status(id).signedIn ? pread(id, "youtube-signed.json", null) : null), colourOf: (id) => (pread(id, "site-read.json")?.design?.colours ?? []).find((c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 60 && Math.max(...v) < 235; }) ?? null, // RR-493
   keys: { get: (n) => KEYS.get(n), saved: (n) => KEYS.status(n).saved },
   ai: { claudeKey: () => (KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : null), key: () => { let a = null; try { a = CURRENT_JOB_PRODUCT ? aiOf(store.read(CURRENT_JOB_PRODUCT)) : null; } catch { a = null; } return a?.provider === "anthropic" ? a.key : KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : KEYS.status(KEY_NAMES.ai.openai).saved ? AI_BRIDGE.own(KEYS.get(KEY_NAMES.ai.openai)) : null; }, allowed: (worst) => LEDGER.allowed().ok && Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD) - (LEDGER.month()?.usd ?? 0) >= worst, add: (u) => LEDGER.add(u), refused: () => Boolean(AI_KEY.state()) /* RR-493 */ },
   dfs: { ledger: () => dfsLedger(), save: (l) => saveDfs(l), settings: () => searchData(), creds: { login: () => KEYS.get(DFS_KEYS.login), password: () => KEYS.get(DFS_KEYS.password) } },
@@ -2820,25 +2841,7 @@ const server = createServer((req, res) => {
             if (y[2] === "competitor/remove" && req.method === "POST") return send(200, YT.removeCompetitor(yid, json().channelId));
             if (y[2] === "competitors/refresh" && req.method === "POST") { const r = await YT.refreshCompetitors(yid); return send(r.ok ? 200 : 400, r.ok ? r : { refused: r.why }); }
             /* ── D1 · Apply to YouTube (preview first; the old text kept; Undo) — with the client's permission; never AlmiWorld's own channel ── */
-            if (y[2] === "apply" && req.method === "POST") {
-              const v = json(), s = store.read(yid);
-              if (isAlmiWorld(s)) return send(200, { ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here (owner's rule)." });
-              const st = YT_SIGNIN.status(yid);
-              if (!st.signedIn || !st.write) return send(200, { ok: false, refused: "Turn on \"Apply to YouTube\" first: sign in to YouTube with that permission." });
-              const items = (Array.isArray(v.items) ? v.items : []).slice(0, 50).filter((x) => /^[\w-]{6,20}$/.test(String(x.videoId ?? "")));
-              if (!items.length) return send(400, { refused: "Nothing to apply." });
-              const rows = [];
-              for (const it of items) {
-                const old = await YT_SIGNIN.snippet(yid, it.videoId); if (!old) { rows.push({ videoId: it.videoId, ok: false, why: "not found on YouTube" }); continue; }
-                const next = { ...old, title: String(it.title ?? old.title).slice(0, 100), description: String(it.description ?? old.description).slice(0, 5000), tags: Array.isArray(it.tags) ? it.tags.slice(0, 30) : old.tags ?? [] };
-                if (v.confirm !== true) { rows.push({ videoId: it.videoId, before: { title: old.title, description: old.description }, after: { title: next.title, description: next.description } }); continue; }
-                try { await YT_SIGNIN.updateSnippet(yid, it.videoId, next); } catch (e) { rows.push({ videoId: it.videoId, ok: false, why: `YouTube refused (${e.status ?? "no answer"})` }); continue; }
-                pwrite(yid, "youtube-applied.json", [...pread(yid, "youtube-applied.json", []), { videoId: it.videoId, on: new Date().toISOString(), before: { title: old.title, description: old.description, tags: old.tags ?? [] }, after: { title: next.title, description: next.description, tags: next.tags } }]);
-                rows.push({ videoId: it.videoId, ok: true, title: next.title });
-              }
-              if (v.confirm === true && rows.some((x) => x.ok)) didIt(yid, `Applied to YouTube: ${rows.filter((x) => x.ok).length} video(s) changed (the old text kept — Undo puts it back).`);
-              return send(200, { ok: true, preview: v.confirm !== true, rows });
-            }
+            if (y[2] === "apply" && req.method === "POST") { const r = await applyYouTube(yid, json()); return send(r.refused === "Nothing to apply." ? 400 : 200, r); }
             if (y[2] === "undo" && req.method === "POST") {
               const v = json(), recs = pread(yid, "youtube-applied.json", []);
               const rec = recs.filter((x) => x.videoId === v.videoId && !x.undoneOn).at(-1); if (!rec) return send(404, { refused: "Nothing to undo for that video." });

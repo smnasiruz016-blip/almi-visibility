@@ -41,6 +41,7 @@ import { HONEST as LADDER_HONEST } from "./answer-ladder.mjs";
 import { holdsNote, withoutNotes, datedQuestionWhy } from "./empty-answers.mjs"; // RR-374; RR-378
 import { goodToRead, topicOf as pageTopicOf, offTopic, ownPart, partsMissing, looksLikeSite, cleanFact, brokenCard, QUALITY_GATE, LOOK_GATE } from "./page-quality.mjs"; // RR-355
 import { PEOPLE_WORD, inCountry } from "./recognition.mjs";
+import { pageFaults as ruleFaults } from "./page-rules.mjs"; // RR-493: the generator rules
 import { linkLanguages, languagePath } from "./language-pages.mjs"; // RR-493 PSEO-03
 import { ownShare, ownLine } from "./page-evidence.mjs"; // RR-492 PSEO-02
 import { duplicationReview, freshness, covers } from "./recipe.mjs"; // RR-356 the recipe
@@ -428,6 +429,7 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
     push("P", "no page speaks as \"I\"", seen.items.flatMap((it) => it.answers.filter((a) => firstPersonIn(a)).map((a) => `"${a.slice(0, 70)}" speaks as "I".`)));
     push("L", "each answer fits its question", unfit);
     push("M", "every number has a verified fact", orphans.map((n) => `"${n}" stands on this page with no verified fact behind it.`)); /* RR-366 Part 6 F */
+    push("R", "the rules for every page written here", ruleFaults({ title: d.title, html: `${/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(d.html)?.[1] ?? d.html}${(d.html.match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi) ?? []).join("")}` }).map((f) => f.why)); /* RR-493 */
     push("J", "not a duplicate", dr.verdict === "duplicate" ? [`A duplicate: ${dr.why} — its questions belong inside that page.`] : []);
   });
   /* 🔴 Q&A LAW 5B (RR-378b/c, every client): THE PUBLISH GATE. Each page as it goes live is read against sections 4, 5 and 5A (desktop/page-law.mjs); a page with any fault is not ready, and publishing builds the pages again, so it is refused there too */

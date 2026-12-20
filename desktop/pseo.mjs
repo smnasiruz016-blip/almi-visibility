@@ -178,8 +178,9 @@ export function languageOf(text) {
   if (/\b(kya|kaise|kitni|kitna|hai|chahiye|ke liye)\b/i.test(t)) return "ur"; // Roman Urdu
   return "en";
 }
-export function languageDemand(items, chosen = []) {
-  const by = {}; for (const x of items) { const l = languageOf(x.text); if (l === "en") continue; (by[l] ??= []).push(x.text); }
+/** RR-493 PSEO-04: `measured` = { de: [words people there search, from that country's own search data] } is demand too, not only a question someone asked us */
+export function languageDemand(items, chosen = [], measured = {}) {
+  const by = Object.fromEntries(Object.entries(measured).filter(([l, w]) => l !== "en" && w.length).map(([l, w]) => [l, [...w]])); for (const x of items) { const l = languageOf(x.text); if (l === "en") continue; (by[l] ??= []).push(x.text); }
   return Object.entries(by).map(([code, qs]) => ({ code, questions: qs, chosen: chosen.includes(code) })).sort((a, b) => b.questions.length - a.questions.length);
 }
 /** the strongest pages to make in a language with demand: demand pages with the most data, confirmed; at most 2 per question, 10 at most */

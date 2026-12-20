@@ -195,6 +195,18 @@ export const HELP_GUIDES = Object.freeze({
     "Press Find the gap. Words several competitors share stand first: they are the safest to write for. Press Download this list to keep it.",
     "Press Put websites side by side for up to ten of them, or Show its best pages and words for one. Visits are estimates, places are what was last seen on Google.",
   ] },
+  "seo-aiwatch": { title: "AI visitors, and what AI says about you", for: "Your website and your brand. Log and analytics files are read on this computer and are not sent anywhere; visitors' addresses are not kept.", steps: [
+    "Server log: ask your host for the access log, or export it (Vercel, Cloudflare, Netlify). Choose the file and press Read my server log to see which AI programs read which pages, and who was sent by an assistant.",
+    "Google Analytics: open Reports → Acquisition → Traffic acquisition, choose Session source / medium, export the CSV, choose the file here and press Read my Analytics file.",
+    "Press Check what AI says about me after you have asked the assistants in AI search visibility. Each statement is shown with its exact words, beside your own sentence when they differ.",
+    "Forum threads: type the subject and the country. Read the thread and its rules first; keep the line that says who you are.",
+  ] },
+  "seo-site": { title: "Your site over time, redirects, spelling and your own columns", for: "Your website. Everything here is read from your own pages; nothing on your site is changed.", steps: [
+    "Press Check my site on your product first. Each check is kept, so the next one can be compared with it: open your product → Every kind of SEO → More kinds of SEO → Your site over time, and press Compare my last two checks.",
+    "Press Make redirect rules to see addresses that no longer open and the page that fits each. Check each one, then copy the rules for your host: Vercel, Netlify, Apache or Shopify.",
+    "To make a table from your pages, write one column per line, for example: Price: .price. Then press Read my columns.",
+    "Press Check spelling, or Write titles and descriptions, to let your AI read your pages. Read each line before you use it.",
+  ] },
   "seo-tube": { title: "YouTube research: ideas, a score before you post, your places", for: "A channel, or one video. It uses your own free YouTube key (your product → YouTube shows how to get it). Nothing is posted or changed on YouTube.", steps: [
     "Open your product → Every kind of SEO → More kinds of SEO → YouTube research. Type a subject and the country, and press Find ideas. Views are counted on the videos YouTube returned; YouTube does not publish how often a word is searched.",
     "Type the search your video is for, its title, description and tags, and press Score my draft. Each missing point says what to change and how much it is worth.",

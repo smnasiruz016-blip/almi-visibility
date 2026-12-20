@@ -4,6 +4,7 @@
  *   siteHealth({ start, raw, sitemapUrls, statuses, chains, blocked, complete }) → { issues, pages, complete, note }
  *   raw: [{ url, html, xRobots, links, rendered }] — every page that answered 200, the noindex ones too.
  */
+import { createHash } from "node:crypto";
 export const SEVERITY = Object.freeze({ high: 0, medium: 1, low: 2 });
 const decode = (s) => String(s ?? "").replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Math.min(Number(d), 0x10ffff))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const attrs = (tag) => Object.fromEntries([...String(tag).matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)].map((m) => [m[1].toLowerCase(), decode(m[2] ?? m[3] ?? m[4])]));
@@ -136,7 +137,7 @@ export function siteHealth({ start, raw = [], sitemapUrls = [], statuses = new M
   }
   issues.sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || b.count - a.count || a.id.localeCompare(b.id));
   return { issues, complete, read: facts.length, note: complete ? null : "Not every page could be read, so pages with no links to them are not listed.",
-    pages: facts.map((f) => ({ url: f.url, noindex: f.noindex, linksIn: into.get(f.key) ?? 0, clicks: depth.get(f.key) ?? null, images: f.images })) };
+    pages: facts.map((f) => ({ url: f.url, noindex: f.noindex, linksIn: into.get(f.key) ?? 0, clicks: depth.get(f.key) ?? null, images: f.images, words: f.words.length, mark: createHash("sha1").update(f.words.join(" ")).digest("base64url").slice(0, 12) /* RR-493: changes when the page's text does */ })) };
 }
 
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

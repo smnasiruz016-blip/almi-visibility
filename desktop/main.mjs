@@ -129,6 +129,7 @@ import { TYPE_WORDS } from "./page-types.mjs"; // RR-362
 import { keywordService, usageLine, SERVICE_LOCATIONS, serviceOnLine, SERVICE_OFF_LINE, PLAN_REUSE_DAYS, collectForPlan, countryFactsForPlan, ownDb } from "./keyword-service.mjs"; // RR-326 E; RR-327 the plan reads it
 import { dataForSeo, DFS_KEYS, emptyLedger as emptyDfsLedger, PRICES as DFS_PRICES } from "./dataforseo.mjs"; // RR-324 C
 import { nativeWords, COUNTRY_OF_LANGUAGE } from "./language-pages.mjs"; // RR-493
+import { scanRecord } from "./site-tools.mjs"; // RR-493
 import { explainPagesAI, translatePagesAI, samplesAI } from "./web-ai.mjs"; // RR-322 A5, B4; RR-323 samples
 import { browserList, browserInstruction, withoutGooglePages, GOOGLE_PAGES, takeBrowserReads, textReader, listFromRows, BROWSER, councilReads, stillFresh, splitAnswered, alreadyRead, keepReads, readsLine, fileRefusedLine } from "./browser-list.mjs"; // RR-322 A2–A4, C2
 import { CENTRAL_BANKS, PEGS } from "./rates.mjs"; // RR-322 A3
@@ -263,7 +264,7 @@ async function checkProduct(id) {
     if (s.setup?.youtube?.confirmed) { say({ stage: "Reading your YouTube channel", done: 0, of: 1, secondsLeft: null }); try { const r = await YT.read(id); youtube = { confirmed: true, videos: r.videos, opts: ytOpts, check: (await import("../src/video/youtube.mjs")).channelCheck(r.videos, ytOpts) }; } catch (e) { youtube = { why: `YouTube could not be read now (${safeWhy(e)})` }; } }
     else if (s.setup?.youtube?.handle) youtube = { why: "Not measured — confirm your YouTube channel first (YouTube settings)" };
     const card = scoreCard({ site, youtube, on, noWebsite: !hasWebsite(s) });
-    if (site?.ok) { const { pageReads, ...keep } = site; pwrite(id, "site-read.json", keep); }
+    if (site?.ok) { const { pageReads, ...keep } = site; pwrite(id, "site-read.json", keep); keepScan(id, keep); }
     pwrite(id, "check.json", card);
     /* RR-310 A2: the action plan is made again after every check */
     say({ stage: "Making your action plan", done: 0, of: 1, secondsLeft: null });
@@ -273,6 +274,8 @@ async function checkProduct(id) {
   checking.set(id, run);
   return run;
 }
+/* RR-493 WEB-15 · each whole check leaves a small record (no page text), so two checks can be compared; the last 12 are kept */
+function keepScan(id, site) { try { pwrite(id, "site-scans.json", [...pread(id, "site-scans.json", []), scanRecord(site)].slice(-12)); } catch { /* the check itself is kept; only the comparison is lost */ } }
 const progressOf = (id) => { const p = progress.get(id); return p ? { ...p, seconds: Math.round((Date.now() - p.started) / 1000) } : null; };
 const searchConsoleOf = (id) => pread(id, "search-console.json");
 function contextOf(id) {
@@ -916,6 +919,7 @@ const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === 
   productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s) }; },
   sitePages: (id) => (pread(id, "site-read.json")?.pages ?? []).map((p) => p.url).filter(Boolean), gscSite: (id) => { const sc = searchConsoleOf(id); return sc?.kind === "CONNECTED" ? sc.site ?? null : null; },
   phrases: (id) => phraseItems(id), asked: (id) => askedOf(id),
+  scan: (id) => pread(id, "site-read.json", null), scans: (id) => pread(id, "site-scans.json", []),
   youtube: () => YT.forJobs(), colourOf: (id) => (pread(id, "site-read.json")?.design?.colours ?? []).find((c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 60 && Math.max(...v) < 235; }) ?? null, // RR-493
   keys: { get: (n) => KEYS.get(n), saved: (n) => KEYS.status(n).saved },
   ai: { claudeKey: () => (KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : null), key: () => { let a = null; try { a = CURRENT_JOB_PRODUCT ? aiOf(store.read(CURRENT_JOB_PRODUCT)) : null; } catch { a = null; } return a?.provider === "anthropic" ? a.key : KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : KEYS.status(KEY_NAMES.ai.openai).saved ? AI_BRIDGE.own(KEYS.get(KEY_NAMES.ai.openai)) : null; }, allowed: (worst) => LEDGER.allowed().ok && Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD) - (LEDGER.month()?.usd ?? 0) >= worst, add: (u) => LEDGER.add(u), refused: () => Boolean(AI_KEY.state()) /* RR-493 */ },
@@ -1364,7 +1368,7 @@ function translatableOf(id) {
 function listPlan(id, c) {
   const s = store.read(id), list = listOf(s, c.subject, id); if (!list) return null;
   const rec = recognitionOf(list, { professions: professionsOf() }), items = [...(c.items ?? []), ...phraseItems(id)], sorted = sortQuestions(items, c.subject, { fullName: "Occupational English Test", regulators: rec.regulators.map(callNames) }), groups = groupQuestions(sorted.kept);
-  const plan = planFromList({ subject: c.subject, rec, professions: professionsOf(), universities: builtInList("universities")?.items ?? [], light: pread(id, "uni-light.json", {}), venues: c.venues ?? { countries: [] }, fee: c.fee ?? null, rates: ratesOf(id, c), stats: c.stats ?? null, subtests: c.subtests ?? {}, groups, sorted, byCountry: c.scRows ?? [], reads: pread(id, "regulator-reads.json", {}), on: c.on, councils: builtInList("origins"), ai: pread(id, "ai-content.json", {}), languages: s.setup?.languages?.codes ?? ["en"], items, cta: ctaOf(s), subjectPages: c.subjectPages ?? {}, facts: c.facts ?? {}, /* RR-327 */ kwByCountry: byLocationOf(keywordStore(id).load()), originFacts: builtInList("originFacts"), service: (c.research?.sources ?? []).find((x) => x.kind === "AlmiWorld keyword service") ?? null, /* RR-328 C */ countryFacts: withFactsFile(id, pread(id, "country-facts.json", null)?.countries ?? {}), translatable: translatableOf(id), by: displayNameOf(s.product) });
+  const plan = planFromList({ subject: c.subject, rec, professions: professionsOf(), universities: builtInList("universities")?.items ?? [], light: pread(id, "uni-light.json", {}), venues: c.venues ?? { countries: [] }, fee: c.fee ?? null, rates: ratesOf(id, c), stats: c.stats ?? null, subtests: c.subtests ?? {}, groups, sorted, byCountry: c.scRows ?? [], reads: pread(id, "regulator-reads.json", {}), on: c.on, councils: builtInList("origins"), ai: pread(id, "ai-content.json", {}), languages: s.setup?.languages?.codes ?? ["en"], items, languageWords: Object.fromEntries((s.setup?.languages?.codes ?? []).filter((l) => COUNTRY_OF_LANGUAGE[l]).map((l) => [l, nativeWords({ rows: Object.values(pread(id, "seo-words.json", {})?.sets ?? {}).filter((w) => w.language === l).flatMap((w) => w.rows ?? []), subject: c.subject, country: COUNTRY_OF_LANGUAGE[l] }).map((w) => w.text)])), cta: ctaOf(s), subjectPages: c.subjectPages ?? {}, facts: c.facts ?? {}, /* RR-327 */ kwByCountry: byLocationOf(keywordStore(id).load()), originFacts: builtInList("originFacts"), service: (c.research?.sources ?? []).find((x) => x.kind === "AlmiWorld keyword service") ?? null, /* RR-328 C */ countryFacts: withFactsFile(id, pread(id, "country-facts.json", null)?.countries ?? {}), translatable: translatableOf(id), by: displayNameOf(s.product) });
   const five = fiveFromList({ subject: c.subject, plan, stats: c.stats, byCountry: c.byCountry, sc: searchConsoleOf(id), items, own: pread(id, "research-own.json", []), notApply: pread(id, "research-notapply.json", []) });
   return { plan, five, questions: groups };
 }
@@ -1811,7 +1815,7 @@ const server = createServer((req, res) => {
   /* 🔴 RR-389 PART 5.4: every refusal the app sends carries its one fix and the screen for it (desktop/setup-guide.mjs refusalFix) */
   const send = (code, obj, type = "application/json") => { if (type === "application/json" && obj && typeof obj === "object" && !Array.isArray(obj) && typeof obj.refused === "string" && !obj.fix) { const fix = refusalFix(obj.refused); if (fix) obj = { ...obj, fix }; } res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
   let body = "";
-  req.on("data", (c) => { body += c; if (body.length > 6_000_000) req.destroy(); });
+  req.on("data", (c) => { body += c; if (body.length > (/\/job\/aiwatch\//.test(String(req.url)) ? 90_000_000 : 6_000_000) /* RR-493: a server log is larger than a form */) req.destroy(); });
   req.on("end", async () => {
     try {
       const u = new URL(req.url, "http://127.0.0.1");

@@ -41,6 +41,8 @@ export function taskOf(answer) {
   const cost = Number(t.cost ?? answer.cost) || 0;
   if (t.status_code === 20000) return { ok: true, cost, result: t.result ?? [], id: t.id ?? null, why: null };
   if (t.status_code === 20100) return { ok: true, cost, result: null, id: t.id ?? null, queued: true, why: null };
+  /* RR-493: "No Search Results" is an answer (nobody stands there), never a failure */
+  if (t.status_code === 40102) return { ok: true, cost, result: [], id: t.id ?? null, why: null };
   if (t.status_code === 40601 || t.status_code === 40602) return { ok: false, cost, result: null, id: t.id ?? null, waiting: true, why: "still in DataForSEO's queue" };
   return { ok: false, cost, result: null, id: t.id ?? null, why: `DataForSEO refused this task (${t.status_code}${t.status_message ? `: ${t.status_message}` : ""}).` };
 }

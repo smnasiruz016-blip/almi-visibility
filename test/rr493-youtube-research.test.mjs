@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tubeIdeas, scoreDraft, betterDraft, placeOf, outliers, videoIdOf, tubeJob, TUBE } from "../desktop/tube-job.mjs";
+import { tubeIdeas, scoreDraft, betterDraft, placeOf, outliers, videoIdOf, tubeJob, spokenIn, TUBE } from "../desktop/tube-job.mjs";
 
 const NOW = Date.parse("2026-12-20T00:00:00Z"), ago = (d) => new Date(NOW - d * 864e5).toISOString();
 const SUBJECT = ["sourdough starter", "sourdough bread recipe", "sourdough scoring", "sourdough discard", "sourdough hydration", "sourdough shaping", "sourdough oven temperature", "sourdough crumb", "sourdough pizza", "sourdough rolls"];
@@ -15,6 +15,12 @@ test("1 · IDEAS: fifty or more from the titles and tags, each with its videos, 
   assert.ok(r.every((x) => /sourdough/.test(x.text) && x.videos >= 1 && x.hard >= 0 && x.hard <= 100 && Number.isInteger(x.day))); assert.ok(r.some((x) => x.question)); assert.ok(r.some((x) => x.rising));
   assert.ok(!r.some((x) => /baker/.test(x.text))); assert.ok(!r.some((x) => "volume" in x || "searches" in x));
   const one = r.find((x) => x.text === "sourdough starter" || x.text.includes("sourdough starter")), hand = VIDS.filter((v) => `${v.title} . ${v.tags.join(" . ")}`.toLowerCase().includes(one.text)); assert.equal(one.videos, hand.length, "counted on the videos themselves");
+});
+
+test("1b · LANGUAGE: a video in another language gives no idea (its language field, its letters, or no English small words); another country keeps its own", () => {
+  const odd = [{ ...VIDS[0], videoId: "kk000000001", title: "sourdough нанын үйде пісіру", tags: ["sourdough нан"], language: null }, { ...VIDS[0], videoId: "uz000000001", title: "sourdough noni tayyorlash sirlari", tags: ["sourdough noni sirlari"], language: "uz" }, { ...VIDS[0], videoId: "uz000000002", title: "sourdough noni uyda oson pishiramiz", description: "Bugun biz uyda yumshoq va mazali non pishirishni bosqichma bosqich organamiz dostlar", tags: ["sourdough noni uyda"], language: null }];
+  const r = tubeIdeas([...VIDS, ...odd], "sourdough", { now: NOW, language: "en" }); assert.ok(r.length >= 50); assert.ok(!r.some((x) => /noni|нан/.test(x.text)), JSON.stringify(r.filter((x) => /noni|нан/.test(x.text))));
+  assert.equal(spokenIn({ title: "Sauerteig Brot backen", language: "de" }, "de"), true); assert.equal(spokenIn({ title: "Как испечь хлеб" }, "ru"), true); assert.equal(spokenIn({ title: "Как испечь хлеб" }, "de"), false);
 });
 
 const BAD = { word: "sourdough starter", title: "MY NEW VIDEO!!! YOU MUST WATCH THIS", description: "Hi. https://bakery.example/starter", tags: "bread", notes: "" };

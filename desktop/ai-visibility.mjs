@@ -29,7 +29,7 @@ export async function askClaude({ key, question, fetchImpl = fetch, url = ENGINE
   const j = await r.json().catch(() => null), blocks = j?.content ?? [], text = clean(blocks.filter((b) => b?.type === "text").map((b) => b.text).join(" ")), cites = [];
   for (const b of blocks) for (const c of b?.citations ?? []) if (c?.url && !cites.some((x) => x.url === c.url)) cites.push({ url: c.url, title: clean(c.title) });
   const u = j?.usage ?? {}, inT = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), outT = u.output_tokens ?? 0, searches = u.server_tool_use?.web_search_requests ?? 0;
-  return { text, cites, usage: { input: inT, output: outT, searches, model: j?.model ?? ENGINES.claude.model, route: "aiv" } };
+  return { text, cites, queries: blocks.filter((b) => b?.type === "server_tool_use" && b.input?.query).map((b) => clean(b.input.query)), usage: { input: inT, output: outT, searches, model: j?.model ?? ENGINES.claude.model, route: "aiv" } };
 }
 export async function askChatGpt({ key, question, fetchImpl = fetch, model = ENGINES.chatgpt.model, url = ENGINES.chatgpt.url, prices = ENGINES.chatgpt.prices }) {
   let r; try { r = await fetchImpl(url, { method: "POST", signal: AbortSignal.timeout(180000), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, tools: [{ type: "web_search" }], input: question, max_output_tokens: 4000 }) }); } catch { return { fail: "ChatGPT did not answer." }; }
@@ -38,7 +38,7 @@ export async function askChatGpt({ key, question, fetchImpl = fetch, model = ENG
   const j = await r.json().catch(() => null), parts = (j?.output ?? []).filter((o) => o?.type === "message").flatMap((o) => o.content ?? []).filter((c) => c?.type === "output_text");
   const text = clean(parts.map((p) => p.text).join(" ")), cites = []; for (const p of parts) for (const a of p.annotations ?? []) if (a?.type === "url_citation" && a.url && !cites.some((x) => x.url === a.url)) cites.push({ url: a.url, title: clean(a.title) });
   const searches = (j?.output ?? []).filter((o) => o?.type === "web_search_call").length, inT = j?.usage?.input_tokens ?? 0, outT = j?.usage?.output_tokens ?? 0;
-  return { text, cites, usage: { usd: (inT * prices.input + outT * prices.output) / 1e6 + searches * prices.perSearch, input: inT, output: outT, searches, model: j?.model ?? model, estimate: true } };
+  return { text, cites, queries: (j?.output ?? []).filter((o) => o?.type === "web_search_call").flatMap((o) => o.action?.queries ?? [o.action?.query]).filter(Boolean).map(clean), usage: { usd: (inT * prices.input + outT * prices.output) / 1e6 + searches * prices.perSearch, input: inT, output: outT, searches, model: j?.model ?? model, estimate: true } };
 }
 export async function askPerplexity({ key, question, fetchImpl = fetch, model = ENGINES.perplexity.model, url = ENGINES.perplexity.url, prices = ENGINES.perplexity.prices }) {
   let r; try { r = await fetchImpl(url, { method: "POST", signal: AbortSignal.timeout(120000), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: question }] }) }); } catch { return { fail: "Perplexity did not answer." }; }
@@ -53,7 +53,7 @@ export async function askGemini({ key, question, fetchImpl = fetch, model = ENGI
   const j = await r.json().catch(() => null), c = j?.candidates?.[0], text = clean((c?.content?.parts ?? []).map((p) => p.text ?? "").join(" "));
   const cites = (c?.groundingMetadata?.groundingChunks ?? []).map((g) => ({ url: g.web?.uri ?? null, title: clean(g.web?.title) })).filter((x) => x.url);
   const inT = j?.usageMetadata?.promptTokenCount ?? 0, outT = j?.usageMetadata?.candidatesTokenCount ?? 0;
-  return { text, cites, usage: { usd: (inT * prices.input + outT * prices.output) / 1e6 + (cites.length ? prices.perRequest : 0), input: inT, output: outT, model, estimate: true } };
+  return { text, cites, queries: (c?.groundingMetadata?.webSearchQueries ?? []).map(clean), usage: { usd: (inT * prices.input + outT * prices.output) / 1e6 + (cites.length ? prices.perRequest : 0), input: inT, output: outT, model, estimate: true } };
 }
 /** Google's AI Overview, from DataForSEO's organic result (load_async_ai_overview) → { text, cites } or { none: true } */
 export function aiOverviewOf(result) {
@@ -67,11 +67,11 @@ export const THROUGH = Object.freeze({ claude: "claude", chatgpt: "chat_gpt", pe
 export const throughPath = (e) => `/ai_optimization/${THROUGH[e]}/llm_responses/live`, modelsPath = (e) => `/ai_optimization/${THROUGH[e]}/llm_responses/models`;
 /** the assistant's everyday model that can search the web: not a preview, not the dearest ones; the newest first as DataForSEO lists them */
 export function pickModel(list) { const ok = (list ?? []).filter((m) => m?.model_name && m.web_search_supported !== false), plain = ok.filter((m) => !/preview|exp|opus|pro\b|reasoning|deep|lite|nano|20\d{6}|20\d\d-\d\d/i.test(m.model_name)); return (plain.find((m) => /flash|sonnet|^sonar$|mini|terra|luna|haiku/i.test(m.model_name)) ?? plain[0] ?? ok[0])?.model_name ?? null; }
-export const throughTask = (question, model) => ({ user_prompt: String(question).slice(0, 500), model_name: model, web_search: true, max_output_tokens: 1500 });
+export const throughTask = (question, model, country = null) => ({ user_prompt: String(question).slice(0, 500), model_name: model, web_search: true, max_output_tokens: 1500, ...(country ? { web_search_country_iso_code: country.toUpperCase() } : {}) });
 export function throughAnswer(result) {
   const parts = (result ?? []).flatMap((r) => r?.items ?? []).filter((i) => !i?.type || i.type === "message").flatMap((i) => i.sections ?? []), cites = [];
   for (const p of parts) for (const a of p?.annotations ?? []) if (a?.url && !cites.some((c) => c.url === a.url)) cites.push({ url: a.url, title: clean(a.title) });
-  return { text: clean(parts.map((p) => p?.text ?? "").join(" ")), cites };
+  return { text: clean(parts.map((p) => p?.text ?? "").join(" ")), cites, queries: (result ?? []).flatMap((r) => r?.fan_out_queries ?? []).map(clean).filter(Boolean) };
 }
 export const aioTask = (question, location = "United States", language = "en") => ({ keyword: question, location_name: location, language_code: language, depth: 10, load_async_ai_overview: true });
 
@@ -116,6 +116,13 @@ export function suggestions(rows, { site }) {
   return [...miss.values()].map((m) => ({ question: m.question, engines: [...new Set(m.engines)], citedInstead: [...m.sites.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([s]) => s),
     do: `Give ${site ?? "your site"} a page that answers "${m.question}" in its first lines, with your name, the facts and their sources (Create SEO pages makes it), and FAQ markup; the sites cited instead show what the assistants read.` }));
 }
+/** RR-493 AEO-03 + AEO-08 · every site the assistants cited: in how many answers, for how many questions, and for how many of them without you */
+export function citedSites(rows, { domain = null, max = 40 } = {}) {
+  const ok = rows.filter(wasRead), m = new Map(); for (const r of ok) for (const s of new Set([...(r.otherSites ?? []), ...(r.cited && domain ? [domain] : [])])) { const x = m.get(s) ?? { site: s, answers: 0, questions: new Set(), without: new Set(), mine: s === domain }; x.answers++; x.questions.add(r.question); if (!r.mentioned) x.without.add(r.question); m.set(s, x); }
+  return [...m.values()].map((x) => ({ site: x.site, mine: x.mine, answers: x.answers, share: pct(x.answers, ok.length), questions: x.questions.size, without: x.without.size })).sort((a, b) => b.answers - a.answers || b.without - a.without).slice(0, max);
+}
+/** the questions to win first: asked by most assistants without you, most of their sites the same few (a page there helps most) */
+export const orderOf = (list) => list.map((g) => ({ ...g, weight: g.engines.length * 2 + (g.citedInstead.length ? 1 : 0) })).sort((a, b) => b.weight - a.weight);
 /** the trend: one point per run */
 export const trendOf = (runs) => (runs ?? []).map((r) => ({ on: r.on, score: r.score, engines: r.engines?.map((e) => ({ engine: e.engine, score: e.score })) ?? [] }));
 /** questions: the client's own list first, then the product's real searches and questions (never made up); brand questions added */

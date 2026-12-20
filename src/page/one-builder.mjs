@@ -44,8 +44,10 @@ export function buildGuides({ guides, keyFacts, rates, quotationOf, design, stam
 }
 
 /** The page as it would go live: its noindex line made a canonical link to its own address, its test stamps taken out (as publish-page does). */
-export const asPublished = (html, url) => { const thin = String(html).includes(THIN_MARK); return String(html).replace(THIN_MARK, "").replace(/<meta name="robots" content="noindex, nofollow">/, `<link rel="canonical" href="${url}">${thin ? THIN_ROBOTS : ""}`).replace(/<p class="stamp">[\s\S]*?<\/p>\n?/g, ""); };
+export const asPublished = (html, url) => { const thin = String(html).includes(THIN_MARK); return String(html).replace(THIN_MARK, "").replace(COPY_MARK, "").replace(/<meta name="robots" content="noindex, nofollow">/, `<link rel="canonical" href="${url}">${thin ? THIN_ROBOTS : ""}`).replace(/<p class="stamp">[\s\S]*?<\/p>\n?/g, ""); };
 /* 🔴 RR-378 item 2 (owner: a page that needs more answers is not in Google yet): its draft carries THIN_MARK; published, it says noindex,follow (visitors still read it, its links are still followed) and the site leaves it out of its sitemap. The next build with enough real answers has no mark, and the page goes to Google by itself on its next publish */
+/* RR-493: a near-copy of another page of the set: for visitors, not for Google. It goes with THIN_MARK; unlike a page with few answers it is not taken back when the count is reached */
+export const COPY_MARK = '<meta name="av-copy" content="near-copy of another page">';
 export const THIN_MARK = '<meta name="av-thin" content="needs more answers">', THIN_ROBOTS = '<meta name="robots" content="noindex,follow">';
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

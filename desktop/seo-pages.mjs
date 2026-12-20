@@ -14,7 +14,7 @@
  */
 import { recleanCoverage, coversByMeaning } from "./coverage.mjs"; // RR-359: only real subtopics, covered by meaning
 import { COUNTRIES as WORLD_COUNTRIES } from "./world.mjs";
-import { planNewPages, buildNewPages, gateInput, THIN_MARK, asPublished } from "../src/page/one-builder.mjs";
+import { planNewPages, buildNewPages, gateInput, THIN_MARK, COPY_MARK, asPublished } from "../src/page/one-builder.mjs";
 import { pageFaults, setFaults } from "./page-law.mjs"; // RR-378b: the Q&A law's publish gate
 import { allGates, GATES } from "../src/page/page-gates.mjs";
 import { linksCheck, MIN_INTERNAL_LINKS } from "../src/page/joined-page.mjs";
@@ -43,7 +43,8 @@ import { goodToRead, topicOf as pageTopicOf, offTopic, ownPart, partsMissing, lo
 import { PEOPLE_WORD, inCountry } from "./recognition.mjs";
 import { pageFaults as ruleFaults } from "./page-rules.mjs"; // RR-493: the generator rules
 import { linkLanguages, languagePath } from "./language-pages.mjs"; // RR-493 PSEO-03
-import { ownShare, ownLine } from "./page-evidence.mjs"; // RR-492 PSEO-02
+import { ownShare, ownLine, nearCopies } from "./page-evidence.mjs"; // RR-492 PSEO-02; RR-493
+import { CF_PROFESSIONS } from "./country-facts.mjs";
 import { duplicationReview, freshness, covers } from "./recipe.mjs"; // RR-356 the recipe
 
 /*
@@ -441,6 +442,9 @@ export function seoPages({ site, searchConsole = null, files = [], youtube = nul
   for (const d of drafts) d.readyAsDraft = d.gates.every((g) => g.pass || g.failing.length === 0);
   /* RR-492 PSEO-02: each new page's own share of text, shown on its row; main.mjs holds back a copy that is not on the site yet (a page already there is never touched) */
   { const fresh = drafts.filter((d) => !d.improve), own = ownShare(fresh); fresh.forEach((d, i) => { d.own = { percent: own[i].percent, like: own[i].like, ok: own[i].ok, line: ownLine(own[i]) }; }); }
+  /* RR-493: of pages that say nearly the same, one is for Google; the others stay for visitors (noindex, follow) and name it. Never removed */
+  { const ready = drafts.filter((d) => !d.improve && d.readyAsDraft && !d.html.includes(THIN_MARK)), rank = (d) => { const i = CF_PROFESSIONS.indexOf(professionIn(d.title ?? "")); return i < 0 ? 99 : i; }, copies = nearCopies(ready.map((d) => ({ url: d.url, html: d.html, rank: rank(d) })));
+    for (const d of ready) { const c = copies.get(d.url); if (!c) continue; d.html = d.html.replace('<meta name="robots" content="noindex, nofollow">', (m) => `${m}${THIN_MARK}${COPY_MARK}`); if (!d.html.includes(COPY_MARK)) continue; d.notInGoogleYet = true; d.nearCopy = { ...c, title: drafts.find((x) => x.url === c.like)?.title ?? c.like }; } }
   /* RR-356 PART B: a planned page the client already has is IMPROVED, never made twice — its row says so, with the existing page */
   /* 🔴 RR-358 (owner's real run: the 11 profession guides showed as NEW pages AND as "improved instead of made twice"; 24 new drafts linked
    * to /oet-for-doctors etc. — addresses that would never exist): a topic decided IMPROVE is the client's EXISTING page — its draft takes

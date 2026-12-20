@@ -3,6 +3,7 @@
  *   factReport(html)            → every sentence with a figure in it, and the source it stands next to (CNT-06)
  *   ownShare(pages)             → how much of each page's text stands on no other page of the set (PSEO-02, the doorway guard)
  */
+import { likeness, NEAR_COPY, MIN_WORDS } from "./site-health.mjs";
 const decode = (s) => String(s ?? "").replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Math.min(Number(d), 0x10ffff))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const strip = (h) => decode(String(h ?? "").replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 export const bodyOf = (html) => (/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? String(html ?? "")).replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, " ");
@@ -42,6 +43,17 @@ export function ownShare(pages, { onSite = () => false } = {}) {
     const own = 1 - top, ok = own >= OWN_MIN || onSite(pages[i].url); out[i] = { url: pages[i].url, own, percent: Math.round(own * 100), like: like === null ? null : pages[like].url, ok };
     if (ok) for (const k of runs[i]) (holders.get(k) ?? holders.set(k, []).get(k)).push(i);
   }
+  return out;
+}
+/**
+ * RR-493 (owner: "the near-copy pages: make them truly unique or merge them; never delete"). The site check calls two pages near-copies when they
+ * share three quarters of their word pairs; pages already on a site passed ownShare. Of each group one page is for Google: the one earliest in a
+ * fixed order (its rank, then its address), so the choice is the same every day. The others stay on the site for visitors, out of search, and
+ * name the page they stand behind. → Map(url → { like, percent })
+ */
+export function nearCopies(pages) {
+  const list = pages.map((p) => { const w = wordsOf(strip(bodyOf(p.html))); return { url: p.url, rank: p.rank ?? 99, n: w.length, pairs: likeness.pairs(w) }; }).filter((p) => p.n >= MIN_WORDS).sort((a, b) => a.rank - b.rank || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)), kept = [], out = new Map();
+  for (const p of list) { let like = null, top = 0; for (const k of kept) { const r = p.n / k.n; if (r < 0.66 || r > 1.5) continue; const v = likeness(p.pairs, k.pairs); if (v > top) { top = v; like = k.url; } } if (top >= NEAR_COPY) out.set(p.url, { like, percent: Math.round(top * 100) }); else kept.push(p); }
   return out;
 }
 export const ownLine = (r) => (r.ok ? `${r.percent}% of its text is its own.` : `Only ${r.percent}% of its text is its own; the rest stands on ${r.like}. At least ${OWN_MIN * 100}% is needed: search engines treat such pages as copies. Add facts that are true only for this page, or leave it out.`);

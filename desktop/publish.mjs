@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve, sep } from "node:path";
-import { asPublished, THIN_MARK } from "../src/page/one-builder.mjs";
+import { asPublished, THIN_MARK, COPY_MARK } from "../src/page/one-builder.mjs";
 import { visibleQa } from "./page-law.mjs";
 import { datesOf } from "./site-scan.mjs"; // RR-386
 import { hideUnfit } from "./answer-fit.mjs"; // RR-387 A1
@@ -33,7 +33,7 @@ export const checkedFeeRows = (html) => (mainOf(html).match(/<details\b[^>]*data
 export const indexCount = (html) => realQa(html) + checkedFeeRows(html);
 /* only a Q&A or fee page is counted (Q&A LAW 6); a page with neither (an article, a client's own page) goes out as it was made. Below 6 → noindex;
  * a fee page that reaches 6 with its checked fee rows is indexed even when its draft was marked "needs more answers" */
-export const asPublishedGuarded = (html, url) => { const fees = checkedFeeRows(html), counted = visibleQa(html).length > 0 || fees > 0, n = indexCount(html); let h = oldestLastChecked(hideUnfit(html)); /* RR-387 A1: an answer judged "does not answer its question" is not shown */ if (counted && n < REAL_QA_MIN) h = asNoindex(h); else if (fees && n >= REAL_QA_MIN && h.includes(THIN_MARK)) h = h.replace(THIN_MARK, ""); return asPublished(h, url); };
+export const asPublishedGuarded = (html, url) => { const fees = checkedFeeRows(html), counted = visibleQa(html).length > 0 || fees > 0, n = indexCount(html); let h = oldestLastChecked(hideUnfit(html)); /* RR-387 A1: an answer judged "does not answer its question" is not shown */ if (counted && n < REAL_QA_MIN) h = asNoindex(h); else if (fees && n >= REAL_QA_MIN && h.includes(THIN_MARK) && !h.includes(COPY_MARK)) h = h.replace(THIN_MARK, ""); return asPublished(h, url); };
 
 export const TARGETS = Object.freeze([
   Object.freeze({ id: "wordpress", label: "WordPress", chooseIf: "your site is built with WordPress (you sign in at your-site/wp-admin).", needs: "your site's address, your WordPress user name, and an application password (WordPress → Users → Profile → Application Passwords → Add new).", keyName: "WORDPRESS_APP_PASSWORD" }),

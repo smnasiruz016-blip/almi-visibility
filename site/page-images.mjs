@@ -54,7 +54,7 @@ export const IMG = Object.freeze({
     { icon: "search", title: "1. Check your site", lines: ["Score, links, security", "and what to fix first"] },
     { icon: "bars", title: "2. Real demand", lines: ["What people want to know", "and the questions they ask"] },
     { icon: "doc", title: "3. Pages that answer", lines: ["Plans and drafts,", "every fact with a source"] },
-    { icon: "trend", title: "4. Get found", lines: ["Rank higher on Google,", "get cited in AI answers"] }] }),
+    { icon: "trend", title: "4. Get found", lines: ["Pages made for Google", "and for AI answers"] }] }),
   home: flowImage({ id: "img-home", label: "From your website to being found: your site today, what people search, pages that answer", title: "From your website to being found", foot: "Free score first · No card needed · Plans from $30 a month", steps: [
     { icon: "screen", title: "Your site today", lines: ["What search engines", "and AI assistants can read"] },
     { icon: "question", title: "What people search", lines: ["The real questions", "people want answered"] },

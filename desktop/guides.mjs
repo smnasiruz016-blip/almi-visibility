@@ -182,6 +182,57 @@ export const HELP_GUIDES = Object.freeze({
     "Press Score my page for a page that is live, or paste your text and press Score my draft. Each line that fails says what to change.",
     "Change it and press again: the new score is shown next to the old one. It is Visibility's own score, not Google's, and it promises no position.",
   ] },
+  /* RR-493 */
+  "seo-words": { title: "Keyword research: what people search, in any country", for: "Finding the words to write for, in the language people there really use. It uses your own DataForSEO account (Settings → Search results data), inside your caps.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → Keyword research. Type one word or phrase as people there type it, and the country (2 letters). The language is that country's main one; type another if you need it.",
+    "Press Find words. Searches a month and ad prices are Google's estimates; difficulty is DataForSEO's estimate, 0 easy to 100 hard.",
+    "Type questions (or a purpose, or a word) in Show only, and press Show only these. Press Download this list to open it in Excel or Sheets.",
+    "Type one word and press Look at one word closely: the first page of Google there, the boxes Google shows (an AI Overview, People also ask, videos), and the year month by month.",
+    "Paste your own words, one per line, and press Group my words: the words Google answers with the same pages belong on one page of yours.",
+  ] },
+  "seo-gap": { title: "Competitor words: what they are found for and you are not", for: "Two to five competitors' websites and yours. It uses your own DataForSEO account, inside your caps.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → Competitor words. Type your competitors' websites with a comma between, and the country.",
+    "Press Find the gap. Words several competitors share stand first: they are the safest to write for. Press Download this list to keep it.",
+    "Press Put websites side by side for up to ten of them, or Show its best pages and words for one. Visits are estimates, places are what was last seen on Google.",
+  ] },
+  "seo-plan": { title: "Content plan, and many pages at once", for: "Nothing is published from here. Every file is a draft in your folder.", steps: [
+    "Find words in Keyword research first. Then press Make the plan: main pages, the pages that support each, and a date for each page in the next 30 days.",
+    "For many pages from one table: choose your CSV file, write the page text with your column names in {{double brackets}}, give the address they stand under, and press Make the pages from my table. Each row needs facts of its own.",
+    "For drafts: paste up to 20 searches and press Write a draft for each search. Read and correct each one before you use it.",
+    "Before you publish any text, paste it and press Check this text for copies.",
+  ] },
+  "seo-aiwatch": { title: "AI visitors, and what AI says about you", for: "Your website and your brand. Log and analytics files are read on this computer and are not sent anywhere; visitors' addresses are not kept.", steps: [
+    "Server log: ask your host for the access log, or export it (Vercel, Cloudflare, Netlify). Choose the file and press Read my server log to see which AI programs read which pages, and who was sent by an assistant.",
+    "Google Analytics: open Reports → Acquisition → Traffic acquisition, choose Session source / medium, export the CSV, choose the file here and press Read my Analytics file.",
+    "Press Check what AI says about me after you have asked the assistants in AI search visibility. Each statement is shown with its exact words, beside your own sentence when they differ.",
+    "Forum threads: type the subject and the country. Read the thread and its rules first; keep the line that says who you are.",
+  ] },
+  "seo-report": { title: "Your report as a PDF", for: "Every number the app holds, with its source and day. The file stays on this computer until you send it.", steps: [
+    "Type the name to show, choose a colour and your logo, then press Make the PDF. Reports made for clients can carry your name instead of ours.",
+    "Press Write the summary with my AI for a few plain sentences. A sentence with a number that is not in the report is taken out.",
+    "Press Save the numbers for Sheets or Excel, then in Google Sheets choose File → Import → Upload.",
+    "Press Make one every week to get a new PDF each week while the app is open. It shows what changed since the one before.",
+  ] },
+  "seo-social": { title: "Social networks: captions, weekly report, hashtags, link page, posting plan", for: "Your own files and YouTube's free API. Nothing is posted for you, and no TikTok, Instagram, Facebook, Pinterest or LinkedIn page is read.", steps: [
+    "Paste your captions and profile text with the words people search for, then press Check captions and profile.",
+    "For the weekly report, export your posts from each network (TikTok Studio, Meta Business Suite, YouTube Studio, Pinterest, LinkedIn: Analytics → Export), choose the file, say which network and account it is, and press Read my network's file. Do it once for each account.",
+    "Press Make my link page to get links.html for your own site, then put that address in your profiles. Give your site's access log later to count the clicks.",
+    "Posting plan: a CSV with the columns date, time, network, text (and link, repeat). Each post waits until a person writes their name and presses Approve. On its day it is shown ready to copy; after posting, press I posted these.",
+  ] },
+  "seo-site": { title: "Your site over time, redirects, spelling and your own columns", for: "Your website. Everything here is read from your own pages; nothing on your site is changed.", steps: [
+    "Press Check my site on your product first. Each check is kept, so the next one can be compared with it: open your product → Every kind of SEO → More kinds of SEO → Your site over time, and press Compare my last two checks.",
+    "Press Make redirect rules to see addresses that no longer open and the page that fits each. Check each one, then copy the rules for your host: Vercel, Netlify, Apache or Shopify.",
+    "To make a table from your pages, write one column per line, for example: Price: .price. Then press Read my columns.",
+    "Press Check spelling, or Write titles and descriptions, to let your AI read your pages. Read each line before you use it.",
+  ] },
+  "seo-tube": { title: "YouTube research: ideas, a score before you post, your places", for: "A channel, or one video. It uses your own free YouTube key (your product → YouTube shows how to get it). Nothing is posted or changed on YouTube.", steps: [
+    "Open your product → Every kind of SEO → More kinds of SEO → YouTube research. Type a subject and the country, and press Find ideas. Views are counted on the videos YouTube returned; YouTube does not publish how often a word is searched.",
+    "Type the search your video is for, its title, description and tags, and press Score my draft. Each missing point says what to change and how much it is worth.",
+    "Press Write a better version: your AI rewrites it from your draft only. It is shown only when it scores higher. Read it, then copy it into YouTube Studio.",
+    "Press Draw thumbnails for three pictures with two to six big words; click one to save it. Press Check a thumbnail to have your AI look at one that is already on YouTube.",
+    "Give the words to follow and press Read my places: the place of your videos in what YouTube returns. It is read again once a week while the app is open.",
+    "Give other channels and press Read other channels: how often they post, what their videos usually get, and the videos that did at least three times better.",
+  ] },
   /* 🔴 RR-381: one guide per kind of SEO of wave 2 (each job screen links "How this works") */
   "seo-reviews": { title: "Reviews and reputation: one score from every source", for: "Google, Trustpilot, Tripadvisor, the app stores and reviews you paste (Facebook, others). Visibility never changes, hides or posts a review.", steps: [
     "Open your product → Every kind of SEO → More kinds of SEO → Reviews and reputation. Fill in your business name and city (to find your Google listing), and your Trustpilot or Tripadvisor page if you have one.",

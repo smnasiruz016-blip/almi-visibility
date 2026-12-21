@@ -316,7 +316,7 @@ test("A · WRITE BETTER WITH AI for the website: a fact sheet per page; WRITTEN 
   assert.equal(judgeWeb({ text: "Practise the OET for healthcare with honest AI feedback, in all four sub-tests and for every profession." }, material, "meta description").state, "FORM", "a description under 110 characters");
   assert.equal(judgeWeb({ text: "The OET for 12 healthcare professions: honest scoring on the real scale, all four sub-tests and simple, honest pricing, explained for you." }, material, "meta description").state, "CLEAN");
   assert.match(judgeWeb({ text: "The OET for 13 healthcare professions: honest scoring on the real scale, all four sub-tests and simple, honest pricing, explained for you." }, material, "meta description").check[0], /^Check: 13/);
-  assert.match((await writeWebWithAI({ provider: "openai", key: "k", kind: "title", material, siteName: "x" })).why, /Anthropic \(Claude\) key/);
+  assert.match((await writeWebWithAI({ provider: "openai", key: "k", kind: "title", material, siteName: "x" })).why, /a Claude or ChatGPT key/);
   /* a new page's opening answer from the official facts only */
   const np = webMaterial({ kind: "new page", page: null, siteName: "AlmiOET", origin: SITE.origin, question: "Is OET accepted in Ireland?", official: [{ text: "Medical Council of Ireland names OET on its own page.", body: "Medical Council of Ireland", readOn: ON }] });
   assert.match(np, /OFFICIAL FACTS \(read by Visibility on each body's own page/);

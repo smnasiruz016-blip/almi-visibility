@@ -9,7 +9,8 @@
  * curve); the AI (Sonnet) writes a better title and description from the page's own words (no guarantee, no number the page does not hold);
  * the client marks "changed on <day>" and Visibility compares the 28 days before with the 28 days after.
  */
-export const RANK = Object.freeze({ depth: 30, worstTask: 0.003 /* standard queue, depth 30 — counted high; DataForSEO's own price is booked */, perRun: 40, google: "/serp/google/organic", bing: "/serp/bing/organic" });
+import { realHost, googlesLink } from "./serp.mjs";
+export const RANK = Object.freeze({ depth: 30, worstTask: 0.003 /* standard queue, depth 30 — counted high; DataForSEO's own price is booked */, perRun: 100 /* RR-493: fifty words in two countries */, google: "/serp/google/organic", bing: "/serp/bing/organic" });
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; } };
 const COUNTRY = Object.freeze({ us: "United States", gb: "United Kingdom", uk: "United Kingdom", au: "Australia", ca: "Canada", nz: "New Zealand", ie: "Ireland", in: "India", pk: "Pakistan", ae: "United Arab Emirates", sa: "Saudi Arabia", ng: "Nigeria", ph: "Philippines", za: "South Africa", sg: "Singapore", my: "Malaysia", de: "Germany", fr: "France", es: "Spain", it: "Italy", nl: "Netherlands", ke: "Kenya", gh: "Ghana", eg: "Egypt", qa: "Qatar", kw: "Kuwait", om: "Oman", bd: "Bangladesh", lk: "Sri Lanka", np: "Nepal" });
@@ -35,15 +36,31 @@ export function scPositions(rows, chosen) {
 /** DataForSEO organic result (Google or Bing) → { rank, url, above:[domains] } for the client's domain */
 export function serpPosition(result, domain) {
   const items = (result ?? []).flatMap((r) => r?.items ?? []).filter((x) => x?.type === "organic" && x.url);
-  const mine = items.find((x) => hostOf(x.url) === domain || hostOf(x.url)?.endsWith(`.${domain}`));
-  return { rank: mine?.rank_group ?? null, url: mine?.url ?? null, above: items.filter((x) => !mine || x.rank_group < mine.rank_group).slice(0, 5).map((x) => hostOf(x.url)) };
+  const site = (x) => realHost(x); /* RR-493: Google's redirect link: the site stands in the result's breadcrumb */
+  const mine = items.find((x) => site(x) === domain || site(x)?.endsWith(`.${domain}`));
+  return { rank: mine?.rank_group ?? null, url: mine ? (googlesLink(mine.url) ? site(mine) : mine.url) : null, above: items.filter((x) => !mine || x.rank_group < mine.rank_group).slice(0, 5).map((x) => site(x) ?? (clean(x.website_name) || "a site Google did not name")), first: items.filter((x) => x.rank_group <= 10).map((x) => site(x) ?? "") };
 }
 export const serpTask = (keyword, country, language = "en", device = "desktop") => ({ keyword, location_name: countryName(country), language_code: language, depth: RANK.depth, priority: 1, ...(device === "mobile" ? { device: "mobile", os: "android" } : {}) });
 /** RR-492 RNK-02: is there an AI Overview above the results, and does it cite the client? */
-export function aiOverviewFor(result, domain) {
+export function aiOverviewFor(result, domain, names = []) {
   const ai = (result ?? []).flatMap((r) => r?.items ?? []).filter((x) => x?.type === "ai_overview"); if (!ai.length) return "no";
   const urls = new Set(); const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") { if (typeof o.url === "string") urls.add(o.url); Object.values(o).forEach(walk); } }; walk(ai);
+  /* RR-493 (live: 224 of 239 sources were Google's redirect): then the source's own name is what Google shows; it must be the client's whole name or domain */
+  const said = []; const sources = (o) => { if (Array.isArray(o)) o.forEach(sources); else if (o && typeof o === "object") { if (o.type === "ai_overview_reference" && googlesLink(o.url)) said.push(clean(o.source).toLowerCase()); Object.values(o).forEach(sources); } }; sources(ai);
+  if ([domain, ...names].filter(Boolean).some((n) => said.includes(clean(n).toLowerCase()))) return "yes, and it cites you";
   return domain && [...urls].some((u) => { const h = hostOf(u); return h === domain || h?.endsWith(`.${domain}`); }) ? "yes, and it cites you" : "yes, without you";
+}
+/** RNK-03 · the usual share of clicks by place on Google's first page (Advanced Web Ranking and others differ by a few points): an estimate, said so on the screen */
+export const CLICKS_AT = Object.freeze([28, 15, 11, 8, 7, 5, 4, 3, 3, 2]);
+export function shareOfResults(h, sites) {
+  const pts = (h?.points ?? []).filter((p) => p.first?.length && p.engine === "Google"), on = pts.at(-1)?.on, last = pts.filter((p) => p.on === on), own = sites.filter(Boolean); if (!last.length || !own.length) return null;
+  const is = (host, s) => host === s || host.endsWith(`.${s}`), all = last.length * CLICKS_AT.reduce((a, b) => a + b, 0);
+  return { on, words: last.length, rows: own.map((site) => ({ site, share: Math.round((1000 * last.reduce((t, p) => t + p.first.reduce((s, host, i) => s + (is(host, site) ? CLICKS_AT[i] ?? 0 : 0), 0), 0)) / all) / 10, found: last.filter((p) => p.first.some((host) => is(host, site))).length })).sort((a, b) => b.share - a.share) };
+}
+/** RNK-04 · five places or more lost since the reading before (out of the first 30 counts as place 31) */
+export function rankDrops(h, by = 5) {
+  const series = new Map(); for (const p of h?.points ?? []) { const k = `${p.key}|${p.engine}`; series.set(k, [...(series.get(k) ?? []), p]); }
+  return [...series.values()].map((ps) => [ps.at(-2), ps.at(-1)]).filter(([a, b]) => a?.rank && (b.rank ?? 31) - a.rank >= by).map(([a, b]) => ({ keyword: b.keyword, country: b.country, engine: b.engine, was: a.rank, rank: b.rank ?? null, on: b.on, url: b.url ?? a.url ?? null }));
 }
 /** keep a measurement: history.points [{ key, keyword, country, engine, on, rank, url, source }] (one per key, engine and day) */
 export function keepPoint(history, p) {

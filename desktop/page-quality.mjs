@@ -57,6 +57,7 @@ export function brokenCard(value) {
   const v = String(value ?? "").replace(/\s+/g, " ").trim();
   if (v.length < 3) return "it is empty";
   if (/(?:\b(?:to|and|or|of|from|in|for|the|a|an|with|by|at)|[,:;–—-])$/i.test(v)) return `"${v}" is cut off`;
+  if (/^(?:excluding|except(?: for)?|including|unless|without|not including|depending on)\b/i.test(v)) return `"${v}" is only a condition, the fact itself is missing`; /* RR-493: "excluding Quebec" stood as the whole answer to what study in Canada costs */
   if (/^[\d.,\s%+\-–()]+$/.test(v)) return `"${v}" is a number without its meaning`;
   const m = MONEY.exec(v); if (m && Number(m[1].replace(/,/g, "")) < 10) return `"${v}" is a cut piece of a longer figure`;
   const nums = (v.match(/\d[\d,.]*/g) ?? []).map((n) => n.replace(/[,.]+$/, ""));

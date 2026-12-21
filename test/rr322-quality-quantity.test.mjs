@@ -90,7 +90,8 @@ test("A3 · AED and QAR by the official peg (its central bank, its source); PKR 
 
 test("A4 · the browser list: client-started, a notice first, ≤ 30 a day, ≥ 20 s apart; a refused file keeps nothing; OET's list rows → the list's shape", () => {
   const bl = browserList({ regulators: [{ url: "https://ecfmg.example/english", body: "ECFMG", listId: "e1", why: "403" }], rates: [{ url: "https://sbp.example/", label: "SBP", currency: "PKR", why: "403" }], listPage: "https://oet.example/who", listOn: "2026-06-27", formats: [{ family: "topic", query: "oet fees" }] });
-  assert.deepEqual(bl.items.map((x) => x.kind), ["oet-list", "rate", "regulator", "format"]);
+  assert.deepEqual(bl.items.map((x) => x.kind), ["oet-list", "rate", "regulator"], "RR-493 GRD-06: no Google result page unless the client turned it on"); assert.ok(!bl.items.some((x) => /google\./.test(x.url ?? "")));
+  assert.equal(browserList({ regulators: [], rates: [], listPage: null, formats: [{ family: "topic", query: "oet fees" }], googlePages: true }).items[0].kind, "format");
   const ins = browserInstruction(bl.items); assert.match(ins, /STOP at once/); assert.match(ins, /never sign in/i); assert.doesNotMatch(ins, /\bJSON\b/);
   const good = { source: BROWSER.source, date: ON, startedBy: { who: "CLIENT", record: "I asked it" }, notice: { text: "starting", givenAt: `${ON}T10:00:00Z` }, pages: [{ url: "https://ecfmg.example/english", readAt: `${ON}T10:01:00Z`, text: "OET Listening B ..." }, { url: "https://elsewhere.example/", readAt: `${ON}T10:02:00Z`, text: "x" }] };
   const t = takeBrowserReads(good, bl.items); assert.equal(t.ok, true); assert.equal(t.pages.length, 1); assert.deepEqual(t.notOnList, ["https://elsewhere.example/"]);

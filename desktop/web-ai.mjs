@@ -10,6 +10,7 @@
  *   · WRITTEN, NOT LIFTED: a description says what the reader gets on that page, in complete sentences, within its length — never cut.
  * The key comes from Windows' secure store and goes only to the provider's own address.
  */
+import { titleHolds } from "./language-pages.mjs"; // RR-493
 import { AI } from "./ai-write.mjs";
 import { numbersIn, wordsIn, PRICE_IN_TEXT, COMMON_WORDS } from "./ai-write.mjs";
 import { placesIn } from "./youtube-niche.mjs";
@@ -77,12 +78,12 @@ async function ask({ key, kind, siteName, material, recheck = null, fetchImpl, b
   if (body?.stop_reason === "refusal") return { fail: "Your AI declined to write this — the ready options stay.", usage };
   try { return { options: JSON.parse((body?.content ?? []).find((b) => b?.type === "text")?.text)?.options ?? [], usage }; } catch { return { fail: "Your AI's answer could not be read — the ready options stay.", usage }; }
 }
-const sum = (us) => (us.length ? { input: us.reduce((n, u) => n + (u.input ?? 0), 0), output: us.reduce((n, u) => n + (u.output ?? 0), 0) } : null);
+const sum = (us) => (us.length ? { input: us.reduce((n, u) => n + (u.input ?? 0), 0), output: us.reduce((n, u) => n + (u.output ?? 0), 0), model: us.at(-1).model } : null);
 
 /** Three options for one website item, by the client's own AI, judged by the truth guard; the templates stay when none is clean. */
 export async function writeWebWithAI({ provider, key, kind, material, siteName, fetchImpl = fetch, base = AI.origin }) {
   if (!KINDS[kind]) return { ok: false, why: "Visibility does not write that with AI." };
-  if (provider !== "anthropic") return { ok: false, why: "AI writing works with an Anthropic (Claude) key in this version — your connected AI is another one. The ready options stay." };
+  if (provider !== "anthropic") return { ok: false, why: "AI writing works with a Claude or ChatGPT key — your connected AI is another one. The ready options stay." };
   if (!key) return { ok: false, why: "Connect your AI key first (Settings → Your AI connection)." };
   const usages = [];
   const first = await ask({ key, kind, siteName, material, fetchImpl, base }); if (first.usage) usages.push(first.usage);
@@ -101,7 +102,7 @@ export async function writeWebWithAI({ provider, key, kind, material, siteName, 
   /* RR-317 A, for the website: an invention is never shown; with none left, the ready options (from the client's own pages) stay */
   if (!kept.length) return { ok: false, fallback: true, outcome, why: hiddenOnes.length ? `Your AI's options named something that is not on this page or in its official sources${example ? ` (e.g. ${example})` : ""} — the ready options here are from your own pages.` : "Your AI's options could not be used — the ready options here are from your own pages.", dropped: hiddenOnes.map((j) => ({ text: j.text, why: j.why })), usages, usage: sum(usages) };
   return { ok: true, outcome, dropped: hiddenOnes.map((j) => ({ text: j.text, why: j.why })), usages, usage: sum(usages),
-    options: kept.map((j, i) => ({ n: i + 1, text: j.text, characters: j.text.length, check: j.check, byAI: true, basedOn: [`Written with your AI (Claude, ${AI.model}) from this page's own words${/OFFICIAL FACTS/.test(material) ? " and the official pages Visibility read" : ""} — checked: no place, person, organisation, price or claim outside them`, ...(j.facts ?? []).slice(0, 3).map((x) => `fact: ${x.fact} — from "${x.quote}"`)] })) };
+    options: kept.map((j, i) => ({ n: i + 1, text: j.text, characters: j.text.length, check: j.check, byAI: true, basedOn: [`Written with your AI (${usages.at(-1)?.model ?? AI.model}) from this page's own words${/OFFICIAL FACTS/.test(material) ? " and the official pages Visibility read" : ""} — checked: no place, person, organisation, price or claim outside them`, ...(j.facts ?? []).slice(0, 3).map((x) => `fact: ${x.fact} — from "${x.quote}"`)] })) };
 }
 
 /**
@@ -109,7 +110,7 @@ export async function writeWebWithAI({ provider, key, kind, material, siteName, 
  * itself (desktop/official.mjs) and keeps only what the page shows. An address the AI gives is a lead, never a source.
  */
 export async function suggestOfficialPages({ provider, key, subject, items, professions = [], fetchImpl = fetch, base = AI.origin }) {
-  if (provider !== "anthropic" || !key) return { ok: false, why: "Finding official pages with AI needs an Anthropic (Claude) key (Settings → Your AI connection). You can also paste the pages yourself." };
+  if (provider !== "anthropic" || !key) return { ok: false, why: "Finding official pages with AI needs a Claude or ChatGPT key (Settings → Your AI connection). You can also paste the pages yourself." };
   const schema = { type: "object", additionalProperties: false, required: ["pages"], properties: { pages: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "body", "url"], properties: { item: { type: "string" }, body: { type: "string" }, url: { type: "string" } } } } } };
   let r;
   try { r = await fetchImpl(`${base}${AI.path}`, { method: "POST", signal: AbortSignal.timeout(180000), headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": AI.version }, body: JSON.stringify({ model: AI.model, max_tokens: 6000, system: professions.length ? `For each item (a country), find the OFFICIAL page of each health regulator that registers one of these professions — ${professions.join(", ")} — where it states its English-language requirement for ${subject}: the regulator's own website only, never a test-prep, agency or news site. One page per regulator, at most ${Math.min(12, professions.length)} per item. Only addresses you found in your search.` : `For each item, find the OFFICIAL page of each body (a regulator, a government office) that states its English-language requirement for ${subject} — the body's own website only, never a test-prep, agency or news site. Give at most 3 bodies per item. Only addresses you found in your search.`, tools: [{ type: "web_search_20260209", name: "web_search", max_uses: Math.min(professions.length ? 30 : 10, items.length * (professions.length ? 4 : 2)) }], messages: [{ role: "user", content: `Subject: ${subject}\nItems: ${items.join(", ")}` }], output_config: { format: { type: "json_schema", schema } } }) }); }
@@ -198,16 +199,17 @@ export async function explainPagesAI({ provider, key, subject, pages, fetchImpl 
   for (const x of out.data?.pages ?? []) { const p = byTitle.get(x.title); if (!p) continue; const k = (s) => keepSourcedNumbers(s, p.facts ?? []); result[x.title] = { answer: k(x.answer), points: (x.points ?? []).map(k).filter(Boolean).slice(0, 8), steps: (x.steps ?? []).map(k).filter(Boolean).slice(0, 5), checklist: (x.checklist ?? []).map(k).filter(Boolean).slice(0, 6), tip: k(x.tip) || null, by: "your AI (explanation; facts from their sources)" }; }
   return { ok: true, usage: out.usage, pages: result };
 }
-const TRANSLATE_SCHEMA = { type: "object", additionalProperties: false, required: ["pages"], properties: { pages: { type: "array", items: { type: "object", additionalProperties: false, required: ["base", "title", "answer", "steps", "checklist", "tip"], properties: { base: { type: "string" }, title: { type: "string" }, answer: { type: "string" }, steps: { type: "array", items: { type: "string" } }, checklist: { type: "array", items: { type: "string" } }, tip: { type: "string" } } } } } };
+const TRANSLATE_SCHEMA = { type: "object", additionalProperties: false, required: ["pages"], properties: { pages: { type: "array", items: { type: "object", additionalProperties: false, required: ["base", "search", "title", "answer", "steps", "checklist", "tip"], properties: { base: { type: "string" }, search: { type: "string" }, title: { type: "string" }, answer: { type: "string" }, steps: { type: "array", items: { type: "string" } }, checklist: { type: "array", items: { type: "string" } }, tip: { type: "string" } } } } } };
 /** the strongest pages in another language: the same answer, steps, checklist and tip — every number exactly as in the page */
-export async function translatePagesAI({ provider, key, lang, langName, pages, fetchImpl = fetch, base = AI.origin }) {
+export async function translatePagesAI({ provider, key, lang, langName, words = [], pages, fetchImpl = fetch, base = AI.origin }) {
   if (provider !== "anthropic" || !key) return { ok: false, why: "Connect your AI to make pages in other languages." };
-  const user = pages.map((p) => `BASE: ${p.title}\nANSWER: ${p.content.answer}\nSTEPS: ${(p.content.steps ?? []).join(" | ")}\nCHECKLIST: ${(p.content.checklist ?? []).join(" | ")}\nTIP: ${p.content.tip ?? ""}`).join("\n\n");
-  const out = await askJSON({ key, schema: TRANSLATE_SCHEMA, fetchImpl, base, maxTokens: 8000, system: `Write each page in ${langName}, as people in that language search and speak — natural, not word for word. Keep every number, grade, name and date exactly as it is. "title" is the page's title in ${langName}, in the words people search. Copy BASE unchanged.`, user });
+  if (!words.length) return { ok: false, noWords: true, why: `No search in ${langName} is known for this subject, so no page is made in it.` };
+  const user = `SEARCHES PEOPLE TYPE IN ${langName.toUpperCase()}, most searched first:\n${words.map((w) => `- ${w.text}`).join("\n")}\n\n` + pages.map((p) => `BASE: ${p.title}\nANSWER: ${p.content.answer}\nSTEPS: ${(p.content.steps ?? []).join(" | ")}\nCHECKLIST: ${(p.content.checklist ?? []).join(" | ")}\nTIP: ${p.content.tip ?? ""}`).join("\n\n");
+  const out = await askJSON({ key, schema: TRANSLATE_SCHEMA, fetchImpl, base, maxTokens: 8000, system: `Write each page in ${langName}, as people in that language search and speak — natural, not word for word. Keep every number, grade, name and date exactly as it is. "search": the ONE search from the list that this page answers best, copied exactly, a different one for each page; empty when none fits. "title": the page's title in ${langName}, holding every word of that search. Use the search's words in the answer too. Copy BASE unchanged.`, user });
   if (!out.ok) return out;
-  const byTitle = new Map(pages.map((p) => [p.title, p])), result = {};
-  for (const x of out.data?.pages ?? []) { const p = byTitle.get(x.base); if (!p) continue; const facts = [p.content.answer, ...(p.content.steps ?? []), ...(p.content.checklist ?? []), p.content.tip ?? ""]; const k = (s) => keepSourcedNumbers(s, facts); result[`${lang}|${x.base}`] = { title: String(x.title).slice(0, 90), content: { answer: k(x.answer), steps: (x.steps ?? []).map(k).filter(Boolean), checklist: (x.checklist ?? []).map(k).filter(Boolean), tip: k(x.tip) || null, by: `your AI (in ${langName}; every number as in the English page)` } }; }
-  return { ok: true, usage: out.usage, pages: result };
+  const byTitle = new Map(pages.map((p) => [p.title, p])), result = {}, refused = [], used = new Set();
+  for (const x of out.data?.pages ?? []) { const p = byTitle.get(x.base); if (!p) continue; /* RR-493 PSEO-04 */ const w = words.find((y) => y.text.toLowerCase() === String(x.search ?? "").trim().toLowerCase()); if (!w || used.has(w.text) || !titleHolds(x.title, w.text)) { refused.push({ base: x.base, why: !w ? `no search people type in ${langName} fits it` : used.has(w.text) ? `"${w.text}" already has its page` : `its title does not hold "${w.text}"` }); continue; } used.add(w.text); const facts = [p.content.answer, ...(p.content.steps ?? []), ...(p.content.checklist ?? []), p.content.tip ?? ""]; const k = (s) => keepSourcedNumbers(s, facts); result[`${lang}|${x.base}`] = { title: String(x.title).slice(0, 90), search: { text: w.text, monthly: w.monthly ?? null, from: w.from ?? null, on: w.on ?? null }, content: { answer: k(x.answer), steps: (x.steps ?? []).map(k).filter(Boolean), checklist: (x.checklist ?? []).map(k).filter(Boolean), tip: k(x.tip) || null, by: `your AI (in ${langName}; every number as in the English page)` } }; }
+  return { ok: true, usage: out.usage, pages: result, refused };
 }
 /* RR-323 · ORIGINAL practice samples (desktop/samples.mjs checks each one). Every field present (empty when not this sub-test's) — the
  * structured-output schema accepts no optional field */

@@ -19,6 +19,9 @@ export const PRICES = Object.freeze({
   "claude-opus-5-5": Object.freeze({ inPerMillion: 4, outPerMillion: 20, source: "Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing)", read: "2026-10-22" }),
   /* 🔴 RR-374b: extraction runs on Sonnet. A model with no price here counts as $0, and the month's limit would never see it */
   "claude-sonnet-5-5": Object.freeze({ inPerMillion: 2, outPerMillion: 10, source: "Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing)", read: "2026-11-05" }),
+  /* RR-493: the client's own ChatGPT key writes too (desktop/ai-bridge.mjs) */
+  "gpt-6.1-terra": Object.freeze({ inPerMillion: 1, outPerMillion: 5, source: "OpenAI's pricing page (developers.openai.com/api/docs/pricing)", read: "2026-12-20" }),
+  "gpt-6-luna": Object.freeze({ inPerMillion: 1, outPerMillion: 5, source: "counted at gpt-6.1-terra's price, so never less than it costs", read: "2026-12-20" }),
 });
 export const PRICE = Object.freeze({ model: AI.model, ...PRICES[AI.model] }); // the model Visibility asks for
 export const DEFAULT_CAP_USD = 10;

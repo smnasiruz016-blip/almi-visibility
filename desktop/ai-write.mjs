@@ -197,7 +197,7 @@ function judge(raw, material) {
  *     a yellow note; only a clear invention is hidden, in that option alone. At most one retry per video; every request counts in the cost.
  */
 export async function writeWithAI({ provider, key, video, ctx, fetchImpl = fetch, base = AI.origin }) {
-  if (provider !== "anthropic") return { ok: false, why: "AI writing works with an Anthropic (Claude) key in this version — your connected AI is another one. The ready options above are written by Visibility's own templates." };
+  if (provider !== "anthropic") return { ok: false, why: "AI writing works with a Claude or ChatGPT key — your connected AI is another one. The ready options above are written by Visibility's own templates." };
   if (!key) return { ok: false, why: "Connect your AI key first (Settings → Your AI connection)." };
   const material = materialOf(video, ctx);
   const usages = [];
@@ -231,8 +231,8 @@ export async function writeWithAI({ provider, key, video, ctx, fetchImpl = fetch
   return { ok: true, outcome, retried, passedOnRetry, dropped, usages, usage: sum(usages),
     /* RR-317 B: no sentence said twice; the links in order — the page the video names first, then the product's page, then the channel */
     options: kept.map((o, i) => ({ n: i + 1, title: o.title, description: ctx.linkOrder?.length ? orderLinks(noRepeats(o.description), ctx.linkOrder) : noRepeats(o.description), hashtags: o.hashtags, thumbnail: o.thumbnail, check: o.check, corrected: o.corrected, byAI: true,
-      basedOn: [`Written with your AI (Claude, ${AI.model}) from ${used} — checked: no place, person, price or claim outside them`, ...o.corrected.map((c) => `corrected from your description: ${c}`), ...(o.facts ?? []).slice(0, 3).map((x) => `fact: ${x.fact} — from "${x.quote}"`)] })) };
+      basedOn: [`Written with your AI (${usages.at(-1)?.model ?? AI.model}) from ${used} — checked: no place, person, price or claim outside them`, ...o.corrected.map((c) => `corrected from your description: ${c}`), ...(o.facts ?? []).slice(0, 3).map((x) => `fact: ${x.fact} — from "${x.quote}"`)] })) };
 }
-const sum = (us) => (us.length ? { input: us.reduce((n, u) => n + (u.input ?? 0), 0), output: us.reduce((n, u) => n + (u.output ?? 0), 0) } : null);
+const sum = (us) => (us.length ? { input: us.reduce((n, u) => n + (u.input ?? 0), 0), output: us.reduce((n, u) => n + (u.output ?? 0), 0), model: us.at(-1).model } : null);
 /* RR-318 A: the same truth guard writes for the website (desktop/web-ai.mjs) — one set of rules, never a copy */
 export { lev, numbersIn, wordsIn, PRICE as PRICE_IN_TEXT, COMMON as COMMON_WORDS };

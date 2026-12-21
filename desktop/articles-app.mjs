@@ -12,6 +12,8 @@ import { factReport } from "./page-evidence.mjs"; // RR-492 CNT-06
 import { CLAIMS_FILE, claimsOfProduct, usableClaims, claimFrom } from "./product-claims.mjs";
 import { officialHostsOf } from "./answer-finder.mjs";
 import { PRICES } from "./ai-coach.mjs";
+import { coverPicture, linkable, nearest, openNow, placeLinks, timeHasCome } from "./article-extras.mjs"; // RR-493
+import { pageFaults as ruleFaults, plain } from "./page-rules.mjs"; // RR-493: the generator rules
 
 export const BLOG_FILE = "blog-articles.json", LAST_FILE = "article-last.json", BLOG_SITE_FILE = "articles-site.json";
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
@@ -35,6 +37,7 @@ export function nextQuestion(questions, articles = []) {
 }
 export const costLine = (c) => (c ? `$${c.total.toFixed(2)} of your AI (research $${c.research.toFixed(2)}, writing $${c.write.toFixed(2)}, judging $${c.judge.toFixed(2)})` : null);
 
+const mainOf = (h) => `${/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(h ?? "")?.[1] ?? h ?? ""}${(String(h ?? "").match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi) ?? []).join("")}`;
 export function articlesApp(d) {
   const list = (id) => d.pread(id, BLOG_FILE, []), today = () => new Date().toISOString().slice(0, 10);
   const find = (id, url) => list(id).find((x) => x.url === url) ?? null;
@@ -49,7 +52,7 @@ export function articlesApp(d) {
   function blocked(id, s) {
     if (!d.hasWebsite(s)) return "articles are made for a website, and this product has none";
     if (!d.ctaOf(s)) return d.NO_CTA;
-    const ai = d.aiOf(s); if (!ai || ai.provider !== "anthropic") return "connect your Anthropic (Claude) key in Settings → Your AI connection: your articles are written with it";
+    const ai = d.aiOf(s); if (!ai || ai.provider !== "anthropic") return "connect your Claude or ChatGPT key in Settings → Your AI connection: your articles are written with it";
     const ok = d.ledger.allowed(); if (!ok.ok) return ok.why;
     if (d.ledger.left() < ARTICLE.worstUsd) return `less than $${ARTICLE.worstUsd.toFixed(2)} of your monthly AI limit is left, and one article may need that much. Raise it in Settings → Your AI connection, or wait for next month`;
     return null;
@@ -64,23 +67,29 @@ export function articlesApp(d) {
     d.board.start(key, { product: id, kind: "article", label: "Writing your article", what: q, long: true });
     let out; try {
       const pages = d.pread(id, "pages.json", null), name = s.product?.name ?? id, ai = d.aiOf(s), reader = d.reader(), subject = d.aboutOf(s);
-      const near = asked.filter((x) => alike(x.question, q) >= 0.34).sort((a, b) => alike(b.question, q) - alike(a.question, q)), mine = [...near, ...asked.filter((x) => !near.includes(x))].slice(0, 11);
+      const near = asked.filter((x) => alike(x.question, q) >= 0.34).sort((a, b) => alike(b.question, q) - alike(a.question, q)), rest = asked.filter((x) => !near.includes(x));
+      /* RR-493 (live: an article was paid for and then refused, because only one question was recorded and its FAQ needs three): Google's own "People also ask" for this topic fills the list before anything is written */
+      const google = near.length < 4 && d.moreQuestions ? (await d.moreQuestions(id, q).catch(() => [])).map((t) => ({ question: clean(t) })).filter((x) => x.question && !near.some((y) => alike(y.question, x.question) >= 0.8)) : [], mine = [...near, ...google, ...rest].slice(0, 11);
+      if (d.moreQuestions && mine.filter((x) => alike(x.question, q) < 0.95).length < 2) { const why = "fewer than 3 real questions are known on this topic, and an article answers at least 3. Run Keyword research on it, or switch on search data, then try again. Nothing was spent on writing"; d.board.finish(key, { ok: false, line: `No article: ${why}.` }); d.pwrite(id, LAST_FILE, { on: new Date().toISOString(), day: today(), by, question: q, ok: false, why, faults: [], costUsd: null, notes: [] }); return { ok: false, why }; }
       out = await writeArticle({ key: ai.key, question: q, format, tone: tone(s), audience: d.audienceOf(s, q), subject, product: { name, what: s.setup?.product?.what ?? "" }, own: s.product?.site, claims: usableClaims({ saved: d.pread(id, CLAIMS_FILE, null), site: s.product?.site, what: s.setup?.product?.what, name, today: today() }),
         asked: mine, held: heldFacts(q, heldRows(pages)), officialHosts: officialHostsOf(d.pread(id, "auto-plan.json", null) ?? { pages: [] }), read: (u) => reader.read(u), today: today(), allowed: () => d.ledger.allowed().ok, onUsage: (u) => d.ledger.add(u), onStep: (what) => d.board.step(key, { what }), ...(d.aiBase ? { base: d.aiBase } : {}) });
       if (out.ok) out.record = await keep(id, s, q, out);
     } catch (e) { out = { ok: false, why: `The article stopped: ${d.scrub(e?.message ?? e)}` }; }
     d.pwrite(id, LAST_FILE, { on: new Date().toISOString(), day: today(), by, question: q, ok: out.ok, why: out.why ?? null, faults: (out.faults ?? []).slice(0, 12), costUsd: out.costUsd ?? null, notes: (out.notes ?? []).slice(0, 12) });
     let line = out.ok ? `Your article is ready: "${out.record.h1}". Hook score ${out.score} of ${ARTICLE.outOf}. It cost ${costLine(out.costUsd)}.` : `No article: ${out.why}${out.costUsd ? ` It cost ${costLine(out.costUsd)}.` : ""}`;
-    if (out.ok && d.auto(id, s) && target(id)?.kind && !out.low) { const p = await publish(id, out.record.url); line += ` ${p.line ?? p.why}`; }
+    if (out.ok && d.auto(id, s) && target(id)?.kind && !out.low && !timeHasCome(s.setup?.articlesPerDay?.at)) line += ` It goes out at ${s.setup.articlesPerDay.at}.`;
+    else if (out.ok && d.auto(id, s) && target(id)?.kind && !out.low) { const p = await publish(id, out.record.url); line += ` ${p.line ?? p.why}`; }
     if (out.ok) d.didIt(id, line); d.board.finish(key, { ok: out.ok, line }); return { ...out, line };
   }
   const originOf = (id, s) => { const t = target(id), base = t?.kind === "wordpress" || t?.kind === "github" ? t.site : s.product?.site; try { return String(base).replace(/\/+$/, ""); } catch { return ""; } };
   async function keep(id, s, question, out) {
     const look = site(id) ? null : await d.ensureLook(id), a = out.article, t = target(id), taken = new Set(list(id).map((x) => x.url));
     const base = t?.kind === "github" || site(id) ? originOf(id, s) : `${new URL(s.product.site).origin}/blog`; let slug = slugOfTitle(a.title), url = `${base}/${slug}`; for (let n = 2; taken.has(url); n++) url = `${base}/${slug}-${n}`;
-    const html = d.inSiteLook(renderArticle(a, { facts: out.facts, design: look?.shell || !look ? null : d.designFromSite(look), cta: d.ctaOf(s), url, on: today(), author: s.product?.name ?? id }), look?.shell ?? null);
+    const drawn = d.inSiteLook(renderArticle(a, { facts: out.facts, design: look?.shell || !look ? null : d.designFromSite(look), cta: d.ctaOf(s), url, on: today(), author: s.product?.name ?? id, person: clean(s.setup?.articlesPerDay?.person) || null, made: s.setup?.articlesPerDay?.made === true }), look?.shell ?? null);
+    /* RR-493 CNT-05: links to the client's own pages, each opened now; none is made up */
+    const origin = (() => { try { return new URL(s.product.site).origin; } catch { return null; } })(), known = origin && d.sitePages ? linkable(d.sitePages(id), { self: url, origin }) : [], open = known.length ? await openNow(nearest(known, drawn.replace(/<[^>]+>/g, " ")), { fetchImpl: d.openPage }) : [], { html, links } = placeLinks(drawn, open);
     const used = new Set(unitsOf(a).flatMap((u) => citesIn(u.text))), { titles, ...article } = a;
-    const rec = { kind: "blog", url, title: a.title, h1: a.h1, question, format: a.format, tone: a.tone, day: today(), madeOn: new Date().toISOString(), readyAsDraft: true, html, article, titles: (titles ?? []).map((x) => ({ title: x.title, formula: x.formula, faults: x.faults })), facts: out.facts.filter((f) => used.has(f.id)), asked: (a.faq ?? []).map((f) => ({ id: f.askedId })).filter((f) => f.id), posts: articlePosts(a, url), score: out.score, scores: out.scores, scoreBefore: out.scoreBefore, low: out.low === true, costUsd: out.costUsd };
+    const rec = { kind: "blog", url, title: a.title, h1: a.h1, question, format: a.format, tone: a.tone, day: today(), madeOn: new Date().toISOString(), readyAsDraft: true, html, links, article, titles: (titles ?? []).map((x) => ({ title: x.title, formula: x.formula, faults: x.faults })), facts: out.facts.filter((f) => used.has(f.id)), asked: (a.faq ?? []).map((f) => ({ id: f.askedId })).filter((f) => f.id), posts: articlePosts(a, url), score: out.score, scores: out.scores, scoreBefore: out.scoreBefore, low: out.low === true, costUsd: out.costUsd };
     d.pwrite(id, BLOG_FILE, [...list(id), rec]); d.pwrite(id, "articles.json", [...d.pread(id, "articles.json", []), { url, title: rec.h1, question, day: rec.day, kind: "blog" }]);
     return rec;
   }
@@ -91,10 +100,13 @@ export function articlesApp(d) {
     const t = target(id); if (!t?.kind) return { ok: false, needsConnection: true, why: "First choose where your articles are published." };
     if (d.pread(id, "published.json", []).some((x) => x.url === url && (x.state === "LIVE" || x.state === "PREVIEW"))) return { ok: false, why: "This article is already published." };
     const faults = articleFaults(a.article, { facts: a.facts, product: s.product?.name ?? "", year: Number(a.day.slice(0, 4)) }); if (faults.length) return { ok: false, why: `Not published — a check failed right before publishing: ${faults.slice(0, 3).map((f) => f.why).join("; ")}` };
-    const k = keyName(id, t), out = await d.publishDraft({ id, draft: { ...a, description: a.article.description }, target: t, key: k ? d.keys.get(k) : null }); if (!out.ok) return out;
+    /* RR-493 · the rules for every page this app writes, counted on the finished article: no copy of another article, no list of places, markup that says what is shown, no promise */
+    const broken = ruleFaults({ title: a.title, html: mainOf(a.html), keyword: null }, { others: list(id).filter((x) => x.url !== a.url && !x.sameAs).map((x) => ({ title: x.h1, text: plain(mainOf(x.html)) })) }); if (broken.length) return { ok: false, why: `Not published — ${broken.slice(0, 3).map((f) => f.why).join("; ")}.` };
+    const picture = t.kind === "wordpress" && d.picture ? await d.picture({ title: a.h1, brand: s.product?.name ?? "" }).catch(() => null) : null;
+    const k = keyName(id, t), out = await d.publishDraft({ id, draft: { ...a, description: a.article.description, picture }, target: t, key: k ? d.keys.get(k) : null }); if (!out.ok) return out;
     d.record(id, a, out, t, { ownSite: !site(id) });
     const live = out.live ?? null; if (live && live !== a.url) d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, posts: x.posts.map((p) => JSON.parse(JSON.stringify(p).split(a.url).join(live))) } : x)));
-    const line = out.preview?.draft ? out.preview.line : out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`; d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
+    let line = out.preview?.draft ? out.preview.line : out.preview ? `In the preview ✓ — branch ${out.preview.branch}. It is not live until that branch is merged.` : live ? `Published ✓ — live at ${live}` : `Saved ✓ — the article's file is in ${out.saved}.`, pic = out.picture === true ? " With its cover picture." : out.picture ? ` ${out.picture}` : ""; line += pic + (out.note ? ` ${out.note}` : ""); d.didIt(id, `Article: ${line}`); return { ok: true, live, saved: out.saved ?? null, line };
   }
   /** today's article, for the dashboard: it reads, it never spends */
   function state(id, s) {
@@ -106,12 +118,16 @@ export function articlesApp(d) {
   /** once an hour while the app is open: the day's articles of each product whose client set a number */
   async function daily() {
     for (const p of d.products()) { try {
-      const id = p.id, s = d.read(id), per = s.setup?.articlesPerDay?.perDay; if (!Number.isInteger(per) || per < 1 || blocked(id, s) || d.board.running(`article:${id}`)) continue;
+      const id = p.id, s = d.read(id), per = s.setup?.articlesPerDay?.perDay, at = s.setup?.articlesPerDay?.at ?? null;
+      /* RR-493 CNT-04: at the chosen time the day's finished articles go out (as drafts, or live: the client's own choice); they are written up to 45 minutes before it */
+      if (at && timeHasCome(at) && d.auto(id, s) && target(id)?.kind) { const out = new Set(d.pread(id, "published.json", []).map((x) => x.url)); for (const a of list(id).filter((x) => x.day === today() && !x.low && !x.sentFor && !out.has(x.url) && !out.has(x.live))) { d.pwrite(id, BLOG_FILE, list(id).map((x) => (x.url === a.url ? { ...x, sentFor: at } : x))); const sent = await publish(id, a.url).catch(() => ({ ok: false, why: "something went wrong while sending" })); if (!sent.ok) d.didIt(id, `The article "${a.h1}" did not go out at ${at}: ${sent.why ?? "it was refused"} Open it and press Publish when that is solved.`); } }
+      if (at && !timeHasCome(at, new Date(Date.now() + 45 * 60e3))) continue;
+      if (!Number.isInteger(per) || per < 1 || blocked(id, s) || d.board.running(`article:${id}`)) continue;
       const made = list(id).filter((x) => x.day === today()).length, last = d.pread(id, LAST_FILE, null); if (made >= per || last?.day === today() && !last.ok) continue; // one failed try a day: it is never paid for twice
       await write(id, { by: "the day's article" });
     } catch { /* the next hour */ } }
   }
-  const view = (id, s) => ({ tone: tone(s), tones: TONES.map(({ id: i, name, rule }) => ({ id: i, name, rule })), formats: FORMATS, claims: claims(id, s), site: site(id) ? { site: site(id).site, user: site(id).user, category: site(id).category ?? null } : null, model: ARTICLE.writer, judge: ARTICLE.judge, prices: Boolean(PRICES[ARTICLE.writer]), articles: list(id).slice(-20).reverse().map((a) => ({ url: a.url, title: a.title, h1: a.h1, day: a.day, format: a.format, score: a.score, low: a.low, cost: costLine(a.costUsd), checked: (() => { const f = factReport(a.html, { site: a.url }); return { line: f.line, rows: f.rows.slice(0, 80) }; })(), live: d.pread(id, "published.json", []).find((x) => x.url === a.url && x.state === "LIVE")?.live ?? null })) });
+  const view = (id, s) => ({ tone: tone(s), tones: TONES.map(({ id: i, name, rule }) => ({ id: i, name, rule })), formats: FORMATS, claims: claims(id, s), site: site(id) ? { site: site(id).site, user: site(id).user, category: site(id).category ?? null } : null, model: ARTICLE.writer, judge: ARTICLE.judge, prices: Boolean(PRICES[ARTICLE.writer]), articles: list(id).slice(-20).reverse().map((a) => ({ url: a.url, title: a.title, h1: a.h1, day: a.day, format: a.format, score: a.score, low: a.low, cost: costLine(a.costUsd), checked: (() => { const f = factReport(a.html, { site: a.url }); return { line: f.line, rows: f.rows.slice(0, 80) }; })(), links: a.links ?? null, live: d.pread(id, "published.json", []).find((x) => x.url === a.url && x.state === "LIVE")?.live ?? null })) });
   function saveClaims(id, rows) { const out = []; for (const r of Array.isArray(rows) ? rows.slice(0, 60) : []) { const c = claimFrom(r); if (c.refused) return { refused: `${clean(r?.text).slice(0, 60) || "A line"}: ${c.refused}` }; out.push(c.claim); } d.pwrite(id, CLAIMS_FILE, { on: new Date().toISOString(), claims: out }); return { ok: true, line: `Saved ✓ — ${out.length} claim${out.length === 1 ? "" : "s"}. Your articles use only these.` }; }
   function saveSite(id, v) {
     if (v.remove === true) { const k = d.keyNameOf("wordpress", `${id}-articles`); if (k && d.keys.status(k).saved) d.keys.remove(k); d.pwrite(id, BLOG_SITE_FILE, null); return { ok: true, line: "Your articles go to the product's own site again." }; }

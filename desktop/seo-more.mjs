@@ -205,7 +205,7 @@ export const appleShowOf = (j, feedUrl, title) => (j?.results ?? []).find((r) =>
 /** the brand's facts as its own site states them */
 export function siteEntity(page) {
   const nodes = ldNodes(page.html), org = nodes.find((n) => typed(n, /^(?:Organization|Corporation|LocalBusiness|NGO|EducationalOrganization|Person|Product|SoftwareApplication|.+Business)$/)) ?? null;
-  const og = /<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']*)["']/i.exec(page.html ?? "")?.[1] ?? null;
+  const og = /<meta[^>]+property=["']og:site_name["'][^>]*content=(["'])([\s\S]*?)\1/i.exec(page.html ?? "")?.[2] ?? null;
   return { node: org, type: org ? [].concat(org["@type"]).join(", ") : null, name: clean(org?.name ?? og ?? page.title?.split(/[|–—-]/)[0]), url: org?.url ?? page.url, logo: urlOfImage(org?.logo), sameAs: [].concat(org?.sameAs ?? []).filter((x) => typeof x === "string"), description: clean(org?.description) || page.description || null };
 }
 export const wikidataSearchUrl = (q, lang = "en") => `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(q)}&language=${lang}&limit=7&format=json&origin=*`;
@@ -263,7 +263,7 @@ export const backlinkTask = (domain) => ({ target: domain, mode: "as_is", backli
 export const summaryOf = (result) => { const r = (result ?? [])[0]; return r ? { backlinks: r.backlinks ?? null, domains: r.referring_domains ?? null, rank: r.rank ?? null, spam: r.backlinks_spam_score ?? null, broken: r.broken_backlinks ?? null, nofollowDomains: r.referring_domains_nofollow ?? null } : null; };
 /** DataForSEO's backlinks items → new / lost / suspicious, each named */
 export function linkGroups(result, { today, newDays = BACKLINKS.newDays, spamAt = ADVICE.spamScore }) {
-  const items = (result ?? []).flatMap((r) => r?.items ?? []).map((x) => ({ from: x.url_from, domain: x.domain_from, to: x.url_to, anchor: clean(x.anchor), dofollow: x.dofollow !== false, first: String(x.first_seen ?? "").slice(0, 10), lost: x.is_lost === true, spam: Number(x.backlink_spam_score) || 0, rank: x.domain_from_rank ?? null })).filter((x) => x.from);
+  const items = (result ?? []).flatMap((r) => r?.items ?? []).map((x) => ({ from: x.url_from, domain: x.domain_from, to: x.url_to, anchor: clean(x.anchor), title: clean(x.page_from_title), dofollow: x.dofollow !== false, first: String(x.first_seen ?? "").slice(0, 10), lost: x.is_lost === true, spam: Number(x.backlink_spam_score) || 0, rank: x.domain_from_rank ?? null })).filter((x) => x.from);
   const since = new Date(Date.parse(today) - newDays * 864e5).toISOString().slice(0, 10);
   return { all: items, fresh: items.filter((x) => !x.lost && x.first >= since), lost: items.filter((x) => x.lost), suspicious: items.filter((x) => !x.lost && x.spam >= spamAt) };
 }

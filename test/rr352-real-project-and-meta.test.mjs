@@ -28,7 +28,8 @@ test("RR-352 · the rule: an AlmiWorld product is plan-only until the owner mark
   const main = readFileSync(join(REPO, "desktop", "main.mjs"), "utf8");
   assert.equal((main.match(/publishBlocked\(/g) ?? []).length, 20, "publish, (RR-474) an article, auto-publish, submit, weekly, Do it for me, the plan's lines, the screens, (RR-353) the Search engines panel, (RR-354) the ticked jobs and the pages view, (RR-355) a fix made through the site's connection (its route and the Overview's offer), (RR-372) the report made again from the latest pages read, (RR-383) the mirror when nothing new is ready, and (RR-384) Make my site equal the app, the RULE");
   /* the YouTube channel rule and the built-in lists still read the KIND */
-  assert.ok(main.includes(`if (isAlmiWorld(s)) return send(200, { ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here (owner's rule)." });`));
+  /* RR-493: the one function both ways go through (the YouTube screen and the job); the rule is its first line, before the sign-in is looked at */
+  assert.match(main, /async function applyYouTube\(yid, v\) \{\s+const s = store\.read\(yid\);\s+if \(isAlmiWorld\(s\)\) return \{ ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here/);
   assert.ok(main.includes("const listOf = (s, subject, id = null) => (isAlmiWorld(s) &&"));
 });
 

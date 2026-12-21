@@ -16,16 +16,27 @@ export const BROWSER = Object.freeze({ cap: CLIENT_AI_POLICY.dailyCap, minPauseS
 const ORDER = { "oet-list": 0, rate: 1, regulator: 2, format: 3, coverage: 4 };
 
 /** the day's list: what is refused or browser-only, the most useful first, at most 30 */
-export function browserList({ regulators = [], rates = [], listPage = null, listOn = null, formats = [] }) {
+export function browserList({ regulators = [], rates = [], listPage = null, listOn = null, formats = [], googlePages = false }) {
   const items = [
     ...(listPage ? [{ kind: "oet-list", url: listPage, label: "OET's list of organisations that recognise it", why: `oet.com shows it only in the browser; Visibility uses AlmiOET's copy of ${listOn ?? "an earlier date"} until your AI writes it out` }] : []),
     ...rates.map((r) => ({ kind: "rate", url: r.url, label: r.label, currency: r.currency, why: r.why })),
     ...regulators.map((r) => ({ kind: "regulator", url: r.url, label: r.body, listId: r.listId, why: r.why })),
     ...formats.map((f) => ({ kind: "format", url: `https://www.google.com/search?q=${encodeURIComponent(f.query)}`, label: f.query, family: f.family, why: "which shape Google shows for this search (a guide, a list or a table)" })),
   ];
-  const seen = new Set(), list = items.filter((x) => { const k = `${x.kind}|${x.url}`; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
-  return { items: list.slice(0, BROWSER.cap), later: Math.max(0, list.length - BROWSER.cap), cap: BROWSER.cap };
+  const open = withoutGooglePages(items, googlePages), seen = new Set(), list = open.items.filter((x) => { const k = `${x.kind}|${x.url}`; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+  return { items: list.slice(0, BROWSER.cap), later: Math.max(0, list.length - BROWSER.cap), cap: BROWSER.cap, googleOff: open.left };
 }
+
+/**
+ * RR-493 (owner, 20 Dec: "keep the feature, OFF by default. A client can turn it on only after a plain warning that Google may block their
+ * searches") · a Google RESULTS page goes on the list only when the client switched it on. Every other page (a regulator, a central bank) stays.
+ */
+export const GOOGLE_PAGES = Object.freeze({
+  warning: "Google does not like programs opening its results pages. If your AI opens many of them, Google may show \"I'm not a robot\" checks or block searches from your internet connection for some time, for you and everyone who shares it.",
+  off: "Google's own results pages are left out (switched off). You can turn them on in Settings → Search results data.",
+});
+export const isGoogleResults = (u) => { try { const x = new URL(u); return /^(?:www\.)?google\.[a-z.]+$/i.test(x.hostname) && /^\/search\/?$/.test(x.pathname); } catch { return false; } };
+export const withoutGooglePages = (items, allowed) => (allowed === true ? { items, left: 0 } : { items: items.filter((x) => !isGoogleResults(x.url)), left: items.filter((x) => isGoogleResults(x.url)).length });
 
 /** the one instruction the client gives HIS OWN AI in HIS OWN browser (Visibility never runs it) */
 export function browserInstruction(items) {

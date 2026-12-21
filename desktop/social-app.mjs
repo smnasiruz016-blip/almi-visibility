@@ -103,7 +103,7 @@ const SCHEMA = { type: "object", additionalProperties: false, required: ["captio
 
 /** "Write better with AI": three captions with the client's own Anthropic key; each checked by the same five checks. */
 export async function writeCaptionsAI({ provider, key, platform, niche, handle = "", caption = "", fetchImpl = fetch, base = AI.origin }) {
-  if (provider !== "anthropic") return { ok: false, why: "AI writing works with an Anthropic (Claude) key in this version — your connected AI is another one. The ready caption above is from Visibility's own templates." };
+  if (provider !== "anthropic") return { ok: false, why: "AI writing works with a Claude or ChatGPT key — your connected AI is another one. The ready caption above is from Visibility's own templates." };
   if (!key) return { ok: false, why: "Connect your AI key first (Settings → Your AI connection)." };
   const name = PLATFORM_NAME[platform];
   const system = `You write ${name} captions for a creator. Write exactly 3 captions, each with one short line (under 20 words) on why it works. `
@@ -122,5 +122,5 @@ export async function writeCaptionsAI({ provider, key, platform, niche, handle =
   const usage = body?.usage ? { input: body.usage.input_tokens, output: body.usage.output_tokens, model: body.model ?? AI.model } : null;
   let list = []; try { list = JSON.parse((body?.content ?? []).find((b) => b?.type === "text")?.text)?.captions ?? []; } catch { return { ok: false, why: "Your AI's answer could not be read — the ready caption above stays.", usage }; }
   const captions = list.filter((x) => typeof x?.caption === "string" && x.caption.trim()).slice(0, 3).map((x) => ({ caption: x.caption.trim().slice(0, CAPTION_TOOL.maxCaption), why: String(x.why ?? "").slice(0, 200), check: checkCaption(platform, x.caption, niche) }));
-  return captions.length ? { ok: true, captions, usage, basedOn: `Written with your AI (Claude, ${AI.model}) from your niche${caption ? " and your caption" : ""} — checked by the same five checks` } : { ok: false, why: "Your AI wrote nothing usable — the ready caption above stays.", usage };
+  return captions.length ? { ok: true, captions, usage, basedOn: `Written with your AI (${usage?.model ?? AI.model}) from your niche${caption ? " and your caption" : ""} — checked by the same five checks` } : { ok: false, why: "Your AI wrote nothing usable — the ready caption above stays.", usage };
 }

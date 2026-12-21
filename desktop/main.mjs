@@ -47,11 +47,14 @@ import { numbersOf } from "./all-numbers.mjs"; // RR-492
 import { keywordRows, csvOf, DIFFICULTY_HELP, INTENTS } from "./keyword-insight.mjs"; // RR-492
 import { menuFor, seoCheck, aeoCheck, geoCheck, linksCheck, languagesCheck } from "./features.mjs";
 import { productStore, productCard } from "./products.mjs";
-import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, publishPagesGithub, testGithubConnection, testSiteConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
+import { openPages, isShut, shutLine } from "./live-open.mjs"; // RR-493
+import { TARGETS, previewOf, checkTarget, withKnownFolder, publishDraft, withoutAppPages, unlinkDead, publishPagesGithub, testGithubConnection, testSiteConnection, stopsTheRun, sitemapAddress, unpublish, editDraft, mainOf, fixVia, fixExisting, improveExisting, githubFolderPages, mirrorPlan, mirrorGithub, sitemapNoindexed, notYetEqual, githubBlobText, unsafeIndexable, wrongIndexState, linkedSlugs, oldestLastChecked } from "./publish.mjs"; /* RR-383: the site equals the app */
 import { FIT, fitRowsOf, fitJudgeAll, registerFit, fitOf } from "./answer-fit.mjs"; // RR-387 A1
 import { findIssues, issuesMerge, bugReport, issuesWeek, ISSUES_FILE, BUG_DIR, WHO } from "./issues.mjs"; // RR-387 PART D
 import { sharedGithubKeys, fallbackLine, SHARED_GITHUB, SHARED_SCREEN, GITHUB_REFUSED_FILE } from "./github-token.mjs"; // RR-474c: one GitHub token for all products
 import { aiKeyWatch, REFUSED_FILE } from "./ai-key.mjs"; // RR-474b: one watch over every AI call
+import { aiBridge } from "./ai-bridge.mjs"; // RR-493
+import { coverPicture } from "./article-extras.mjs"; // RR-493
 import { oneCycle, nextDue, apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
 import { githubApi, goLive } from "./go-live.mjs"; // RR-386
 import { apClient, packFiles, unpackFiles, joinBundles, hashesOf, baseOf } from "./autopilot-sync.mjs"; // RR-386
@@ -104,7 +107,7 @@ import { googleAds, ADS_KEYS } from "./google-ads.mjs"; // RR-324 B
 import { failuresOfLedger, readFailures } from "./read-failures.mjs"; // RR-369b item 5
 import { refusedLine } from "./dfs-task.mjs"; // RR-370b
 import { FOUND_FILE, REPORT_FILE, FINDER, SEARCH_OFF_LINE, CAP_LINE, keyOf as answerKeyOf, wantedAnswers, officialHostsOf, findAll, findOne, applyFound, foundSummary, sendFound, reportText, SOURCE_RULE, applyWithdrawn, holdsWithdrawn, mayTakeHeld, WITHDRAWN, webAnswer, ownCouncilAnswer, recheckNews, heldMayStand, officialNumbersOf, askJson } from "./answer-finder.mjs"; // RR-374; RR-377; RR-378
-import { seoJobs, JOB_IDS, ENGINE_CAP_DEFAULT } from "./seo-jobs.mjs"; // RR-379: ASO, local, technical, rank tracking, click-rate fixes, AI search visibility
+import { jobPrices, seoJobs, JOB_IDS, ENGINE_CAP_DEFAULT } from "./seo-jobs.mjs"; // RR-379: ASO, local, technical, rank tracking, click-rate fixes, AI search visibility
 import { AI_SEARCH } from "./ai-search.mjs"; // RR-377
 import { USAGE_FILE, FREE_KEY_NAMES, freeSearch, freeReader, allowanceRows, usageOf } from "./free-search.mjs"; // RR-375
 import { CHANGED_FILE, takeChanged, settleChanged, changedRows, pagesUsing } from "./freshness.mjs"; // RR-375; RR-377
@@ -126,8 +129,11 @@ import { windowsToast } from "./notify.mjs"; // RR-362
 import { TYPE_WORDS } from "./page-types.mjs"; // RR-362
 import { keywordService, usageLine, SERVICE_LOCATIONS, serviceOnLine, SERVICE_OFF_LINE, PLAN_REUSE_DAYS, collectForPlan, countryFactsForPlan, ownDb } from "./keyword-service.mjs"; // RR-326 E; RR-327 the plan reads it
 import { dataForSeo, DFS_KEYS, emptyLedger as emptyDfsLedger, PRICES as DFS_PRICES } from "./dataforseo.mjs"; // RR-324 C
+import { nativeWords, COUNTRY_OF_LANGUAGE } from "./language-pages.mjs"; // RR-493
+import { worseOf } from "./watch.mjs"; import { answerMcp, localHost } from "./mcp.mjs"; import { mentionRates } from "./ai-visibility.mjs"; // RR-493
+import { scanRecord } from "./site-tools.mjs"; // RR-493
 import { explainPagesAI, translatePagesAI, samplesAI } from "./web-ai.mjs"; // RR-322 A5, B4; RR-323 samples
-import { browserList, browserInstruction, takeBrowserReads, textReader, listFromRows, BROWSER, councilReads, stillFresh, splitAnswered, alreadyRead, keepReads, readsLine, fileRefusedLine } from "./browser-list.mjs"; // RR-322 A2–A4, C2
+import { browserList, browserInstruction, withoutGooglePages, GOOGLE_PAGES, takeBrowserReads, textReader, listFromRows, BROWSER, councilReads, stillFresh, splitAnswered, alreadyRead, keepReads, readsLine, fileRefusedLine } from "./browser-list.mjs"; // RR-322 A2–A4, C2
 import { CENTRAL_BANKS, PEGS } from "./rates.mjs"; // RR-322 A3
 import { mondayReport, nextBatch, beforeExpand, refreshDue } from "./indexing.mjs"; // RR-322 C3
 import { builtInList, HOWTO as LIST_HOWTO, WORLD_LISTS, draftList } from "./lists.mjs"; // RR-319 B
@@ -231,7 +237,9 @@ const progress = new Map(); // product id → { stage, done, of, secondsLeft, st
 /* 🔴 RR-474b: every call to the client's AI passes here; a refused key is known once, shown everywhere, and stops the AI work */
 const AI_KEY = aiKeyWatch({ fetchImpl: globalThis.fetch, bases: [CONFIG.aiApiBase ?? "https://api.anthropic.com", CONFIG.aiApiBase ? "https://api.anthropic.com" : null, CONFIG.testJobBases ? `${CONFIG.testJobBases.origin}/api.anthropic.com` : null], where: CONFIG.secretsFromEnvOnly === true ? "runner" : "app", ...(Number.isInteger(CONFIG.testAiRetryMs) ? { retryMs: CONFIG.testAiRetryMs } : {}),
   load: () => { try { const x = JSON.parse(readFileSync(join(DATA, REFUSED_FILE), "utf8")); return x?.on ? { kind: x.kind === "credit" ? "credit" : "key", on: x.on } : null; } catch { return null; } }, save: (x) => { try { if (x) writeFileSync(join(DATA, REFUSED_FILE), JSON.stringify(x)); else rmSync(join(DATA, REFUSED_FILE), { force: true }); } catch { /* shown all the same until the app closes */ } } });
-globalThis.fetch = AI_KEY.fetch;
+/* RR-493: a ChatGPT key writes everything a Claude key does; it goes to OpenAI's own address only (desktop/ai-bridge.mjs) */
+const AI_BRIDGE = aiBridge({ fetchImpl: AI_KEY.fetch, ...(CONFIG.testOpenAiUrl ? { url: CONFIG.testOpenAiUrl } : {}) });
+globalThis.fetch = AI_BRIDGE.fetch;
 const AI_JOBS = new Set(["make", "improve", "autopilot"]);
 /* tests hand in made-up keys: they are asked about only where the test brings its own stand-in for Anthropic */
 const aiKeyGood = async (key) => (CONFIG.testSecretsInMemory === true && CONFIG.testAiKeyCheck !== true ? null : AI_KEY.check(key));
@@ -258,7 +266,7 @@ async function checkProduct(id) {
     if (s.setup?.youtube?.confirmed) { say({ stage: "Reading your YouTube channel", done: 0, of: 1, secondsLeft: null }); try { const r = await YT.read(id); youtube = { confirmed: true, videos: r.videos, opts: ytOpts, check: (await import("../src/video/youtube.mjs")).channelCheck(r.videos, ytOpts) }; } catch (e) { youtube = { why: `YouTube could not be read now (${safeWhy(e)})` }; } }
     else if (s.setup?.youtube?.handle) youtube = { why: "Not measured — confirm your YouTube channel first (YouTube settings)" };
     const card = scoreCard({ site, youtube, on, noWebsite: !hasWebsite(s) });
-    if (site?.ok) { const { pageReads, ...keep } = site; pwrite(id, "site-read.json", keep); }
+    if (site?.ok) { const { pageReads, ...keep } = site; pwrite(id, "site-read.json", keep); keepScan(id, keep); }
     pwrite(id, "check.json", card);
     /* RR-310 A2: the action plan is made again after every check */
     say({ stage: "Making your action plan", done: 0, of: 1, secondsLeft: null });
@@ -268,6 +276,8 @@ async function checkProduct(id) {
   checking.set(id, run);
   return run;
 }
+/* RR-493 WEB-15 · each whole check leaves a small record (no page text), so two checks can be compared; the last 12 are kept */
+function keepScan(id, site) { try { pwrite(id, "site-scans.json", [...pread(id, "site-scans.json", []), scanRecord(site)].slice(-12)); } catch { /* the check itself is kept; only the comparison is lost */ } }
 const progressOf = (id) => { const p = progress.get(id); return p ? { ...p, seconds: Math.round((Date.now() - p.started) / 1000) } : null; };
 const searchConsoleOf = (id) => pread(id, "search-console.json");
 function contextOf(id) {
@@ -313,7 +323,7 @@ function readyToPublish(id) {
   if (!conn?.kind) return { refused: { ok: false, needsConnection: true, why: "First choose where your site is built (Publish settings)." } };
   const { s, site, sc, files } = contextOf(id);
   if (!site) return { refused: { ok: false, why: "Check your product first — the gates need your site's latest read." } };
-  const again = seoPages({ site, target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: s.setup?.youtube?.confirmed ? YT.foundFor(id) : null, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), ...seoExtras(id), ...madePlanOf(id) });
+  const again = seoPages({ site: withoutAppPages(site, pread(id, "published.json", [])), target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: s.setup?.youtube?.confirmed ? YT.foundFor(id) : null, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), ...seoExtras(id), ...madePlanOf(id) });
   return { conn, site, sc, again, made: pread(id, "pages.json")?.madeOn ?? null };
 }
 /* a page the checks stop right before it goes */
@@ -371,8 +381,11 @@ async function mirrorTarget(id, conn, { dry = false } = {}) {
       /* RR-384: a READY page written before the RR-383 guard that still says "index" with fewer than 6 real Q&A is written again as the guarded publish
        * writes it now. Only those: a ready page's file is otherwise what the publish wrote (from its fresh rebuild), never rewritten from the saved draft */
       /* 🔴 RR-386 (the real proof: 11 pages the app no longer makes stood with a "Last checked" newer than their facts, kept because others link to them): such a page goes out through the guard too — its date set right, noindex if it is thin */
-      for (const b of (plan.blocked ?? []).slice(0, 100)) { const sha = f.shas.get(b.path), text = sha ? await githubBlobText({ target: conn, key: token, sha, allowLocal, testBase }).catch(() => null) : null, url = `${String(conn.site ?? "").replace(/\/+$/, "")}/${b.slug}`; if (text && (oldestLastChecked(text) !== text || unsafeIndexable(text))) refresh.push({ url, path: b.path, html: text, held: true }); }
-      for (const x of notYetEqual(plan.keepItems ?? [], f.shas).slice(0, 300)) { const sha = f.shas.get(x.path), text = sha ? await githubBlobText({ target: conn, key: token, sha, allowLocal, testBase }).catch(() => null) : null; if (text && (unsafeIndexable(text) || wrongIndexState(text, x) || oldestLastChecked(text) !== text)) refresh.push(x); } /* RR-386: and a "Last checked" newer than its oldest fact */
+      /* RR-493 (a page taken down on 6 Dec was still linked from 12 live pages): a page of the app's that is not on the site after this run is linked from none of them */
+      const slugIn = (u) => { try { return new URL(u).pathname.replace(/^\/+|\/+$/g, "").split("/").pop(); } catch { return null; } }, stays = new Set([...f.held.keys(), ...plan.rewrite.map((x) => slugIn(x.url)), ...isArticle].map((x) => (String(x).includes("/") ? slugIn(x) : x))); for (const x of plan.remove) stays.delete(x.slug);
+      const dead = new Set(recs.filter((x) => x.state === "REMOVED" || x.state === "LIVE" || x.state === "PREVIEW").map((x) => slugIn(x.url)).filter((x) => x && !stays.has(x))), home = (() => { try { return new URL(conn.site ?? (pages?.drafts ?? [])[0]?.url).origin; } catch { return null; } })(), undead = (t) => unlinkDead(t, dead, home);
+      for (const b of (plan.blocked ?? []).slice(0, 100)) { const sha = f.shas.get(b.path), text = sha ? await githubBlobText({ target: conn, key: token, sha, allowLocal, testBase }).catch(() => null) : null, url = `${String(conn.site ?? "").replace(/\/+$/, "")}/${b.slug}`; if (text && (oldestLastChecked(text) !== text || unsafeIndexable(text) || undead(text) !== text)) refresh.push({ url, path: b.path, html: undead(text), held: true }); }
+      for (const x of notYetEqual(plan.keepItems ?? [], f.shas).slice(0, 300)) { const sha = f.shas.get(x.path), text = sha ? await githubBlobText({ target: conn, key: token, sha, allowLocal, testBase }).catch(() => null) : null; if (text && (unsafeIndexable(text) || wrongIndexState(text, x) || oldestLastChecked(text) !== text || undead(text) !== text)) refresh.push({ ...x, html: undead(x.html) }); } /* RR-386: and a "Last checked" newer than its oldest fact */
       /* RR-385: pages kept back because they are linked but cannot stand, and links that would point to a page not on the site */
       const extra = { added: rewrite.filter((x) => x.added).length, blocked: plan.blocked.length, blockedList: plan.blocked.slice(0, 100), broken: plan.broken.length, brokenList: plan.broken.slice(0, 200) };
       if (dry) return { ok: true, dry: true, kept: plan.keep.length, refresh: refresh.length, refreshList: refresh.slice(0, 100).map((x) => x.url), equal: plan.rewrite.length - rewrite.length, rewrite: rewrite.length, remove: plan.remove.length, removeList: plan.remove.slice(0, 400).map(({ slug, why }) => ({ slug, why })), ...extra };
@@ -468,6 +481,8 @@ async function publishAll(id) {
 /* RR-474 · THE ARTICLES (desktop/articles-app.mjs): written with the client's own AI, kept apart from the SEO pages, published by the same publisher */
 const ARTICLES = articlesApp({ pread, pwrite, read: (id) => store.read(id), products: () => store.list(), conn: (id) => withKnownFolder(pread(id, "publish.json")), keys: KEYS, keyNameOf: (kind, id) => publishKeyName(kind, id), board: BOARD, ledger: LEDGER, scrub: (t) => scrub(t), didIt: (id, line) => didIt(id, line),
   hasWebsite, ctaOf: (s) => ctaOf(s), NO_CTA, aiOf: (s) => aiOf(s), aboutOf: (s) => aboutOf(s), askedOf: (id) => askedOf(id), reader: () => reader(), ensureLook: (id) => ensureLook(id), designFromSite, inSiteLook, aiBase: CONFIG.aiApiBase ?? null, checkTarget: (t) => checkTarget(t, { allowLocal }),
+  /* RR-493 CNT-05: the pages an article may link to: read on the site, or published there by the app; opened as any visitor does */
+  sitePages: (id) => [...(pread(id, "site-read.json")?.pages ?? []).map((p) => ({ url: p.url, title: p.title, h1: p.h1, noindex: p.noindex === true })), ...pread(id, "published.json", []).filter((x) => x.state === "LIVE" && x.live).map((x) => ({ url: x.live, title: x.title }))], openPage: (u, i) => fetch(u, i), picture: CONFIG.testOffline === true ? null : (o) => coverPicture(o), moreQuestions: CONFIG.testOffline === true ? null : (id, q) => JOBS_RUN().peopleAsk(id, q),
   audienceOf: (s, q) => { const p = professionIn(q); return p ? PEOPLE_WORD[p] ?? p : `people who need ${aboutOf(s) ?? s.product?.name ?? "this"}`; },
   auto: (id, s) => destOf(pread(id, "articles-go.json"), s.setup?.publishMode?.mode) === "site-auto",
   mayPublish: (id, s) => { if (publishBlocked(s)) return { why: ALMIWORLD_NO }; const no = publishRefusal(destOf(pread(id, "articles-go.json"), s.setup?.publishMode?.mode)); return no ? { why: no } : null; },
@@ -558,7 +573,7 @@ function apEstimate(id) {
 const AP_ANSWER_USD = 0.02; /* one missing answer: an AI web search and its extraction on the full page, Sonnet (measured on RR-377/385 runs, rounded up) */
 /** title → answers still needed, for the noindex ready pages (the fewest first) */
 function noindexNeeds(id) {
-  const out = new Map(); for (const d of (preadMemo(id, "pages.json")?.drafts ?? []).filter((x) => !x.improve)) { const h = asPublishedPage(d.html, d.url); if (!/<meta name="robots" content="noindex/.test(h)) continue; const n = Math.max(1, REAL_QA_MIN - realQa(d.html) - checkedFeeRows(d.html)); out.set(d.title, n); }
+  const out = new Map(); for (const d of (preadMemo(id, "pages.json")?.drafts ?? []).filter((x) => !x.improve && !x.nearCopy /* RR-493: more answers do not make it a page of its own */)) { const h = asPublishedPage(d.html, d.url); if (!/<meta name="robots" content="noindex/.test(h)) continue; const n = Math.max(1, REAL_QA_MIN - realQa(d.html) - checkedFeeRows(d.html)); out.set(d.title, n); }
   return out;
 }
 /** the scan of the client's site (desktop/site-scan.mjs); through: a stand-in for the preview (the branch's files) when Vercel's protection is on and no bypass is saved */
@@ -615,7 +630,7 @@ function autopilotSteps(id) {
       return { ok: r.ok, line: r.nothing ? "Nothing new to take live." : r.ok ? `Taken live: pull request #${r.merged.pr} merged after the preview passed the scan; the live deployment is Ready.` : r.held, held: r.held ? [{ url: r.pr ? `pull request #${r.pr}` : "the go-live", why: r.held }] : [], data: { pages, pr: r.merged?.pr ?? r.pr ?? null, rolledBack: r.rolledBack ?? null, way: r.way ?? null, steps: r.steps } };
     },
     liveScan: async (ctx) => { const s = ctx.live ?? await scanFor(id, null, { preview: false }); if (ctx.live) pwrite(id, SCAN_FILE, s); const bad = (s.rows ?? []).filter((r) => !r.ok); return { ok: s.ok === true, line: s.why ?? (s.ok ? `The live site passed every check (${s.crawled} pages read).` : `The live site failed ${bad.length} check${bad.length === 1 ? "" : "s"}: ${bad.map((r) => `${r.check} (${r.count})`).join(", ")}. Fixed in the next cycle.`), data: { crawled: s.crawled, failed: bad.map((r) => r.key), serious: s.serious ?? [] } }; },
-    engines: async () => { const x = await submitAll(id).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) })), c = await pageCounts(id, { fresh: true }).catch(() => null); if (x.ok === false && /Nothing is published yet/.test(x.why ?? "")) return { ok: true, line: "Nothing is live yet: Google and Bing are told after the next go-live.", data: { inGoogle: c?.inGoogle ?? null } }; return { ok: x.ok !== false, line: x.ok === false ? x.why : x.line ?? "Google and Bing were told.", data: { inGoogle: c?.inGoogle ?? null } }; },
+    engines: async () => { const x = await submitAll(id).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) })), c = await pageCounts(id, { fresh: true }).catch(() => null); if (x.ok === false && /Nothing is published yet/.test(x.why ?? "")) return { ok: true, line: "Nothing is live yet: Google and Bing are told after the next go-live.", data: { inGoogle: c?.inGoogle ?? null, searchConsole: searchConsoleOf(id)?.kind === "CONNECTED" } }; return { ok: x.ok !== false, line: x.ok === false ? x.why : `${x.line ?? "Google and Bing were told."}${shutUrls(id).length ? ` ${shutLine(shutUrls(id))}` : ""}`, data: { inGoogle: c?.inGoogle ?? null, searchConsole: searchConsoleOf(id)?.kind === "CONNECTED" } }; },
     /* 🔴 RR-429 · LINKS: the real search once a week (free sources first; the AI e-mails inside the Monthly AI limit, worked out in the cost
      * line first); Gmail drafts only in the client's own app — in the server's runner (secretsFromEnvOnly) the ideas wait for the app */
     links: async () => { CURRENT_JOB_PRODUCT = id; const usd0 = LEDGER.month()?.usd ?? 0; const r = await JOBS_RUN().links.step(id, { where: CONFIG.secretsFromEnvOnly === true ? "runner" : "app" }); return { ...r, usd: Math.max(0, Math.round(((LEDGER.month()?.usd ?? 0) - usd0) * 10000) / 10000) }; },
@@ -635,7 +650,7 @@ async function serverCycle() {
   return { id, line: `Our server is running a cycle for ${store.read(id).product?.name ?? id} now. Only one cycle runs at a time: try again when it is done.` };
 }
 const KEY_NOT_KEPT = "Anthropic refused this key, so it was not saved. Copy the whole key again from the Anthropic Console (API keys), or make a new one, and paste it here.";
-const usesClaude = (id) => { try { return aiOf(store.read(id))?.provider === "anthropic"; } catch { return false; } };
+const usesClaude = (id) => { try { const a = aiOf(store.read(id)); return a?.provider === "anthropic" && !a.through; } catch { return false; } };
 async function cycleNow(id, { approved, where }) {
   const st = apRead(id), key = `autopilot:${id}`; BOARD.start(key, { product: id, kind: "autopilot", label: "Autopilot: one cycle", what: "Working out the whole job's cost first", long: true });
   pwrite(id, AP_FILE, { ...st, lease: { by: where, until: new Date(Date.now() + 6 * 3600000).toISOString() } });
@@ -744,7 +759,7 @@ async function issuesNow(id, { fresh = false } = {}) {
   const st = GOOGLE.status(), sc = searchConsoleOf(id), counts = await pageCounts(id, { fresh }).catch(() => null), ap = apRead(id), cost = ap.mode === MODES.AUTO ? costPlan(apEstimate(id), apBudget().left) : null;
   const inx = pread(id, "indexnow.json", null), qa = pread(id, "qa-run.json", null), truth = pread(id, TRUTH_RUN, null);
   const found = findIssues({ scan, appPages, counts, google: { connected: sc?.kind === "CONNECTED", signedIn: st.signedIn, lastError: st.lastError, signin: gsRead() }, truthRun: truth ? { unread: truth.unread ?? 0, failed: truth.failed ?? 0 } : null, rejudge: { ...REJUDGE, done: Boolean(pread(id, REJUDGE.file, null)?.done) }, dfsBalance: pread(id, "collectors-status.json", null)?.dfs ?? null /* RR-388 B: owner only (pulled only with the owner's licence) */, ownPages: (() => { const o = ownPlanPages({ site: store.read(id).product?.site ?? null }); return o?.pages.length ? { count: o.pages.length, publishSet: Boolean(pread(id, "publish.json", null)?.kind) } : null; })() /* RR-388 A */, ads: { connected: (() => { try { const s = ads().status(); return Boolean((CONFIG.googleAds ?? {}).on) && s.ready === true; } catch { return false; } })() } /* RR-388 A3 */, publishLast: pread(id, PUBLISH_LAST, null), goLive: pread(id, "go-live.json", null), cycle: pread(id, AP_RUNS, []).at(-1) ?? null, budget: apBudget(), nextCycleUsd: cost ? cost.total : undefined, aiWhy: qa?.why ?? null, bing: inx && inx.verified === false ? { why: "the IndexNow key file was not found on your site", status: 403 } : null,
-    /* RR-389 Parts 3 and 5 */ branchMade: pread(id, "branch-made.json", null), news: pread(id, "collectors-status.json", null)?.news ?? null, autopilot: { on: ap.mode === MODES.AUTO, server: ap.server?.on === true }, cta: store.read(id).setup?.product?.cta ?? null, expiries: pread(id, EXPIRIES_FILE, []), now: new Date().toISOString() });
+    /* RR-493 */ worse: worseOf({ read: (f) => pread(id, f, null) }), /* RR-389 Parts 3 and 5 */ branchMade: pread(id, "branch-made.json", null), news: pread(id, "collectors-status.json", null)?.news ?? null, autopilot: { on: ap.mode === MODES.AUTO, server: ap.server?.on === true }, cta: store.read(id).setup?.product?.cta ?? null, expiries: pread(id, EXPIRIES_FILE, []), now: new Date().toISOString() });
   const list = issuesMerge(pread(id, ISSUES_FILE, []), found); pwrite(id, ISSUES_FILE, list);
   /* D4: a fault only code can fix → its bug report, once */
   const made = pread(id, "issues-bugs.json", {}); let n = Object.keys(made).length;
@@ -831,7 +846,7 @@ function ladderCtx(id) { const s = store.read(id), ex = examExtras.get(id), kept
  */
 const COUNCIL_SIDE_BY_SIDE = 20, COUNCIL_KEEP_DAYS = 30;
 /* the client's own paid search, only when switched on, through the ledger's cap (RR-368: answers already waiting are collected once; a new search is posted and kept at once, and the run goes on) */
-const cappedSearch = (id, onWhat, words) => { const st = serpSettings(); if (st.on !== true || CONFIG.testSerpOnly) return null; const ledger = dfsLedger(), login = KEYS.get(DFS_KEYS.login), password = KEYS.get(DFS_KEYS.password); if (!login || !password) return null; let collected = false; return async (keyword) => { if (!collected) { collected = true; await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); } onWhat?.(words); if (!(await askOneFirst(id, keyword, ledger)).ok) return []; const r = await searchGoogle({ keyword, settings: st, ledger, login, password, postOnly: true, ...serpTest() }); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); return r.ok ? r.results : []; }; };
+const cappedSearch = (id, onWhat, words) => { const st = serpSettings(); if (st.on !== true || CONFIG.testSerpOnly) return null; const ledger = dfsLedger(), login = KEYS.get(DFS_KEYS.login), password = KEYS.get(DFS_KEYS.password); if (!login || !password) return null; let collected = false; return async (keyword) => { if (!collected) { collected = true; await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); } onWhat?.(words); if (!(await askOneFirst(id, keyword, ledger)).ok) return []; const r = await searchGoogle({ keyword, settings: st, ledger, login, password, postOnly: true, ...serpTest() }); saveDfs(ledger); return r.ok ? r.results : []; }; };
 /* 🔴 RR-374: each name read against its source, each missing answer looked for by desktop/answer-finder.mjs. Kept 30 days, each saved at once */
 /* the plan's own list, with what the last net took off a finished page */
 const answersOf = (id) => { const l = pread(id, "answers-log.json", null) ?? { rows: [], names: [] }, rows = new Map((l.rows ?? []).map((r) => [r.title, { ...r, dropped: [...r.dropped] }])); for (const d of preadMemo(id, "pages.json")?.drafts ?? []) if (d.leftQuestions?.length) { const r = rows.get(d.title) ?? { title: d.title, kind: d.kind ?? null, real: null, thin: false, dropped: [], filled: [] }; r.dropped.push(...d.leftQuestions); rows.set(d.title, r); } const all = [...rows.values()]; return { on: l.on ?? null, rows: all, names: l.names ?? [], finder: l.finder ?? null, ...answersSummary(all) }; };
@@ -872,7 +887,7 @@ async function lookForFound(id, plan, step, key, subject, mayWait = false) {
   const lookNow = () => findAll(rows, { kept, today, free, readThrough, onUnread, officialNumbers, save: (x) => pwrite(id, FOUND_FILE, x), held: currentLicence() && CONFIG.testOffline !== true ? async (keys) => (await seoClient().heldBought({ subject, answers: keys }))?.answers ?? {} : null, onDone: () => step({ add: 1 }), read, key, officialHosts: officialHostsOf(plan, { own: hostOfSite(id) }), serpCache: cacheNow, search, ownData: (row) => ownCouncilAnswer(row, councils), webSearch, allowed: () => LEDGER.allowed().ok && left() >= FINDER.marginUsd, onUsage: (u) => LEDGER.add(u), moreAddresses: (row) => byCountry[row.country] ?? [], ...(CONFIG.aiApiBase ? { base: CONFIG.aiApiBase } : {}) });
   let r = await lookNow();
   /* 🔴 RR-374b: what was asked of Google waits once, inside this improving pass, no longer than the queue's own limit. The pages are already shown; what comes later still is used on the next run */
-  if (mayWait && !r.stopped && capped && rows.some((x) => kept[x.key]?.again)) { waited = true; step({ done: 0, of: 1, unit: "answers", what: "Waiting for Google's answers (at most 15 minutes)" }); const l = dfsLedger(); await collectQueued({ ledger: l, login: KEYS.get(DFS_KEYS.login), password: KEYS.get(DFS_KEYS.password), ...(Number.isInteger(CONFIG.testSerpWaitMs) ? { maxMs: CONFIG.testSerpWaitMs, everyMs: 200 } : {}), ...serpTest() }); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(l)); cacheNow = l.serpCache ?? cacheNow; capped = cappedSearch(id, null, ""); for (const x of rows) if (kept[x.key]?.again) delete kept[x.key].sent; const again = rows.filter((x) => kept[x.key]?.again).length; step({ done: 0, of: again, unit: "questions", what: "Reading what Google answered" }); const r2 = await lookNow(); r = { ...r2, tried: r.tried + r2.tried, fromServer: r.fromServer + r2.fromServer }; }
+  if (mayWait && !r.stopped && capped && rows.some((x) => kept[x.key]?.again)) { waited = true; step({ done: 0, of: 1, unit: "answers", what: "Waiting for Google's answers (at most 15 minutes)" }); const l = dfsLedger(); await collectQueued({ ledger: l, login: KEYS.get(DFS_KEYS.login), password: KEYS.get(DFS_KEYS.password), ...(Number.isInteger(CONFIG.testSerpWaitMs) ? { maxMs: CONFIG.testSerpWaitMs, everyMs: 200 } : {}), ...serpTest() }); saveDfs(l); cacheNow = l.serpCache ?? cacheNow; capped = cappedSearch(id, null, ""); for (const x of rows) if (kept[x.key]?.again) delete kept[x.key].sent; const again = rows.filter((x) => kept[x.key]?.again).length; step({ done: 0, of: again, unit: "questions", what: "Reading what Google answered" }); const r2 = await lookNow(); r = { ...r2, tried: r.tried + r2.tried, fromServer: r.fromServer + r2.fromServer }; }
   pwrite(id, FOUND_FILE, kept); for (const [u, p] of Object.entries(toRead.pages)) { p.questions = p.questions.filter((q) => !kept[answerKeyOf(q)]?.ok); if (!p.questions.length) delete toRead.pages[u]; } pwrite(id, PAGES_TO_READ, toRead);
   { const list = pread(id, CHANGED_FILE, null); if (list) pwrite(id, CHANGED_FILE, settleChanged(list, kept)); }
   return { rows, kept, stopped: r.stopped, searchCapped, searchOff, waited, withdrawn: [...withdrawn, ...oldNews], free: r.free, inHand: (q) => Boolean(cacheNow[`${q}||`]?.results?.length), fromServer: r.fromServer, tried: r.tried, usd: Math.max(0, (LEDGER.month()?.usd ?? 0) - usd0), aiSearchUsd: Math.max(0, LEDGER.route(AI_SEARCH.route).month.usd - w0), searchUsd: Math.max(0, spentOf() - search0) };
@@ -894,6 +909,32 @@ const moneyLines = (id) => { const ai = LEDGER.month(), aiToday = LEDGER.today()
 const hostOfSite = (id) => { try { return new URL(store.read(id)?.product?.site).hostname.replace(/^www\./, ""); } catch { return null; } };
 /* 🔴 RR-379: the six new SEO jobs, on this app's own stores, keys, ledgers and connections */
 const jobBusy = new Set(), ENGINES_FILE = join(DATA, "ai-engines-usage.json");
+/* RR-493: one function for the screen, the PDF and the assistant's connection */
+const numbersFor = (id) => numbersOf({ read: (n, d) => pread(id, n, d), keywords: () => Object.keys(keywordStore(id).load().keywords ?? {}).length });
+const mcpRead = { products: () => store.list().map((p) => ({ id: p.id, name: p.name ?? p.product?.name ?? p.id, site: p.site ?? p.product?.site ?? null })), numbers: numbersFor, issues: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed).map(({ what, where, who, step, found }) => ({ what, where, who, step, found })),
+  keywords: (id, n) => { const w = pread(id, "seo-words.json", null), s = w?.sets?.[w.current]; return s ? { country: s.country, language: s.language, on: s.on, searches: "estimates from Google Ads through DataForSEO Labs", rows: s.rows.slice(0, n).map((r) => ({ text: r.text, searchesAMonth: r.monthly ?? r.volume ?? null, difficulty: r.difficulty ?? null })) } : []; },
+  ai: (id) => { const x = pread(id, "seo-aiv.json", null), last = x?.runs?.at(-1); if (!last) return []; const r = mentionRates(x.runs.filter((y) => (Date.parse(last.on) - Date.parse(y.on)) / 864e5 <= 30).flatMap((y) => y.rows)); return { upTo: last.on, days: 30, all: r.all, assistants: r.engines, questions: r.questions }; } };
+/* RR-311 D1, RR-493 YT-11 · the one path that changes videos on YouTube: preview, then the client's confirm; the old text kept for Undo */
+async function applyYouTube(yid, v) {
+  const s = store.read(yid);
+  if (isAlmiWorld(s)) return { ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here (owner's rule)." };
+  const st = YT_SIGNIN.status(yid);
+  if (!st.signedIn || !st.write) return { ok: false, refused: "Turn on \"Apply to YouTube\" first: sign in to YouTube with that permission." };
+  const items = (Array.isArray(v.items) ? v.items : []).slice(0, 50).filter((x) => /^[\w-]{6,20}$/.test(String(x.videoId ?? "")));
+  if (!items.length) return { refused: "Nothing to apply." };
+  const rows = [];
+  for (const it of items) {
+    const old = await YT_SIGNIN.snippet(yid, it.videoId); if (!old) { rows.push({ videoId: it.videoId, ok: false, why: "not found on YouTube" }); continue; }
+    if (typeof it.add === "string") { if (String(old.description).includes(it.add)) { rows.push({ videoId: it.videoId, ok: false, why: "it already has this line" }); continue; } it.description = `${String(old.description ?? "").trimEnd()}${old.description ? "\n\n" : ""}${it.add}`; if (it.description.length > 5000) { rows.push({ videoId: it.videoId, ok: false, why: "its description would be too long" }); continue; } }
+    const next = { ...old, title: String(it.title ?? old.title).slice(0, 100), description: String(it.description ?? old.description).slice(0, 5000), tags: Array.isArray(it.tags) ? it.tags.slice(0, 30) : old.tags ?? [] };
+    if (v.confirm !== true) { rows.push({ videoId: it.videoId, before: { title: old.title, description: old.description }, after: { title: next.title, description: next.description } }); continue; }
+    try { await YT_SIGNIN.updateSnippet(yid, it.videoId, next); } catch (e) { rows.push({ videoId: it.videoId, ok: false, why: `YouTube refused (${e.status ?? "no answer"})` }); continue; }
+    pwrite(yid, "youtube-applied.json", [...pread(yid, "youtube-applied.json", []), { videoId: it.videoId, on: new Date().toISOString(), before: { title: old.title, description: old.description, tags: old.tags ?? [] }, after: { title: next.title, description: next.description, tags: next.tags } }]);
+    rows.push({ videoId: it.videoId, ok: true, title: next.title });
+  }
+  if (v.confirm === true && rows.some((x) => x.ok)) didIt(yid, `Applied to YouTube: ${rows.filter((x) => x.ok).length} video(s) changed (the old text kept — Undo puts it back).`);
+  return { ok: true, preview: v.confirm !== true, rows };
+}
 const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === true && !CONFIG.testJobBases,
   /* 🔴 RR-429 · Gmail DRAFTS for the links step — the client's own Google sign-in, on this computer only (never in the server's runner); a draft
    * is created and checked, never sent: there is no send call anywhere (test/rr429-links.test.mjs) */
@@ -906,9 +947,13 @@ const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === 
   productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s) }; },
   sitePages: (id) => (pread(id, "site-read.json")?.pages ?? []).map((p) => p.url).filter(Boolean), gscSite: (id) => { const sc = searchConsoleOf(id); return sc?.kind === "CONNECTED" ? sc.site ?? null : null; },
   phrases: (id) => phraseItems(id), asked: (id) => askedOf(id),
+  numbers: numbersFor, worse: (id) => worseOf({ read: (f) => pread(id, f, null) }), todo: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed && x.step).map((x) => `${x.what}. ${x.step}`), saveFile: (id, name, bytes) => { const at = join(downloadsFor(id), "Reports", name); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, bytes); return at; }, assistant: { on: () => CONFIG.mcpOn === true, set: (v) => { CONFIG.mcpOn = v === true; saveConfig(); }, address: () => `http://127.0.0.1:${server.address()?.port ?? 0}/mcp` }, // RR-493
+  scan: (id) => pread(id, "site-read.json", null), scans: (id) => pread(id, "site-scans.json", []),
+  livePages: (id) => liveRecs(id).filter((x) => x.url).map((x) => ({ url: x.url, title: x.title ?? "" })), tasks: (id) => { const p = pread(id, "plan.json", null), on = String(pread(id, "site-read.json")?.on ?? "").slice(0, 10) || null; return p ? [...(p.thisWeek ?? []), ...(p.rest ?? [])].map((i) => ({ id: i.id, what: i.problem, effect: i.effect ?? 0, checked: on })) : []; }, // RR-493 PSEO-06, REP-06
+  youtube: () => YT.forJobs(), applyYouTube, youtubeSigned: (id) => (YT_SIGNIN.status(id).signedIn ? pread(id, "youtube-signed.json", null) : null), colourOf: (id) => (pread(id, "site-read.json")?.design?.colours ?? []).find((c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 60 && Math.max(...v) < 235; }) ?? null, // RR-493
   keys: { get: (n) => KEYS.get(n), saved: (n) => KEYS.status(n).saved },
-  ai: { key: () => { let a = null; try { a = CURRENT_JOB_PRODUCT ? aiOf(store.read(CURRENT_JOB_PRODUCT)) : null; } catch { a = null; } return a?.provider === "anthropic" ? a.key : KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : null; }, allowed: (worst) => LEDGER.allowed().ok && Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD) - (LEDGER.month()?.usd ?? 0) >= worst, add: (u) => LEDGER.add(u) },
-  dfs: { ledger: () => dfsLedger(), save: (l) => writeFileSync(DFS_LEDGER_FILE, JSON.stringify(l)), settings: () => searchData(), creds: { login: () => KEYS.get(DFS_KEYS.login), password: () => KEYS.get(DFS_KEYS.password) } },
+  ai: { claudeKey: () => (KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : null), key: () => { let a = null; try { a = CURRENT_JOB_PRODUCT ? aiOf(store.read(CURRENT_JOB_PRODUCT)) : null; } catch { a = null; } return a?.provider === "anthropic" ? a.key : KEYS.status(KEY_NAMES.ai.anthropic).saved ? KEYS.get(KEY_NAMES.ai.anthropic) : KEYS.status(KEY_NAMES.ai.openai).saved ? AI_BRIDGE.own(KEYS.get(KEY_NAMES.ai.openai)) : null; }, allowed: (worst) => LEDGER.allowed().ok && Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD) - (LEDGER.month()?.usd ?? 0) >= worst, add: (u) => LEDGER.add(u), refused: () => Boolean(AI_KEY.state()) /* RR-493 */ },
+  dfs: { ledger: () => dfsLedger(), save: (l) => saveDfs(l), settings: () => searchData(), creds: { login: () => KEYS.get(DFS_KEYS.login), password: () => KEYS.get(DFS_KEYS.password) } },
   google: GOOGLE, engines: { read: () => { try { return JSON.parse(readFileSync(ENGINES_FILE, "utf8")); } catch { return { spent: [] }; } }, write: (x) => writeFileSync(ENGINES_FILE, JSON.stringify(x)), cap: () => Number(CONFIG.aiEnginesCapUSD ?? ENGINE_CAP_DEFAULT) },
   askJson: (o) => askJson({ ...o, ...(CONFIG.aiApiBase ? { base: CONFIG.aiApiBase } : {}), ...(CONFIG.testJobBases ? { base: `${CONFIG.testJobBases.origin}/api.anthropic.com` } : {}) }), ...(CONFIG.testJobBases ? { fetchImpl: testJobFetch(CONFIG.testJobBases), pace: () => Promise.resolve(), dfsWait: { waitMs: 0, everyMs: 0 } } : {}) });
 let CURRENT_JOB_PRODUCT = null;
@@ -926,7 +971,7 @@ async function councilChecksFor(id, subject, onRead = null, onWhat = null) {
  * 🔴 RR-367 item 3 (owner's ruling of 15 Oct; "reader blocked is not a fact"): a council page our reader could not open goes on the client's browser list. The client's own AI reads it in the client's own browser, under the same rules (client-started, a pause between pages, stop on a captcha). Only the verdict is kept, never the text
  */
 /* 🔴 RR-372 (owner: Home showed "204 new pages… 169 need work" from 2 Nov under a run of 4 Nov): the report is of the latest pages, or it is made again from them */
-const latestReport = (id, s) => { const saved = pread(id, "last-report.json"), pg = pread(id, "pages.json"); if (!pg?.drafts?.length) return saved; if (saved?.on && pg.madeOn && Date.parse(saved.on) >= Date.parse(pg.madeOn)) return saved; const mode = s.setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST; return { on: pg.madeOn, ...jobReport({ notMade: notMadeOf(pg.plan ?? []), drafts: pg.drafts, live: pread(id, "published.json", []).filter((x) => x.state === "LIVE").map((x) => x.url), approval: mode === PUBLISH_MODE.REVIEW_FIRST ? "review" : "publish", connected: Boolean(pread(id, "publish.json")?.kind), blocked: publishBlocked(s) ? ALMIWORLD_NO : null, lines: [] }) }; };
+const latestReport = (id, s) => { const saved = pread(id, "last-report.json"), pg = pread(id, "pages.json"); if (!pg?.drafts?.length) return saved; if (saved?.on && pg.madeOn && Date.parse(saved.on) >= Date.parse(pg.madeOn)) return saved; const mode = s.setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST; return { on: pg.madeOn, ...jobReport({ notMade: notMadeOf(pg.plan ?? []), drafts: pg.drafts, live: liveRecs(id).map((x) => x.url), approval: mode === PUBLISH_MODE.REVIEW_FIRST ? "review" : "publish", connected: Boolean(pread(id, "publish.json")?.kind), blocked: publishBlocked(s) ? ALMIWORLD_NO : null, lines: [] }) }; };
 const councilBrowserItems = (id) => { const kept = pread(id, "council-checks.json", {}), seen = new Set(), items = []; for (const [key, v] of Object.entries(kept)) { if (v.ok || v.why !== "unread" || stillFresh(v, COUNCIL_KEEP_DAYS) /* RR-370: the client's AI has just tried it */ || !/^https?:/.test(v.page ?? "") || seen.has(v.page)) continue; seen.add(v.page); items.push({ kind: "council", url: v.page, label: key.split("|").slice(2).join("|"), why: "our reader could not open it" }); } return items.slice(0, BROWSER.cap); };
 async function takeCouncilBrowser(id, hand) {
   const kept = pread(id, "council-checks.json", {}), readAt = new Map((hand.pages ?? []).map((p) => [p.url, p.readAt])), split = splitAnswered(hand.pages ?? [], kept), onList = [...councilBrowserItems(id), ...split.again.filter((p) => /^https?:/.test(p.url ?? "")).map((p) => ({ kind: "council", url: p.url }))], t = takeBrowserReads(hand, onList); if (!t.ok) return { ok: false, line: fileRefusedLine(t.refusedFor) };
@@ -1078,15 +1123,15 @@ async function examResearch(id, subject, onRead = null, onWhat = null) {
   /* RR-359: with the client's search-results switch on, Google's results name each council's own page (its own website only; cached) */
   const st = serpSettings(), login = KEYS.get(DFS_KEYS.login), password = KEYS.get(DFS_KEYS.password), ledger = st.on === true && login && password && !CONFIG.testSerpOnly ? dfsLedger() : null;
   /* 🔴 RR-368 (owner's run stood on "Reading LARA's page" for over 7 minutes; found on the built app: 6 searches, 969 polls, no site touched): each search here stood up to 15 minutes in Google's queue, on a screen that said nothing. Now: what is waiting is collected once, a new search is posted and kept at once, and the run goes on */
-  if (ledger) { await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); }
-  const findPages = ledger ? async (body) => { onWhat?.(`Asking Google where ${body.short ?? body.name} says this`); if (!(await askOneFirst(id, `${body.short ?? body.name} ${subject} English language requirement`, ledger)).ok) return []; const r = await searchGoogle({ keyword: `${body.short ?? body.name} ${subject} English language requirement`, settings: st, ledger, login, password, postOnly: true, retry: Number.isInteger(CONFIG.testSerpPauseMs) ? { ...RETRY, pauseMs: CONFIG.testSerpPauseMs } : RETRY, ...serpTest() }); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); return r.ok ? r.results.map((x) => x.url) : []; } : null;
+  if (ledger) { await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); saveDfs(ledger); }
+  const findPages = ledger ? async (body) => { onWhat?.(`Asking Google where ${body.short ?? body.name} says this`); if (!(await askOneFirst(id, `${body.short ?? body.name} ${subject} English language requirement`, ledger)).ok) return []; const r = await searchGoogle({ keyword: `${body.short ?? body.name} ${subject} English language requirement`, settings: st, ledger, login, password, postOnly: true, retry: Number.isInteger(CONFIG.testSerpPauseMs) ? { ...RETRY, pauseMs: CONFIG.testSerpPauseMs } : RETRY, ...serpTest() }); saveDfs(ledger); return r.ok ? r.results.map((x) => x.url) : []; } : null;
   /* 🔴 RR-367 item 6 (measured: the 298 requests of a run waited 132 s; the rest was sites read one after another): professions side by side. Each SITE is still read one at a time, 2 s apart (desktop/official.mjs), and the budget is shared */
   const sideBySide = async (work) => { const names = Object.keys(out); let at = 0; await Promise.all(Array.from({ length: 6 }, async () => { while (at < names.length) await work(names[at++]).catch(() => null); })); };
   await sideBySide((prof) => searchMissing({ questions: out[prof], subject, reader: rd ?? { on: new Date().toISOString().slice(0, 10) }, cache, budget, findPages, onRead }));
   const details = { left: CONFIG.testOffline === true ? 0 : Number.isInteger(CONFIG.testDetailReads) ? CONFIG.testDetailReads : DETAIL_READS }, rd2 = details.left > 0 ? rd ?? reader() : null;
   await sideBySide((prof) => readDetails({ questions: out[prof], subject, reader: rd2 ?? { read: async () => null }, cache, budget: details, onRead }));
   lastResearchReads = (Number.isInteger(CONFIG.testResearchReads) ? CONFIG.testResearchReads : RESEARCH_READS) - budget.left + (Number.isInteger(CONFIG.testDetailReads) ? CONFIG.testDetailReads : DETAIL_READS) - details.left;
-  if (ledger) writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger));
+  if (ledger) saveDfs(ledger);
   pwrite(id, "research-reads.json", reads);
   pwrite(id, "research.json", { on: new Date().toISOString(), questions: out });
   return out;
@@ -1133,9 +1178,9 @@ async function serpStep(id, plan, onPage = null, onWhat = null, { quick = false,
   const pagesToSearch = Array.isArray(CONFIG.testSerpOnly) ? plan.pages.filter((p) => CONFIG.testSerpOnly.includes(p.title)) : plan.pages; /* TESTS AND THE ONE LIVE PROOF ONLY: these pages, no others */
   /* RR-369: what AlmiSEO Data holds comes first, free */
   const known = failuresOfLedger(ledger), readFails = readFailures({ urls: known.urls, own: known.hosts, shared: savedFile().failHosts ?? {} });
-  const saved = savedFile(), ask = async (args) => { if (CONFIG.testOffline === true || !currentLicence()) return { ok: true }; const r = await askServerFirst({ client: seoClient(), subject: seedOf(store.read(id)), ledger, saved, ...args }); keepSaved(saved); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); return r; };
-  const out = await searchPages({ pages: pagesToSearch, ledger, settings: st, askFirst: (keys) => ask({ keys }), askTops: (urls) => ask({ urls, tops }), noReads: quick, askOnly, readFails, queue: inHand ? { maxMs: 0, everyMs: 0 } /* RR-369: nothing waits in the page's way; the board's own line collects */ : { ...(Number.isInteger(CONFIG.testQueueMaxMs) ? { maxMs: CONFIG.testQueueMaxMs } : {}), ...(Number.isInteger(CONFIG.testQueueEveryMs) ? { everyMs: CONFIG.testQueueEveryMs } : {}) }, onQueue: (left) => { writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); if (left) onWhat?.(`Waiting for Google's results: ${left} still being prepared. The wait ends by itself within 15 minutes, and what is late is used on the next run`); } /* RR-368: this one wait is said, with its limit */, parse: st.on === true && !quick, login, password, now: on, subject: seedOf(store.read(id)), retry: Number.isInteger(CONFIG.testSerpPauseMs) ? { ...RETRY, pauseMs: CONFIG.testSerpPauseMs } : RETRY, readHtml: (u) => rd.raw(u, "text/html"), officialPageOf: (p) => (p.items ?? []).flatMap((it) => it.claims ?? []).find((c) => c.official && /^https?:/.test(c.link ?? "") && hostOf(c.link) === hostOf(store.read(id).setup?.official?.site ?? "https://oet.com"))?.link ?? null, concurrency: Number.isInteger(CONFIG.testSerpSideBySide) ? CONFIG.testSerpSideBySide : SERP_SIDE_BY_SIDE, topCache: { get: (u) => tops[u] ?? null, set: (u, v) => { tops[u] = v; } }, onPage, ...serpTest() });
-  writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger)); pwrite(id, "top-reads.json", tops);
+  const saved = savedFile(), ask = async (args) => { if (CONFIG.testOffline === true || !currentLicence()) return { ok: true }; const r = await askServerFirst({ client: seoClient(), subject: seedOf(store.read(id)), ledger, saved, ...args }); keepSaved(saved); saveDfs(ledger); return r; };
+  const out = await searchPages({ pages: pagesToSearch, ledger, settings: st, askFirst: (keys) => ask({ keys }), askTops: (urls) => ask({ urls, tops }), noReads: quick, askOnly, readFails, queue: inHand ? { maxMs: 0, everyMs: 0 } /* RR-369: nothing waits in the page's way; the board's own line collects */ : { ...(Number.isInteger(CONFIG.testQueueMaxMs) ? { maxMs: CONFIG.testQueueMaxMs } : {}), ...(Number.isInteger(CONFIG.testQueueEveryMs) ? { everyMs: CONFIG.testQueueEveryMs } : {}) }, onQueue: (left) => { saveDfs(ledger); if (left) onWhat?.(`Waiting for Google's results: ${left} still being prepared. The wait ends by itself within 15 minutes, and what is late is used on the next run`); } /* RR-368: this one wait is said, with its limit */, parse: st.on === true && !quick, login, password, now: on, subject: seedOf(store.read(id)), retry: Number.isInteger(CONFIG.testSerpPauseMs) ? { ...RETRY, pauseMs: CONFIG.testSerpPauseMs } : RETRY, readHtml: (u) => rd.raw(u, "text/html"), officialPageOf: (p) => (p.items ?? []).flatMap((it) => it.claims ?? []).find((c) => c.official && /^https?:/.test(c.link ?? "") && hostOf(c.link) === hostOf(store.read(id).setup?.official?.site ?? "https://oet.com"))?.link ?? null, concurrency: Number.isInteger(CONFIG.testSerpSideBySide) ? CONFIG.testSerpSideBySide : SERP_SIDE_BY_SIDE, topCache: { get: (u) => tops[u] ?? null, set: (u, v) => { tops[u] = v; } }, onPage, ...serpTest() });
+  saveDfs(ledger); pwrite(id, "top-reads.json", tops);
   pwrite(id, "auto-plan.json", { ...pread(id, "auto-plan.json", {}), pages: plan.pages });
   return { on: true, ...out };
 }
@@ -1166,7 +1211,7 @@ function searchDataView(productId = null) {
   const st = searchData(), sp = spentDfs(), keys = KEYS.status(DFS_KEYS.login).saved && KEYS.status(DFS_KEYS.password).saved;
   /* 🔴 RR-359 (owner: the estimate said about $0.19, the run cost $0.40): the price DataForSEO really charged, and one run of THIS product */
   const l = dfsLedger(), price = realPrice(l), titles = (() => { try { return productId ? (autoPlanOf(String(productId))?.pages ?? []).map((p) => p.title) : []; } catch { return []; } })(), estimate = runEstimate({ titles, ledger: l, price: price.price });
-  return { howTo: HOWTO.dataForSeo, on: st.on, capDay: st.capDay, capMonth: st.capMonth, maxDay: SERP.capPerDay, keysSaved: keys, loginSaved: KEYS.status(DFS_KEYS.login).saved, passwordSaved: KEYS.status(DFS_KEYS.password).saved, spentToday: sp.day, spentMonth: sp.month, pricePerSearch: price.price, priceFrom: price.from, priceOn: price.on, estimate,
+  return { howTo: HOWTO.dataForSeo, on: st.on, capDay: st.capDay, capMonth: st.capMonth, maxDay: SERP.capPerDay, keysSaved: keys, loginSaved: KEYS.status(DFS_KEYS.login).saved, passwordSaved: KEYS.status(DFS_KEYS.password).saved, spentToday: sp.day, spentMonth: sp.month, pricePerSearch: price.price, priceFrom: price.from, priceOn: price.on, estimate, jobPrices: jobPrices(l) /* RR-493 */,
     line: st.on ? `On — spent today $${sp.day.toFixed(4)} of $${st.capDay}, this month $${sp.month.toFixed(4)} of $${st.capMonth}.` : keys ? "Off — your login is saved; switch it on when you want Google's results read." : "Off — nothing is bought. Add your DataForSEO login first." };
 }
 function spendView() {
@@ -1182,7 +1227,10 @@ const IMPROVE_NOT_PUBLISHED = "This is your existing page — Visibility never p
 /* RR-362 item 7 ("almiworld youtube" showed "20 made · 3 ready": OET's drafts, set aside as another subject's): the card counts this subject's drafts only */
 /* RR-362 items 2 + 4: the one line and the one button of a product (desktop/next-step.mjs) */
 const nextStepFor = (s) => { const id = s.id, c = cardCounts(id), chk = pread(id, "check.json", null), run = BOARD.list({ product: id }).find((j) => j.running && j.product === id) ?? null; return nextStepOf({ hasSite: Boolean(s.product?.site), checked: Boolean(chk), score: chk?.score ?? null, pages: c.pages, ready: c.ready, improve: c.improve, published: c.published, checkLater: pread(id, "pending-checks.json", null)?.titles?.length ?? 0, running: run }); };
-const cardCounts = (id) => { const pg = preadMemo(id, "pages.json") /* RR-366 X5 (profiled: screens spent 80 s of a 294 s run re-reading big files): read again only when it changed */, all = foreignDraftsOf(id).foreignPages ? [] : pg?.drafts ?? [], d = all.filter((x) => !x.improve) /* RR-358: new pages only */, live = pread(id, "published.json", []).filter((x) => x.state === "LIVE"); return { pages: d.length, improve: all.length - d.length, ready: d.filter((x) => x.readyAsDraft).length, published: live.length, articles: pread(id, "articles.json", []).length }; };
+/* RR-493: counted live only when the address opens; a page that answers "not found" is named, never counted (desktop/live-open.mjs) */
+const LIVE_OPEN = "live-open.json", liveRecs = (id) => { const seen = pread(id, LIVE_OPEN, {}); return (pread(id, "published.json", []) ?? []).filter((x) => x.state === "LIVE" && !isShut(x, seen)); }, shutUrls = (id) => { const seen = pread(id, LIVE_OPEN, {}); return (pread(id, "published.json", []) ?? []).filter((x) => x.state === "LIVE" && isShut(x, seen)).map((x) => x.live || x.url); };
+async function openLive(id) { const recs = (pread(id, "published.json", []) ?? []).filter((x) => x.state === "LIVE" && (x.live || x.url)); if (!recs.length || CONFIG.testOffline === true) return; pwrite(id, LIVE_OPEN, await openPages({ urls: recs.map((x) => x.live || x.url) })); }
+const cardCounts = (id) => { const pg = preadMemo(id, "pages.json") /* RR-366 X5 (profiled: screens spent 80 s of a 294 s run re-reading big files): read again only when it changed */, all = foreignDraftsOf(id).foreignPages ? [] : pg?.drafts ?? [], d = all.filter((x) => !x.improve) /* RR-358: new pages only */, live = liveRecs(id); return { pages: d.length, improve: all.length - d.length, ready: d.filter((x) => x.readyAsDraft).length, published: live.length, articles: pread(id, "articles.json", []).length }; };
 const examExtras = new Map(); // id → { subjectFacts, rates } of this run (createPages fills it before the plan is made)
 /* the plan on disk: its pages, its merged list (RR-362); the live links to the bigger pages stay in memory */
 const savePlan = (id, x) => { const { bigger, ...keep } = x; pwrite(id, "auto-plan.json", { on: new Date().toISOString(), subject: seedOf(store.read(id)) /* RR-359 */, ...keep }); };
@@ -1220,7 +1268,7 @@ async function creatorData(platform, niche, country = "") {
   if (r?.ok) { (all[platform] ??= {})[k] = { fetchedAt: new Date().toISOString(), data: r.data ?? null }; try { writeFileSync(`${CREATOR_FILE()}.tmp`, JSON.stringify(all)); renameSync(`${CREATOR_FILE()}.tmp`, CREATOR_FILE()); } catch { /* used once */ } return r.data ?? null; }
   return kept?.data ?? null;
 }
-const aiOf = (s) => { const c = s.setup?.aiConnection, p = AI_PROVIDERS.find((x) => x.id === c?.provider || x.keyName === c?.keyName); return p && KEYS.status(p.keyName).saved ? { provider: p.id, key: KEYS.get(p.keyName) } : null; };
+const aiOf = (s) => { const c = s.setup?.aiConnection, p = AI_PROVIDERS.find((x) => x.id === c?.provider || x.keyName === c?.keyName); if (!p || !KEYS.status(p.keyName).saved) return null; const key = KEYS.get(p.keyName); return p.id === "openai" ? { provider: "anthropic", through: "openai", key: AI_BRIDGE.own(key) } : { provider: p.id, key }; };
 /* TESTS ONLY: testOfficialRoutes [[host pattern, stand-in address]]: an official site that never finishes, on this computer */
 const officialRouted = () => { const routes = (Array.isArray(CONFIG.testOfficialRoutes) ? CONFIG.testOfficialRoutes : []).map(([re, to]) => [new RegExp(re), to]); return routes.length ? { fetchImpl: (u, init) => { const a = new URL(u), to = routes.find(([re]) => re.test(a.host))?.[1]; return fetch(to ? `${to}${a.pathname}` : u, init); } } : {}; };
 const reader = () => officialReader({ allowLocal, on: new Date().toISOString(), ...(Number.isInteger(CONFIG.testOfficialPaceMs) ? { paceMs: CONFIG.testOfficialPaceMs } : {}), ...(Number.isInteger(CONFIG.testReadLimitMs) ? { readLimitMs: CONFIG.testReadLimitMs } : {}), ...officialRouted() });
@@ -1315,8 +1363,13 @@ function pickUpFolder(id) {
 const adsOf = () => googleAds({ keys: KEYS, settings: CONFIG.googleAds ?? {}, ...(CONFIG.googleAdsTestEndpoints ? { endpoints: CONFIG.googleAdsTestEndpoints } : {}) });
 let ADS = null; const ads = () => (ADS ??= adsOf());
 const DFS_LEDGER_FILE = join(DATA, "dataforseo-ledger.json");
-const dfsLedger = () => { try { return JSON.parse(readFileSync(DFS_LEDGER_FILE, "utf8")); } catch { return emptyDfsLedger(); } };
-const dfsOf = () => dataForSeo({ keys: KEYS, settings: { ...searchData(), permission: true } /* RR-357: the client's OWN account — one switch */, ledger: dfsLedger(), save: (l) => writeFileSync(DFS_LEDGER_FILE, JSON.stringify(l)), ...(CONFIG.dataForSeoTestBase ? { base: CONFIG.dataForSeoTestBase } : {}) });
+/* 🔴 RR-493 (live proof, 20 Dec: two jobs ran side by side, the second wrote its own older copy over the first one's purchases, so the spend shown
+ * and the caps missed them): ONE record in this program, shared by every job; read again only when the file was changed by something else; written
+ * beside and then put in place, so a stop in the middle of a save never leaves an empty record (an empty record would reset the caps) */
+const DFS_SEEN = { at: null, ledger: null }, dfsStamp = () => { try { const s = statSync(DFS_LEDGER_FILE); return `${s.mtimeMs}|${s.size}`; } catch { return null; } };
+const dfsLedger = () => { const at = dfsStamp(); if (DFS_SEEN.ledger && DFS_SEEN.at === at) return DFS_SEEN.ledger; let l; try { l = JSON.parse(readFileSync(DFS_LEDGER_FILE, "utf8")); } catch { l = emptyDfsLedger(); } DFS_SEEN.at = at; DFS_SEEN.ledger = l; return l; };
+const saveDfs = (l) => { const tmp = `${DFS_LEDGER_FILE}.new`; writeFileSync(tmp, JSON.stringify(l)); renameSync(tmp, DFS_LEDGER_FILE); DFS_SEEN.at = dfsStamp(); DFS_SEEN.ledger = l; };
+const dfsOf = () => dataForSeo({ keys: KEYS, settings: { ...searchData(), permission: true } /* RR-357: the client's OWN account — one switch */, ledger: dfsLedger(), save: (l) => saveDfs(l), ...(CONFIG.dataForSeoTestBase ? { base: CONFIG.dataForSeoTestBase } : {}) });
 function keywordView(id) {
   const db = ownDb(keywordStore(id).load(), seedOf(store.read(id))) /* RR-359 */, plan = pread(id, "page-count.json")?.plan ?? null, today = new Date().toISOString().slice(0, 10);
   const top = Object.values(db.keywords).map((k) => ({ k, c: currentOf(k) })).sort((a, b) => (b.c?.high ?? 0) - (a.c?.high ?? 0) || a.k.text.localeCompare(b.k.text)).slice(0, 25)
@@ -1348,7 +1401,7 @@ function translatableOf(id) {
 function listPlan(id, c) {
   const s = store.read(id), list = listOf(s, c.subject, id); if (!list) return null;
   const rec = recognitionOf(list, { professions: professionsOf() }), items = [...(c.items ?? []), ...phraseItems(id)], sorted = sortQuestions(items, c.subject, { fullName: "Occupational English Test", regulators: rec.regulators.map(callNames) }), groups = groupQuestions(sorted.kept);
-  const plan = planFromList({ subject: c.subject, rec, professions: professionsOf(), universities: builtInList("universities")?.items ?? [], light: pread(id, "uni-light.json", {}), venues: c.venues ?? { countries: [] }, fee: c.fee ?? null, rates: ratesOf(id, c), stats: c.stats ?? null, subtests: c.subtests ?? {}, groups, sorted, byCountry: c.scRows ?? [], reads: pread(id, "regulator-reads.json", {}), on: c.on, councils: builtInList("origins"), ai: pread(id, "ai-content.json", {}), languages: s.setup?.languages?.codes ?? ["en"], items, cta: ctaOf(s), subjectPages: c.subjectPages ?? {}, facts: c.facts ?? {}, /* RR-327 */ kwByCountry: byLocationOf(keywordStore(id).load()), originFacts: builtInList("originFacts"), service: (c.research?.sources ?? []).find((x) => x.kind === "AlmiWorld keyword service") ?? null, /* RR-328 C */ countryFacts: withFactsFile(id, pread(id, "country-facts.json", null)?.countries ?? {}), translatable: translatableOf(id), by: displayNameOf(s.product) });
+  const plan = planFromList({ subject: c.subject, rec, professions: professionsOf(), universities: builtInList("universities")?.items ?? [], light: pread(id, "uni-light.json", {}), venues: c.venues ?? { countries: [] }, fee: c.fee ?? null, rates: ratesOf(id, c), stats: c.stats ?? null, subtests: c.subtests ?? {}, groups, sorted, byCountry: c.scRows ?? [], reads: pread(id, "regulator-reads.json", {}), on: c.on, councils: builtInList("origins"), ai: pread(id, "ai-content.json", {}), languages: s.setup?.languages?.codes ?? ["en"], items, languageWords: Object.fromEntries((s.setup?.languages?.codes ?? []).filter((l) => COUNTRY_OF_LANGUAGE[l]).map((l) => [l, nativeWords({ rows: Object.values(pread(id, "seo-words.json", {})?.sets ?? {}).filter((w) => w.language === l).flatMap((w) => w.rows ?? []), subject: c.subject, country: COUNTRY_OF_LANGUAGE[l] }).map((w) => w.text)])), cta: ctaOf(s), subjectPages: c.subjectPages ?? {}, facts: c.facts ?? {}, /* RR-327 */ kwByCountry: byLocationOf(keywordStore(id).load()), originFacts: builtInList("originFacts"), service: (c.research?.sources ?? []).find((x) => x.kind === "AlmiWorld keyword service") ?? null, /* RR-328 C */ countryFacts: withFactsFile(id, pread(id, "country-facts.json", null)?.countries ?? {}), translatable: translatableOf(id), by: displayNameOf(s.product) });
   const five = fiveFromList({ subject: c.subject, plan, stats: c.stats, byCountry: c.byCountry, sc: searchConsoleOf(id), items, own: pread(id, "research-own.json", []), notApply: pread(id, "research-notapply.json", []) });
   return { plan, five, questions: groups };
 }
@@ -1410,7 +1463,7 @@ async function aiContentFor(id, { only = null } = {}) {
   /* the languages: after the plan knows its strongest pages */
   const c2 = pread(id, "page-count.json"), byLang = new Map(); for (const p of c2.plan.kinds.language ?? []) if (!all.translations?.[`${p.lang}|${p.base}`]) byLang.set(p.lang, [...(byLang.get(p.lang) ?? []), p.base]);
   const fullKinds = c2.plan.kinds, kept = Object.values(fullKinds).flat();
-  for (const [lang, titles] of byLang) { const pages = titles.map((t) => kept.find((p) => p.title === t)).filter(Boolean); const out = await translatePagesAI({ ...ai, lang, langName: LANGUAGES.find((l) => l.code === lang)?.name ?? lang, pages, ...base }); if (out.usage) LEDGER.add(out.usage); if (out.ok) Object.assign((all.translations ??= {}), out.pages); }
+  for (const [lang, titles] of byLang) { const pages = titles.map((t) => kept.find((p) => p.title === t)).filter(Boolean), country = COUNTRY_OF_LANGUAGE[lang] ?? null; /* RR-493 PSEO-04: the words people there type, never a translated word */ const rows = country ? await JOBS_RUN().wordsIn(id, { seed: c.subject, country, language: lang }).catch(() => []) : [], asked = [...new Set((fullKinds.language ?? []).filter((p) => p.lang === lang).flatMap((p) => p.questions.map((q) => q.question)))], words = nativeWords({ rows, questions: asked, subject: c.subject, country }); const out = await translatePagesAI({ ...ai, lang, langName: LANGUAGES.find((l) => l.code === lang)?.name ?? lang, words, pages, ...base }); (all.translationNotes ??= {})[lang] = out.ok ? (out.refused ?? []).map((x) => `${x.base}: ${x.why}`) : [out.why]; if (out.usage) LEDGER.add(out.usage); if (out.ok) Object.assign((all.translations ??= {}), out.pages); }
   pwrite(id, "ai-content.json", all); replan(id);
   return { ok: true };
 }
@@ -1422,7 +1475,7 @@ function browserListFor(id) {
   const rates = [...new Map((c.plan.kinds.taking?.[0]?.sections ?? []).filter((x) => x.browser).map((x) => [x.browser.url, x.browser])).values()];
   for (const [cur, p] of Object.entries(PEGS)) if (!pread(id, "browser-rates.json", {})[cur]) rates.push({ kind: "rate", currency: cur, url: p.link, label: p.source, why: "to confirm the official peg on the central bank's own page" });
   const formats = Object.entries(c.plan.kinds).filter(([k, xs]) => xs.length && !["hub", "language"].includes(k)).map(([k, xs]) => ({ family: k, query: (xs.find((p) => p.main)?.main) ?? xs[0].title }));
-  return browserList({ regulators: regs, rates, listPage: list?.page ?? null, listOn: list?.listOn ?? null, formats });
+  return browserList({ regulators: regs, rates, listPage: list?.page ?? null, listOn: list?.listOn ?? null, formats, googlePages: CONFIG.googlePagesForAi === true /* RR-493: off until the client reads the warning and turns it on */ });
 }
 /** what the client's AI handed in → each page MEASURED (scores, a rate, the list's rows, Google's shape); the text itself is never kept */
 async function takeBrowser(id, hand) {
@@ -1592,7 +1645,7 @@ async function makePages(id, key) {
     if (!quick) { const want = [...new Set([...(sc?.queries ?? []).map((q) => q.query), ...files.map((f) => f.phrase), ...plannedOf(id).map((p) => p.text)].flatMap((t) => destinationsIn(t)))].filter((c) => !(c in officialOf(id))); if (want.length && s.setup?.official?.site) await refreshOfficial(id, want.slice(0, 12)).catch(() => null); }
     step({ done: 0, of: 0, unit: "pages", what: "Writing the pages" }); await breathe();
     /* 🔴 RR-366 X5: on a thread of its own: the window never waits for it */
-    const writePages = async () => { const args = { site, target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: yt?.state === "READY" ? yt : null, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), noWorkNotes: CONFIG.testOffline !== true /* RR-374 */, ...madePlanOf(id) }; return seoPagesOff({ args, data: seoExtraData(id), sync: () => seoPages({ ...args, ...seoExtras(id) }) }); };
+    const writePages = async () => { const args = { site: withoutAppPages(site, pread(id, "published.json", [])), target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: yt?.state === "READY" ? yt : null, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), noWorkNotes: CONFIG.testOffline !== true /* RR-374 */, ...madePlanOf(id) }; return seoPagesOff({ args, data: seoExtraData(id), sync: () => seoPages({ ...args, ...seoExtras(id) }) }); };
     const pages = await writePages();
     clock.mark("writing the pages");
     /* v3 §15 · AT MOST TWO REPAIR ROUNDS: while pages still fail, Visibility searches the official pages again for what is missing and builds
@@ -1658,7 +1711,7 @@ function googleLater(id, improve) {
     /* an answer that was late on an earlier run is looked for, and holds nothing up: a whole improving step once stood 15 minutes for one such answer */
     const young = () => Object.values(ledger.pending ?? {}).filter((x) => t0 - Date.parse(x.at ?? 0) < QUEUE.maxMs).length;
     while (login && password && !state.stop && Object.keys(ledger.pending ?? {}).length) {
-      await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger));
+      await collectQueued({ ledger, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); saveDfs(ledger);
       const left = young(); BOARD.step(key, { done: Math.max(0, posted - Object.keys(ledger.pending ?? {}).length), what: left ? `Your pages are ready. ${left} of Google's answers still coming` : "Your pages are ready. All of Google's answers are here" });
       if (!left || Date.now() - t0 >= maxMs) break;
       const until = Date.now() + everyMs; while (!state.stop && Date.now() < until) await new Promise((r) => setTimeout(r, Math.min(500, everyMs)));
@@ -1678,10 +1731,10 @@ function googleLater(id, improve) {
 async function submitAll(id) {
   const s = store.read(id);
   if (publishBlocked(s)) return { ok: false, why: ALMIWORLD_NO };
-  const live = pread(id, "published.json", []).filter((r) => r.state === "LIVE" && r.live);
-  if (!live.length) return { ok: false, why: "Nothing is published yet — publish a page first, then submit it." };
+  await openLive(id).catch(() => null); const live = liveRecs(id).filter((r) => r.live), shut = shutLine(shutUrls(id));
+  if (!live.length) return { ok: false, why: shut ?? "Nothing is published yet — publish a page first, then submit it." };
   const site = pread(id, "site-read.json"), origin = site?.origin ?? new URL(s.product.site).origin, sc = searchConsoleOf(id), on = new Date().toISOString();
-  const subs = pread(id, "submissions.json", {}), lines = [];
+  const subs = pread(id, "submissions.json", {}), lines = shut ? [shut] : [];
   const fx = fetch;
   /* Google: the sitemap, sent through the client's own connection; each page said "in it" or not */
   if (sc?.kind === "CONNECTED" && CONFIG.googleCanSubmit === true) {
@@ -1776,14 +1829,15 @@ let lastStep = null; const nowDoing = () => { const run = BOARD.list().filter((j
 if (CONFIG.testSecretsInMemory === true) { if (Number.isInteger(CONFIG.testAbortAfterMs)) setTimeout(() => process.abort(), CONFIG.testAbortAfterMs); if (Number.isInteger(CONFIG.testThrowAfterMs)) setTimeout(() => { throw new Error("stand-in error for the crash record"); }, CONFIG.testThrowAfterMs); }
 setTimeout(() => { for (const p of store.list()) if (existsSync(pfile(p.id, "run-in-progress.json")) && !making.has(p.id)) createPages(p.id).catch(() => {}); }, 3000).unref();
 /* RR-474: the day's articles, once an hour looked at; only with the client's own AI key, inside the monthly limit */
-const dailyArticles = () => { if (CONFIG.testOffline !== true && CONFIG.dailyArticles !== false) ARTICLES.daily().catch(() => null); };
+let dailyOn = false; const dailyArticles = async () => { if (dailyOn || CONFIG.testOffline === true || CONFIG.dailyArticles === false) return; dailyOn = true; try { await ARTICLES.daily(); } catch { /* the next look */ } finally { dailyOn = false; } };
+setInterval(dailyArticles, Number.isInteger(CONFIG.articlesEveryMs) ? CONFIG.articlesEveryMs : 5 * 60e3).unref(); // RR-493 CNT-04: a chosen time is met within five minutes
 setTimeout(() => { weeklyRound(); continueChecks(); dailyArticles(); setInterval(() => { weeklyRound(); continueChecks(); dailyArticles(); }, 3600e3).unref(); }, Number.isInteger(CONFIG.weeklyFirstMs) ? CONFIG.weeklyFirstMs : 5 * 60e3).unref();
 /* 🔴 RR-369: on opening the app every bought result not yet confirmed goes up (the backfill, once, is this), every few minutes while anything is left */
 if (CONFIG.testOffline !== true) { const backfill = () => { for (const p of store.list()) { try { const plan = pread(p.id, "auto-plan.json", null)?.pages ?? []; if (plan.length) saveSearches(p.id, plan); } catch { /* the next run sends it */ } } }; setTimeout(() => { backfill(); uploadAll()?.catch(() => null); setInterval(() => { if (uploadLeft) uploadAll()?.catch(() => null); }, Number.isInteger(CONFIG.testUploadEveryMs) ? CONFIG.testUploadEveryMs : UPLOAD.retryMs).unref(); }, Number.isInteger(CONFIG.almiSeoFirstMs) ? CONFIG.almiSeoFirstMs : 20000).unref(); }
 /* 🔴 RR-360 A3 · AlmiSEO Data is read on start and on a schedule, for every product (the page says when it was last read) */
 const syncAll = async () => { if (CONFIG.testOffline === true || !currentLicence()) return; for (const p of store.list()) { try { await syncAlmiSeo(p.id); } catch { /* the page says it could not be read */ } } };
 /* 🔴 RR-376 item 1: what was asked of Google is collected when it is ready, whether or not a run is going: on opening the app and every ten minutes, and goes to AlmiSEO Data. Collecting is free; nothing new is bought here */
-const collectWaiting = async () => { if (making.size || CONFIG.testOffline === true) return; const l = dfsLedger(); if (!Object.keys(l.pending ?? {}).length) return; const login = KEYS.get(DFS_KEYS.login), password = KEYS.get(DFS_KEYS.password); if (!login || !password) return; await collectQueued({ ledger: l, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); if (making.size) return; writeFileSync(DFS_LEDGER_FILE, JSON.stringify(l)); uploadAll().catch(() => null); };
+const collectWaiting = async () => { if (making.size || CONFIG.testOffline === true) return; const l = dfsLedger(); if (!Object.keys(l.pending ?? {}).length) return; const login = KEYS.get(DFS_KEYS.login), password = KEYS.get(DFS_KEYS.password); if (!login || !password) return; await collectQueued({ ledger: l, login, password, maxMs: 0, everyMs: 0, ...serpTest() }); if (making.size) return; saveDfs(l); uploadAll().catch(() => null); };
 /* 🔴 RR-386: a due autopilot cycle runs while the app is open (every 10 minutes it looks; a cycle runs once a day) */
 setTimeout(() => { autopilotSyncTick(); autopilotTick(); setInterval(() => { autopilotSyncTick(); autopilotTick(); }, 600e3).unref(); }, Number.isInteger(CONFIG.autopilotFirstMs) ? CONFIG.autopilotFirstMs : 3 * 60000).unref();
 if (CONFIG.collectWaiting !== false) setTimeout(() => { collectWaiting().catch(() => null); setInterval(() => collectWaiting().catch(() => null), 600e3).unref(); }, Number.isInteger(CONFIG.collectFirstMs) ? CONFIG.collectFirstMs : 30000).unref();
@@ -1794,11 +1848,13 @@ const server = createServer((req, res) => {
   /* 🔴 RR-389 PART 5.4: every refusal the app sends carries its one fix and the screen for it (desktop/setup-guide.mjs refusalFix) */
   const send = (code, obj, type = "application/json") => { if (type === "application/json" && obj && typeof obj === "object" && !Array.isArray(obj) && typeof obj.refused === "string" && !obj.fix) { const fix = refusalFix(obj.refused); if (fix) obj = { ...obj, fix }; } res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
   let body = "";
-  req.on("data", (c) => { body += c; if (body.length > 6_000_000) req.destroy(); });
+  req.on("data", (c) => { body += c; if (body.length > (/\/job\/(?:aiwatch|local|social)\//.test(String(req.url)) ? 90_000_000 : 6_000_000) /* RR-493: a server log is larger than a form */) req.destroy(); });
   req.on("end", async () => {
     try {
       const u = new URL(req.url, "http://127.0.0.1");
       const json = () => (body ? JSON.parse(body) : {});
+      /* RR-493 INT-08: read-only, off until turned on, this computer only */
+      if (u.pathname === "/mcp") { if (CONFIG.mcpOn !== true) return send(404, { refused: "The connection for AI assistants is off. Turn it on under Your report as a PDF." }); if (!localHost(req.headers.host) || req.headers.origin) return send(403, { refused: "not from this computer" }); if (req.method !== "POST") return send(405, { refused: "POST only" }); let m; try { m = json(); } catch { m = null; } const a = answerMcp(m, { read: mcpRead, version: VERSION }); return a ? send(200, a) : send(202, {}); }
       /* RR-306: the app answers its own window only — a POST sent by another website (its Origin header) is refused (keys are saved here) */
       if (req.method === "POST" && req.headers.origin && req.headers.origin !== `http://127.0.0.1:${server.address().port}`) return send(403, { refused: "not from this app" });
       if (req.method === "GET" && u.pathname === "/") return send(200, page(), "text/html; charset=utf-8");
@@ -1913,6 +1969,11 @@ const server = createServer((req, res) => {
         });
       }
       /* 🔴 RR-375 item 12: the monthly AI limit, one line in Settings → Your AI assistant. Only the person at this computer changes it; nothing else writes it */
+      /* 🔴 RR-493 (owner, 20 Dec): Google's results pages for the client's own AI — off by default; on only with the warning read, said by the client, dated */
+      if (u.pathname === "/api/google-pages" && (req.method === "GET" || req.method === "POST")) {
+        if (req.method === "POST") { const v = json(); if (v.on === true && v.read !== true) return send(400, { refused: "Read the warning and tick the box first.", warning: GOOGLE_PAGES.warning }); CONFIG.googlePagesForAi = v.on === true; CONFIG.googlePagesSince = v.on === true ? new Date().toISOString() : null; saveConfig(); }
+        return send(200, { on: CONFIG.googlePagesForAi === true, since: CONFIG.googlePagesSince ?? null, warning: GOOGLE_PAGES.warning });
+      }
       if (u.pathname === "/api/ai-limit" && req.method === "GET") return send(200, { cap: Number(CONFIG.aiMonthlyCapUSD ?? DEFAULT_CAP_USD), today: LEDGER.today().usd ?? 0, month: LEDGER.month().usd ?? 0 });
       if (u.pathname === "/api/ai-limit" && req.method === "POST") { const usd = Number(json().usd); if (!(usd >= 0 && usd <= 500)) return send(400, { refused: "Give a monthly limit between $0 and $500." }); CONFIG.aiMonthlyCapUSD = usd; saveConfig(); return send(200, { ok: true, cap: usd, today: LEDGER.today().usd ?? 0, month: LEDGER.month().usd ?? 0 }); }
       /* 🔴 RR-375 items 6, 7, 2, 4, 8: the Data screen's lines, the pages to read yourself, the rank chart */
@@ -1923,7 +1984,7 @@ const server = createServer((req, res) => {
           if (req.method === "POST" && r[3]) { if (jobBusy.has(`${id}|${r[2]}`)) return send(409, { refused: "This job is already running — wait for it to finish." }); jobBusy.add(`${id}|${r[2]}`); CURRENT_JOB_PRODUCT = id; try { const x = await JOBS_RUN().press(id, r[2], r[3], json()); return send(x.refused ? 400 : 200, x); } finally { jobBusy.delete(`${id}|${r[2]}`); } }
         } }
       /* RR-492 REP-01 + REP-03: every module's number in one table, each with its source, its date and measured or estimated */
-      { const r = /^\/api\/products\/([^/]+)\/numbers$/.exec(u.pathname); if (r && req.method === "GET" && store.list().some((p) => p.id === r[1])) { const id = r[1]; return send(200, { rows: numbersOf({ read: (n, d) => pread(id, n, d), keywords: () => Object.keys(keywordStore(id).load().keywords ?? {}).length }) }); } }
+      { const r = /^\/api\/products\/([^/]+)\/numbers$/.exec(u.pathname); if (r && req.method === "GET" && store.list().some((p) => p.id === r[1])) { const id = r[1]; return send(200, { rows: numbersFor(id) }); } }
       { const r = /^\/api\/products\/([^/]+)\/(data-lines|answers\/read|rank|topic-plans)$/.exec(u.pathname);
         if (r && store.list().some((p) => p.id === r[1])) { const id = r[1];
           /* 🔴 RR-376 item 3: drafts only; the owner approves */
@@ -2017,7 +2078,7 @@ const server = createServer((req, res) => {
               /* G20 · after publishing: no verdict before 28 days; weak → improved once; MERGE / NOINDEX only proposed, with your OK */
               const after = await measuredAfter(id).catch(() => []); if (after.length) lines.push(`After publishing: ${after.map((a) => `${a.url} — ${a.line}`).join(" · ")}`); }
             const mode = store.read(id).setup?.publishMode?.mode ?? PUBLISH_MODE.REVIEW_FIRST /* RR-355: never chosen = show me first (as Setup) */;
-            const rep = jobReport({ notMade: notMadeOf(pread(id, "pages.json")?.plan ?? []), drafts: pread(id, "pages.json")?.drafts ?? [], live: pread(id, "published.json", []).filter((x) => x.state === "LIVE").map((x) => x.url), approval: mode === PUBLISH_MODE.REVIEW_FIRST ? "review" : "publish", connected: Boolean(pread(id, "publish.json")?.kind), blocked: blocked ? ALMIWORLD_NO : null, lines });
+            const rep = jobReport({ notMade: notMadeOf(pread(id, "pages.json")?.plan ?? []), drafts: pread(id, "pages.json")?.drafts ?? [], live: liveRecs(id).map((x) => x.url), approval: mode === PUBLISH_MODE.REVIEW_FIRST ? "review" : "publish", connected: Boolean(pread(id, "publish.json")?.kind), blocked: blocked ? ALMIWORLD_NO : null, lines });
             pwrite(id, "last-report.json", { on, jobs, ...rep });
             return send(200, { ok: true, report: rep });
           }
@@ -2085,7 +2146,7 @@ const server = createServer((req, res) => {
           /* RR-360 E · the AlmiSEO Data page (numbers only as measured), "Read it now", and G5's free route: the client's own AI in the client's own browser */
           if (r[2] === "almiseo" && req.method === "GET") return send(200, { view: almiSeoView(pread(id, ALMISEO_FILE, null), { subject: seedOf(s), planOk: Boolean(currentLicence()) }), syncing: seoSyncing.has(id), bought: savedNow() /* RR-369 */ });
           if (r[2] === "almiseo/sync" && req.method === "POST") { const syncKey = `sync:${id}`; BOARD.start(syncKey, { product: id, kind: "sync", label: "Reading AlmiWorld's research", what: "Asking for what is new" }); const x = await syncAlmiSeo(id).catch((e) => ({ ok: false, why: e.message })); BOARD.finish(syncKey, { ok: x.ok !== false, line: x.ok === false ? "It could not be read just now. The app tries again by itself." : "Read." }); return send(x.ok ? 200 : 400, x.ok ? { ok: true, line: x.line, view: almiSeoView(pread(id, ALMISEO_FILE, null), { subject: seedOf(s), planOk: Boolean(currentLicence()) }) } : { refused: x.line ?? `AlmiSEO Data could not be read just now: ${x.why}` }); }
-          if (r[2] === "almiseo/browser" && req.method === "GET") { const items = coverageItems((pread(id, "auto-plan.json", null)?.pages ?? []).filter((p) => (p.coverageRoute ?? ROUTES.none) === ROUTES.none).map((p) => ({ ...p, coverageRoute: ROUTES.none }))); return send(200, { items, instruction: items.length ? browserInstruction(items) : null }); }
+          if (r[2] === "almiseo/browser" && req.method === "GET") { const { items, left } = withoutGooglePages(coverageItems((pread(id, "auto-plan.json", null)?.pages ?? []).filter((p) => (p.coverageRoute ?? ROUTES.none) === ROUTES.none).map((p) => ({ ...p, coverageRoute: ROUTES.none }))), CONFIG.googlePagesForAi); return send(200, { items, googleOff: left, instruction: items.length ? browserInstruction(items) : null }); }
           if (r[2] === "almiseo/browser" && req.method === "POST") {
             let hand; try { hand = JSON.parse(Buffer.from(String(json().base64 ?? ""), "base64").toString("utf8")); } catch { return send(400, { refused: "That is not the file your AI gave you after its reading." }); }
             const items = coverageItems((pread(id, "auto-plan.json", null)?.pages ?? []).map((p) => ({ ...p, coverageRoute: ROUTES.none })), { max: 500 }), t = takeBrowserReads(hand, items);
@@ -2150,7 +2211,7 @@ const server = createServer((req, res) => {
               if (!ctaOf(s)) return send(400, { refused: NO_CTA, needsCta: true }); // RR-351: no page is made without the client's own offer button
               /* RR-353: Create SEO pages = createPages (our own data first, the official answers read, auto-publish only where allowed) */
               if (f === "seo-pages") { const x = await createPages(id); if (x.refused) return send(400, { refused: x.refused, needsCta: x.needsCta === true, needsSubject: x.needsSubject === true }); return send(200, { pages: { ...x.pages, drafts: x.pages.drafts.map(({ html, ...d }) => ({ ...d, why: plainWhy(d) })) }, autoPublished: x.auto }); } // RR-354: each not-ready page with its plain reason
-              const pages = seoPages({ site, target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: ytData, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), ...seoExtras(id), ...madePlanOf(id) });
+              const pages = seoPages({ site: withoutAppPages(site, pread(id, "published.json", [])), target: pread(id, "publish.json")?.kind ?? null, searchConsole: sc, files, youtube: ytData, on: new Date().toISOString(), overrides: pread(id, "edits.json", {}), official: officialForPages(id), cta: ctaOf(store.read(id)), planned: plannedOf(id), own: ownItemsOf(id), subject: aboutOf(store.read(id)), ...seoExtras(id), ...madePlanOf(id) });
               pwrite(id, "pages.json", pages);
               /* RR-308 D5: the client chose "publish automatically after the gates" AND connected a site → each draft that passes is published now */
               let auto = null;
@@ -2704,7 +2765,7 @@ const server = createServer((req, res) => {
         const ps = (() => { try { return v.product ? store.read(String(v.product)) : null; } catch { return null; } })();
         const q = String(v.keyword ?? "").trim() || (ps ? `${seedOf(ps) ?? ps.product?.name ?? ""}`.trim() : "") || "how to choose a dentist";
         const r = await searchGoogle({ keyword: q, settings: searchData(), ledger, login, password, test: true, poll: { maxMs: 120000, everyMs: 5000 } /* RR-366: the queue answers within minutes */, retry: Number.isInteger(CONFIG.testSerpPauseMs) ? { ...RETRY, pauseMs: CONFIG.testSerpPauseMs } : RETRY, ...serpTest() });
-        writeFileSync(DFS_LEDGER_FILE, JSON.stringify(ledger));
+        saveDfs(ledger);
         const cost = (ledger.spent ?? []).length > spentBefore ? (ledger.spent.at(-1)?.cost ?? 0) : 0; // RR-358: only THIS search's cost
         /* RR-358: the test shows what Google returned (the top results' titles); a refusal is DataForSEO's own reason, in plain words */
         return send(200, r.ok ? { ...searchDataView(), ok: true, line: `Connected ✓ — Google's results for "${q}" were read: ${r.results.length} results, ${r.paa.length} "People also ask" questions. This search cost $${Number(cost).toFixed(4)}${r.tries > 1 ? ` (DataForSEO failed ${r.tries - 1} time${r.tries === 2 ? "" : "s"} first — tried again; a failed try costs nothing)` : ""}. The real price per search: $${realPrice(ledger).price.toFixed(4)} — ${realPrice(ledger).from}.`, top: r.results.slice(0, 10).map((x) => ({ title: x.title, url: x.url })), paa: r.paa.slice(0, 5) } : { ...searchDataView(), line: undefined, ok: false, refused: `Not connected — ${r.why} Nothing was charged for it${Number(cost) ? ` beyond $${Number(cost).toFixed(4)}` : ""}.` });
@@ -2785,25 +2846,7 @@ const server = createServer((req, res) => {
             if (y[2] === "competitor/remove" && req.method === "POST") return send(200, YT.removeCompetitor(yid, json().channelId));
             if (y[2] === "competitors/refresh" && req.method === "POST") { const r = await YT.refreshCompetitors(yid); return send(r.ok ? 200 : 400, r.ok ? r : { refused: r.why }); }
             /* ── D1 · Apply to YouTube (preview first; the old text kept; Undo) — with the client's permission; never AlmiWorld's own channel ── */
-            if (y[2] === "apply" && req.method === "POST") {
-              const v = json(), s = store.read(yid);
-              if (isAlmiWorld(s)) return send(200, { ok: false, refused: "AlmiWorld's own channel: nothing is changed on YouTube from here (owner's rule)." });
-              const st = YT_SIGNIN.status(yid);
-              if (!st.signedIn || !st.write) return send(200, { ok: false, refused: "Turn on \"Apply to YouTube\" first: sign in to YouTube with that permission." });
-              const items = (Array.isArray(v.items) ? v.items : []).slice(0, 50).filter((x) => /^[\w-]{6,20}$/.test(String(x.videoId ?? "")));
-              if (!items.length) return send(400, { refused: "Nothing to apply." });
-              const rows = [];
-              for (const it of items) {
-                const old = await YT_SIGNIN.snippet(yid, it.videoId); if (!old) { rows.push({ videoId: it.videoId, ok: false, why: "not found on YouTube" }); continue; }
-                const next = { ...old, title: String(it.title ?? old.title).slice(0, 100), description: String(it.description ?? old.description).slice(0, 5000), tags: Array.isArray(it.tags) ? it.tags.slice(0, 30) : old.tags ?? [] };
-                if (v.confirm !== true) { rows.push({ videoId: it.videoId, before: { title: old.title, description: old.description }, after: { title: next.title, description: next.description } }); continue; }
-                try { await YT_SIGNIN.updateSnippet(yid, it.videoId, next); } catch (e) { rows.push({ videoId: it.videoId, ok: false, why: `YouTube refused (${e.status ?? "no answer"})` }); continue; }
-                pwrite(yid, "youtube-applied.json", [...pread(yid, "youtube-applied.json", []), { videoId: it.videoId, on: new Date().toISOString(), before: { title: old.title, description: old.description, tags: old.tags ?? [] }, after: { title: next.title, description: next.description, tags: next.tags } }]);
-                rows.push({ videoId: it.videoId, ok: true, title: next.title });
-              }
-              if (v.confirm === true && rows.some((x) => x.ok)) didIt(yid, `Applied to YouTube: ${rows.filter((x) => x.ok).length} video(s) changed (the old text kept — Undo puts it back).`);
-              return send(200, { ok: true, preview: v.confirm !== true, rows });
-            }
+            if (y[2] === "apply" && req.method === "POST") { const r = await applyYouTube(yid, json()); return send(r.refused === "Nothing to apply." ? 400 : 200, r); }
             if (y[2] === "undo" && req.method === "POST") {
               const v = json(), recs = pread(yid, "youtube-applied.json", []);
               const rec = recs.filter((x) => x.videoId === v.videoId && !x.undoneOn).at(-1); if (!rec) return send(404, { refused: "Nothing to undo for that video." });
@@ -2817,10 +2860,10 @@ const server = createServer((req, res) => {
             if (y[2] === "coach" && req.method === "POST") {
               const s = store.read(yid), c = s.setup?.aiConnection, p = AI_PROVIDERS.find((x) => x.id === c?.provider || x.keyName === c?.keyName);
               if (!p || !KEYS.status(p.keyName).saved) return send(200, { ok: false, refused: "Connect your AI first (Settings → Your AI connection)." });
-              if (p.id !== "anthropic") return send(200, { ok: false, refused: "The coach works with an Anthropic (Claude) key in this version." });
+              if (p.id === "gemini") return send(200, { ok: false, refused: "The coach works with a Claude or ChatGPT key." });
               const ok = LEDGER.allowed(); if (!ok.ok) return send(200, { ok: false, refused: ok.why });
               const facts = await YT.coachFacts(yid);
-              const r = await askCoach({ key: KEYS.get(p.keyName), question: json().question, facts, ...(CONFIG.aiApiBase ? { base: CONFIG.aiApiBase } : {}) });
+              const r = await askCoach({ key: aiOf(s).key, question: json().question, facts, ...(CONFIG.aiApiBase ? { base: CONFIG.aiApiBase } : {}) });
               if (r.usage) LEDGER.add(r.usage);
               return send(200, { ...r, refused: r.ok ? undefined : r.why, aiCost: LEDGER.line() });
             }

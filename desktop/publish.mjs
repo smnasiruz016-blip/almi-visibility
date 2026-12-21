@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve, sep } from "node:path";
-import { asPublished, THIN_MARK } from "../src/page/one-builder.mjs";
+import { asPublished, THIN_MARK, COPY_MARK } from "../src/page/one-builder.mjs";
 import { visibleQa } from "./page-law.mjs";
 import { datesOf } from "./site-scan.mjs"; // RR-386
 import { hideUnfit } from "./answer-fit.mjs"; // RR-387 A1
@@ -33,7 +33,7 @@ export const checkedFeeRows = (html) => (mainOf(html).match(/<details\b[^>]*data
 export const indexCount = (html) => realQa(html) + checkedFeeRows(html);
 /* only a Q&A or fee page is counted (Q&A LAW 6); a page with neither (an article, a client's own page) goes out as it was made. Below 6 → noindex;
  * a fee page that reaches 6 with its checked fee rows is indexed even when its draft was marked "needs more answers" */
-export const asPublishedGuarded = (html, url) => { const fees = checkedFeeRows(html), counted = visibleQa(html).length > 0 || fees > 0, n = indexCount(html); let h = oldestLastChecked(hideUnfit(html)); /* RR-387 A1: an answer judged "does not answer its question" is not shown */ if (counted && n < REAL_QA_MIN) h = asNoindex(h); else if (fees && n >= REAL_QA_MIN && h.includes(THIN_MARK)) h = h.replace(THIN_MARK, ""); return asPublished(h, url); };
+export const asPublishedGuarded = (html, url) => { const fees = checkedFeeRows(html), counted = visibleQa(html).length > 0 || fees > 0, n = indexCount(html); let h = oldestLastChecked(hideUnfit(html)); /* RR-387 A1: an answer judged "does not answer its question" is not shown */ if (counted && n < REAL_QA_MIN) h = asNoindex(h); else if (fees && n >= REAL_QA_MIN && h.includes(THIN_MARK) && !h.includes(COPY_MARK)) h = h.replace(THIN_MARK, ""); return asPublished(h, url); };
 
 export const TARGETS = Object.freeze([
   Object.freeze({ id: "wordpress", label: "WordPress", chooseIf: "your site is built with WordPress (you sign in at your-site/wp-admin).", needs: "your site's address, your WordPress user name, and an application password (WordPress → Users → Profile → Application Passwords → Add new).", keyName: "WORDPRESS_APP_PASSWORD" }),
@@ -68,6 +68,8 @@ const slugOf = (url) => String(url).replace(/^https?:\/\/[^/]+/, "").replace(/^\
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /* the page's own content (its <main>, else its <body>) — for a builder that puts it inside its own page frame */
 export const mainOf = (html) => (/<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? String(html)).trim();
+/* RR-493 (seen on a real WordPress): the markup for Google stands in the page's head, so a body alone never carried it. One line each: WordPress makes paragraphs of empty lines */
+export const markupOf = (html) => [...String(html).matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].flatMap((m) => { try { return [`<script type="application/ld+json">${JSON.stringify(JSON.parse(m[1])).replace(/</g, "\\u003c")}</script>`]; } catch { return []; } }).join("\n");
 export const titleOf = (html, fallback = "") => (/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? fallback).trim();
 
 /** 🔴 RR-373 item 8: a site names its own sitemap in robots.txt (AlmiOET: /sitemap-index.xml; /sitemap.xml is a 404 there) */
@@ -170,11 +172,16 @@ export async function publishDraft({ draft, target, key, fetchImpl = fetch, down
   if (target.kind === "wordpress") {
     const base = testBase ?? new URL(target.site).origin;
     /* RR-474 item 10: an article is a blog POST, never a page; the theme prints its headline, so it is not said twice */
-    const blog = draft.kind === "blog", type = blog ? "posts" : "pages", content = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html);
-    const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: asDraft(target) ? "draft" : "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}) }) });
+    const blog = draft.kind === "blog", type = blog ? "posts" : "pages", body = blog ? mainOf(html).replace(/<h1\b[\s\S]*?<\/h1>/i, "") : mainOf(html), markup = /ld\+json/i.test(body) ? "" : markupOf(html), content = markup ? `${body}\n${markup}` : body;
+    /* RR-493 CNT-04: the article's cover picture first (with its alt text), then the post that shows it; a picture that is refused never stops the article, and is said */
+    let picture = null, media = null; const auth = { authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` };
+    if (blog && draft.picture?.png) { const m = await send(`${base}/wp-json/wp/v2/media`, { method: "POST", headers: { "content-type": "image/png", "content-disposition": `attachment; filename="${draft.picture.name}"`, ...auth }, body: draft.picture.png }); if (m.ok && m.body?.id) { media = m.body.id; picture = true; await send(`${base}/wp-json/wp/v2/media/${media}`, { method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ alt_text: draft.picture.alt }) }); } else picture = "WordPress did not take the cover picture: add one in the editor."; }
+    const r = await send(`${base}/wp-json/wp/v2/${type}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${target.user}:${key}`).toString("base64")}` }, body: JSON.stringify({ title: blog ? draft.h1 : title, content, status: asDraft(target) ? "draft" : "publish", slug, ...(blog && draft.description ? { excerpt: draft.description } : {}), ...(blog && target.category ? { categories: [target.category] } : {}), ...(media ? { featured_media: media } : {}) }) });
     if (!r.ok) return clean(r);
-    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("WordPress", `${base}/wp-admin/post.php?post=${r.body.id}&action=edit`), remote: { id: r.body.id, ...(blog ? { type } : {}) } };
-    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) } };
+    /* a WordPress user without the right to post scripts: the tags are taken out and their text would stand on the page. Then the body goes alone, and it is said */
+    let note = null; const kept = r.body?.content?.raw; if (markup && typeof kept === "string" && !/application\/ld\+json/i.test(kept)) { const again = await send(`${base}/wp-json/wp/v2/${type}/${r.body.id}`, { method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ content: body }) }); note = again.ok ? "Your WordPress user may not add markup for Google, so it was left out. An Administrator's application password adds it." : "WordPress changed the end of this page: open it and remove the lines of code at the bottom."; }
+    if (asDraft(target)) return { ok: true, status: r.status, live: null, preview: draftNote("WordPress", `${base}/wp-admin/post.php?post=${r.body.id}&action=edit`), remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}), ...(note ? { note } : {}) };
+    return { ok: true, status: r.status, live: r.body.link ?? `${base}/${slug}/`, remote: { id: r.body.id, ...(blog ? { type } : {}) }, ...(picture ? { picture } : {}), ...(note ? { note } : {}) };
   }
   if (target.kind === "github") {
     const api = testBase ?? "https://api.github.com";
@@ -388,6 +395,23 @@ export function rewriteRefusal(d, { noteOf = () => null, faultsOf = () => [] } =
 export const asNoindex = (html) => (String(html).includes(THIN_MARK) ? String(html) : String(html).replace(DRAFT_ROBOTS, (m) => `${m}${THIN_MARK}`));
 /** the app's own pages a page links to: every link (menu, lists, answers) whose last path part is one of `slugs` → Set(slug) */
 export const linkedSlugs = (html, slugs, origin = null) => { const out = new Set(); for (const m of String(html ?? "").matchAll(/<a\b[^>]*href="([^"#?]+)/gi)) { let u; try { u = new URL(m[1].replace(/&amp;/g, "&"), origin ?? "https://x.invalid/"); } catch { continue; } if (origin && u.origin !== new URL(origin).origin) continue; const s = u.pathname.replace(/^\/+|\/+$/g, "").split("/").pop(); if (s && slugs.has(s)) out.add(s); } return out; };
+/**
+ * RR-493 (the ai-search-seo page went up one day and down the next, seven times in December): once a page the app made was live, the next
+ * reading of the site found it, took it for the client's own page that already answers the question, and made no draft; the mirror then removed
+ * it as a page "the app no longer makes", and the next day it was new again. The app's own pages are never the client's existing pages.
+ */
+export function withoutAppPages(site, records) {
+  if (!site?.pages?.length) return site;
+  const key = (u) => { try { const x = new URL(u); return `${x.host.replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}`; } catch { return null; } };
+  const ours = new Set((records ?? []).filter((r) => !r.improved && !r.article && (r.state === "LIVE" || r.state === "PREVIEW")).map((r) => key(r.url)).filter(Boolean));
+  return ours.size ? { ...site, pages: site.pages.filter((p) => !ours.has(key(p.url))) } : site;
+}
+/** RR-493: links to pages that are not on the site any more are taken out: a list entry that is only that link goes; in a sentence the words stay */
+export function unlinkDead(html, dead, origin = null) {
+  if (!dead?.size) return String(html ?? "");
+  const isDead = (tag) => linkedSlugs(`${tag}x</a>`, dead, origin).size > 0;
+  return String(html ?? "").replace(/<li\b[^>]*>\s*(<a\b[^>]*>)[^<]*<\/a>\s*<\/li>/gi, (m, a) => (isDead(a) ? "" : m)).replace(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi, (m, a, words) => (isDead(a) ? words : m));
+}
 /**
  * held: the target's page addresses (slug → path); drafts: the app's current drafts; readyUrls: what the app holds as ready (written now or before).
  * → { keep: [path], keepItems, rewrite: [{ url, path, html }], remove: [{ path, slug, why }], blocked: [{ path, slug, why, linkedBy }], broken: [{ from, to }] }

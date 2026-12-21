@@ -113,6 +113,8 @@ export function findIssues(h) {
   if (h.cta?.label && /\bhttps?:\/\/|\blink\s*[:/]|\bsubject\b|(?:^|[\s,])\/[a-z]/i.test(h.cta.label)) out.push(issue("setup", `The offer button reads "${String(h.cta.label).slice(0, 80)}": its words hold an address or the subject`, "Settings → Your product", WHO.YOU, "You: in Settings → Your product, put only the button's words (for example: Get AlmiVisibility) in \"The button's words\", the address in \"The page it opens\", and the subject in \"What it is about\"."));
   /* 🔴 RR-389 PART 5.6 · a token or key with an expiry date: said 7 days before, and when it has expired */
   for (const k of h.expiries ?? []) { const days = Math.floor((Date.parse(k.expires) - Date.parse(h.now ?? new Date().toISOString())) / 864e5); if (!Number.isFinite(days) || days > 7) continue; out.push(issue("expiry", days < 0 ? `${k.name} expired on ${String(k.expires).slice(0, 10)}` : `${k.name} expires on ${String(k.expires).slice(0, 10)} (in ${days} day${days === 1 ? "" : "s"})`, k.where ?? "Settings", WHO.YOU, `You: ${k.fix ?? `make a new one and paste it under ${k.where ?? "Settings"}`}.`)); }
+  /* RR-493 (BL-03, RNK-04, AEO, WEB-15/16, REP-05): what got worse since the last look */
+  for (const w of h.worse ?? []) out.push(issue(w.source, w.what, w.where, WHO.YOU, w.step, { sample: w.sample ?? [] }));
   /* the last cycle's own steps that did not pass and are not said above */
   for (const s of h.cycle?.steps ?? []) if (!s.ok && !["goLive", "liveScan"].includes(s.key)) out.push(issue("cycle", `${s.name}: ${String(s.line).slice(0, 200)}`, "Autopilot", WHO.NEXT));
   return out;

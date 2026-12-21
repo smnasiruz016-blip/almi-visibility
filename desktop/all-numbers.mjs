@@ -18,6 +18,10 @@ export function numbersOf({ read, keywords = () => 0 }) {
   add("Sites that link to you", bl?.summary?.domains ?? (bl ? "not read" : null), "measured", "DataForSEO's link index", bl?.on);
   const app = aso?.current ? aso.apps?.[aso.current] : null; add("App listing score, of 100", app?.score?.score, "measured", "AlmiVisibility's check of your store listing", app?.read);
   add("Keywords kept", keywords() || null, "searches a month are Google's estimates", "Google Keyword Planner, or the source named in each row", Object.values(read("keyword-db.json", null)?.files ?? {}).map((f) => f.on ?? f.readOn ?? f.importedOn).filter(Boolean).sort().at(-1) ?? null);
+  const wr = read("seo-words.json", null), ws = wr?.sets?.[wr.current], gp = read("seo-gap.json", null)?.gap, tb = read("seo-tube.json", null);
+  add("Words found in keyword research", ws?.rows?.length ?? null, "counted; the searches a month beside them are estimates", "Google Ads figures through DataForSEO Labs", ws?.on);
+  add("Words competitors have and you do not", gp?.rows?.length ?? null, "counted on estimated data", "DataForSEO Labs", gp?.on);
+  add("YouTube ideas", tb?.ideas?.rows?.length ?? null, "counted on the videos read", "YouTube Data API", tb?.ideas?.on);
   add("One page, one search", one && `${one.score} of 100`, "measured", "AlmiVisibility's own checks of one text", one?.on);
   add("YouTube channel score, of 100", yt?.score ?? null, "measured", "YouTube's official data, AlmiVisibility's score", c?.on);
   add("New pages ready", pages?.drafts ? pages.drafts.filter((d) => d.readyAsDraft && !d.improve).length : null, "measured", "this app", pages?.madeOn);

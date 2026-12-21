@@ -182,13 +182,16 @@ export function youtubeApi({ env = process.env, fetchImpl = null, keyName = KEY_
     },
     /** C1: the videos that do well on a topic — the API's own search (its own daily bucket), then their numbers */
     /* RR-308 A1: the niche's TOP and RISING videos — the API's own order by views, inside a date window, in the channel's language when set */
-    async searchTopic(q, { max = 10, order = "relevance", publishedAfter = null, relevanceLanguage = null, regionCode = null } = {}) {
+    async searchTopic(q, { max = 10, order = "relevance", publishedAfter = null, relevanceLanguage = null, regionCode = null, asReturned = false } = {}) {
       if (!["relevance", "viewCount", "date"].includes(order)) order = "relevance";
       /* RR-311 C1: the API's own language and region filters, when the channel's language is known */
       const s = await get("search", { part: "snippet", type: "video", q, order, maxResults: String(max), ...(publishedAfter ? { publishedAfter } : {}), ...(relevanceLanguage && /^[a-z]{2}$/.test(relevanceLanguage) ? { relevanceLanguage } : {}), ...(regionCode && /^[A-Z]{2}$/.test(regionCode) ? { regionCode } : {}) });
       const ids = (s.items ?? []).map((i) => i.id?.videoId).filter(Boolean);
+      if (asReturned) { /* RR-493 YT-09: YouTube's own order, for a place */ const at = new Map(ids.map((x, i) => [x, i])); return ids.length ? (await videosByIds(ids)).sort((a, b) => at.get(a.videoId) - at.get(b.videoId)) : []; }
       return ids.length ? (await videosByIds(ids)).sort((a, b) => b.views - a.views) : [];
     },
+    /** RR-493: one public video, or null */
+    async videoById(id) { return (await videosByIds([id]))[0] ?? null; },
     /** RR-311 C2: a competitor's latest uploads — one page of its uploads playlist (3 units), never the whole channel */
     async latestUploads(channelId, { max = 50 } = {}) {
       const ch = await api.channelById(channelId); if (!ch.found || !ch.uploads) return Object.freeze({ channel: ch, videos: [] });
@@ -197,7 +200,7 @@ export function youtubeApi({ env = process.env, fetchImpl = null, keyName = KEY_
     },
     /** C1: what people write under a video — their own questions (comments turned off → none, said plainly) */
     async comments(videoId, { max = 50 } = {}) {
-      try { const c = await get("commentThreads", { part: "snippet", videoId, order: "relevance", maxResults: String(max), textFormat: "plainText" }); return (c.items ?? []).map((t) => Object.freeze({ text: t.snippet?.topLevelComment?.snippet?.textDisplay ?? "", likes: Number(t.snippet?.topLevelComment?.snippet?.likeCount ?? 0), publishedAt: t.snippet?.topLevelComment?.snippet?.publishedAt ?? null, videoId })); }
+      try { const c = await get("commentThreads", { part: "snippet", videoId, order: "relevance", maxResults: String(max), textFormat: "plainText" }); return (c.items ?? []).map((t) => Object.freeze({ text: t.snippet?.topLevelComment?.snippet?.textDisplay ?? "", likes: Number(t.snippet?.topLevelComment?.snippet?.likeCount ?? 0), publishedAt: t.snippet?.topLevelComment?.snippet?.publishedAt ?? null, replies: Number(t.snippet?.totalReplyCount ?? 0) /* RR-493 */, videoId })); }
       catch (e) { if (e.status === 403) return []; throw e; }
     },
     /** the bin's read: a channel by its ID, or by its exact @handle — every page */

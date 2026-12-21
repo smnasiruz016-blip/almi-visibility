@@ -49,8 +49,8 @@ test("RR-339 · images: a different one on every public page, each labelled, a w
     assert.match(svg, /<svg class="narrow"/);
     assert.doesNotMatch(svg, /<script|<image|href=|c2pa/i, "an outside file, a script or the source file's metadata");
   }
-  /* the pricing image is the owner's, word for word */
-  for (const w of ["How AlmiVisibility gets you found", "1. Check your site", "Score, links, security", "and what to fix first", "2. Real demand", "What people want to know", "and the questions they ask", "3. Pages that answer", "Plans and drafts,", "every fact with a source", "4. Get found", "Rank higher on Google,", "get cited in AI answers", "Real research · No risky backlinks · Your data stays on your computer"]) assert.ok(IMG.pricing.includes(w), w);
+  /* the pricing image is the owner's; its last step was a promise (a rank, a citation) and says since RR-493 what is made (owner, 20 Dec: reword any claim that is not proved) */
+  for (const w of ["How AlmiVisibility gets you found", "1. Check your site", "Score, links, security", "and what to fix first", "2. Real demand", "What people want to know", "and the questions they ask", "3. Pages that answer", "Plans and drafts,", "every fact with a source", "4. Get found", "Pages made for Google", "and for AI answers", "Real research · No risky backlinks · Your data stays on your computer"]) assert.ok(IMG.pricing.includes(w), w);
   assert.match(P.pricing({ sales: true }), /@media \(max-width:640px\)\{\.flowimg \.wide\{display:none\}\.flowimg \.narrow\{display:block\}\}/);
   assert.match(flowImage({ id: "x", title: "T", label: "a label long enough here", foot: "a · b", steps: [{ icon: "key", title: "<b>", lines: ["&", "\""] }] }), /&lt;b&gt;[\s\S]*&amp;[\s\S]*&quot;/, "text is escaped");
 });

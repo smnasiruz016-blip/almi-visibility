@@ -154,7 +154,7 @@ test("B6 · AI WRITING with the client's own key: only Anthropic's address, the 
   /* RR-317 A (truth first): every option invented something → nothing invented is shown; the template options stay, said in one plain line */
   assert.deepEqual([bad.ok, bad.fallback, bad.outcome, bad.options], [false, true, "templates instead", undefined]);
   assert.equal(bad.why, "Your AI's options named something that is not in this video (e.g. Paris) — the ready options here are from your own words.");
-  assert.match((await writeWithAI({ provider: "openai", key: "x", video, ctx })).why, /works with an Anthropic \(Claude\) key in this version/);
+  assert.match((await writeWithAI({ provider: "openai", key: "x", video, ctx })).why, /works with a Claude or ChatGPT key/);
   assert.deepEqual(inventedIn("Grocery Haul in Copenhagen | Pakistani Mom", materialOf(video, ctx)), []);
   /* RR-311 B4 (owner): an ordinary word ("Morning") is not an invented fact — only the place is */
   assert.deepEqual(inventedIn("Morning Routine in Paris", materialOf(video, ctx)), ["Paris"], "a place outside the material was not caught, or an ordinary word was");

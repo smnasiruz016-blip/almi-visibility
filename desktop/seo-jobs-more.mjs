@@ -231,7 +231,7 @@ export function moreJobs(c) {
   async function linksIdeas(id, input) {
     const x = load(id, "backlinks"), domain = hostOf(site(id)); x.competitors = input.competitors != null ? listOf(input.competitors).map((c) => hostOf(/^https?:/.test(c) ? c : `https://${c}`)).filter(Boolean).slice(0, 5) : x.competitors ?? [];
     if (!x.competitors.length) { keep(id, "backlinks", x); return { refused: "Give 1 to 5 competitors' websites." }; }
-    const b = buyer("backlinks"), r = await b.live(BACKLINKS.intersection, { targets: Object.fromEntries(x.competitors.map((c, i) => [String(i + 1), c])), ...(domain ? { exclude_targets: [domain] } : {}), intersection_mode: "partial", limit: 50 }, { worst: MORE_WORST.backlinksLive, what: "link ideas from competitors" });
+    const b = buyer("backlinks"), r = await b.live(BACKLINKS.intersection, { targets: Object.fromEntries(x.competitors.map((c, i) => [String(i + 1), c])), ...(domain ? { exclude_targets: [domain] } : {}), intersection_mode: "partial", rank_scale: "one_hundred", limit: 50 }, { worst: MORE_WORST.backlinksLive, what: "link ideas from competitors" });
     if (!r.ok) { keep(id, "backlinks", x); return { refused: r.why }; } x.ideas = { on: today(now), rows: linkIdeas(r.result).slice(0, 30) }; keep(id, "backlinks", x);
     return { ok: true, line: `${x.ideas.rows.length} sites link to your competitors and not to you.` };
   }

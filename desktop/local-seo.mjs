@@ -22,7 +22,7 @@ const nameKey = (n) => clean(n).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").re
 
 /** the client's profile, cleaned → { profile, missing } */
 export function cleanProfile(p = {}) {
-  const profile = { name: clean(p.name), street: clean(p.street), city: clean(p.city), region: clean(p.region), postcode: clean(p.postcode), country: clean(p.country), phone: clean(p.phone), website: clean(p.website), hours: clean(p.hours), categories: clean(p.categories), keywords: clean(p.keywords), cities: clean(p.cities) };
+  const profile = { name: clean(p.name), street: clean(p.street), city: clean(p.city), region: clean(p.region), postcode: clean(p.postcode), country: clean(p.country), phone: clean(p.phone), website: clean(p.website), hours: clean(p.hours), categories: clean(p.categories), keywords: clean(p.keywords), cities: clean(p.cities), device: deviceOf(p.device) };
   const missing = ["name", "street", "city", "country", "phone"].filter((k) => !profile[k]);
   return { profile, missing };
 }
@@ -50,7 +50,21 @@ export function mapsMatch(result, profile) {
   return { found: hit ? { title: clean(hit.title), address: clean(hit.address), phone: clean(hit.phone), url: hit.url ?? null, rating: Number(hit.rating?.value) || null, votes: Number(hit.rating?.votes_count) || 0, category: clean(hit.category), cid: hit.cid ?? null, placeId: hit.place_id ?? null, claimed: hit.is_claimed ?? null, rank: hit.rank_group ?? null } : null,
     top: items.slice(0, 10).map((x) => ({ rank: x.rank_group, title: clean(x.title), rating: Number(x.rating?.value) || null, votes: Number(x.rating?.votes_count) || 0, category: clean(x.category) })) };
 }
-export const mapsTask = (keyword, { coordinate = null, location = null, language = "en", depth = LOCAL.depth }) => ({ keyword, ...(coordinate ? { location_coordinate: coordinate } : { location_name: location }), language_code: language, depth });
+export const mapsTask = (keyword, { coordinate = null, location = null, language = "en", depth = LOCAL.depth, device = "desktop" }) => ({ keyword, ...(coordinate ? { location_coordinate: coordinate } : { location_name: location }), language_code: language, depth, device: deviceOf(device), ...(deviceOf(device) === "mobile" ? { os: "android" } : {}) });
+/* RR-495c (LOC-02): live on 21 Dec the map places had no phone/computer choice, no ordinary results and no history on the screen. */
+export const deviceOf = (v) => (/^(mobile|phone)$/i.test(String(v ?? "").trim()) ? "mobile" : "desktop");
+/** your place in Google's ordinary results (DataForSEO organic items): the first organic result on your site, or null */
+export function organicPlace(result, site) {
+  const host = String(site ?? "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "").toLowerCase(); if (!host) return null;
+  const items = (result ?? []).flatMap((r) => r?.items ?? []).filter((i) => i?.type === "organic" && i.url);
+  const hit = items.find((i) => { try { const h = new URL(i.url).hostname.replace(/^www\./, "").toLowerCase(); return h === host || h.endsWith("." + host); } catch { return false; } });
+  return hit ? hit.rank_group ?? items.indexOf(hit) + 1 : null;
+}
+/** the newest reading of each city, word and device, with the place it had at the reading before */
+export function localHistory(ranks) {
+  const by = new Map(); for (const r of ranks ?? []) { const k = `${r.city}|${r.keyword}|${r.device ?? "desktop"}`; (by.get(k) ?? by.set(k, []).get(k)).push(r); }
+  return [...by.values()].map((rs) => { const s = [...rs].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0)), last = s[s.length - 1], before = s.length > 1 ? s[s.length - 2] : null; return { ...last, device: last.device ?? "desktop", before: before ? { rank: before.rank ?? null, on: before.on } : null, days: new Set(s.map((x) => x.on)).size }; });
+}
 
 /**
  * NAP consistency: each source's name, address and phone against the profile → { score, rows:[{source, field, ok, said}], lines }

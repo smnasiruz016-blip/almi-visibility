@@ -70,6 +70,13 @@ export function keepPoint(history, p) {
 /** is a measurement due? weekly by default; daily if chosen */
 export const due = (last, today, every = "week") => !last || (Date.parse(today) - Date.parse(last)) / 864e5 >= (every === "day" ? 1 : 7);
 /** the chart: one line per keyword and engine */
+/** RR-495c (RNK-01): live on 21 Dec the chart was empty: all 411 readings were "not in the top 30". Only lines with a position are drawn,
+    and when there is none the screen says so, with the number of readings and their days. */
+export function overTime(history) {
+  const all = rankChart(history), drawn = all.filter((s) => s.points.some((p) => p.rank !== null)), days = [...new Set((history?.points ?? []).map((p) => p.on))].sort();
+  if (drawn.length) return { title: "Your positions over time", read: `Position 1 is the top. Each point has its date and source. ${all.length - drawn.length ? `${all.length - drawn.length} of ${all.length} searches never had you in the top 30, so they have no line.` : ""}`.trim(), chart: { series: drawn, invert: true } };
+  return { title: "Your positions over time: not in the top 30 yet", read: `${(history?.points ?? []).length} readings of ${all.length} searches (a word in a country on an engine) on ${days.length} days (${days[0]} to ${days[days.length - 1]}): your site was not in the first 30 results in any of them, so there is no line to draw yet.` };
+}
 export function rankChart(history) {
   const by = new Map(); for (const p of history?.points ?? []) { const id = `${p.key}|${p.engine}`, s = by.get(id) ?? { name: `${p.keyword} · ${String(p.country).toUpperCase()} · ${p.engine}`, engine: p.engine, points: [] }; s.points.push({ on: p.on, rank: p.rank }); by.set(id, s); }
   return [...by.values()];
@@ -77,7 +84,7 @@ export function rankChart(history) {
 /** the table under the chart: latest per keyword, with the change since the measurement before */
 export function rankTable(history) {
   const by = new Map(); for (const p of history?.points ?? []) { const id = `${p.key}|${p.engine}`; (by.get(id) ?? by.set(id, []).get(id)).push(p); }
-  return [...by.values()].map((ps) => { const last = ps[ps.length - 1], before = ps.length > 1 ? ps[ps.length - 2] : null; return { keyword: last.keyword, country: String(last.country).toUpperCase(), engine: last.engine, rank: last.rank, change: last.rank && before?.rank ? before.rank - last.rank : null, url: last.url ?? null, ai: last.ai ?? null, on: last.on, source: last.source }; });
+  return [...by.values()].map((ps) => { const last = ps[ps.length - 1], before = ps.length > 1 ? ps[ps.length - 2] : null; return { keyword: last.keyword, country: String(last.country).toUpperCase(), engine: last.engine, rank: last.rank, change: last.rank && before?.rank ? before.rank - last.rank : null, url: last.url ?? null, ai: last.ai ?? null, on: last.on, source: last.source };  }).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0)); /* RR-495c (RNK-01): the newest reading first: on 21 Dec the rows shown were the 20 Dec phone reading */
 }
 
 /* ── CTR fixes ── */

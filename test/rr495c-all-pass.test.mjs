@@ -105,3 +105,41 @@ test("AEO-15 · an opaque Google link (the 21 Dec shape): the forum is read from
   const rows = forumRows([g("Reddit · r/IMGreddit", "OET Writing TIPS : r/IMGreddit", "10+ comments · 5 years ago"), g("YouTube · Swoosh English", "How to Write a Grade-A OET Nursing Letter", ""), g("edubenchmark", "OET Writing Mistakes", ""), g("Facebook · OET Letter Writing Help", "x", ""), g("Quora", "OET Writing Tips!", "https://x.quora.com › OET"), g("Reddit · r/IMGreddit", "OET Writing TIPS : r/IMGreddit", "dup")]);
   assert.deepEqual(rows.map((r) => [r.forum, r.viaGoogle, r.age, r.title]), [["Reddit · r/IMGreddit", true, "10+ comments · 5 years ago", "OET Writing TIPS : r/IMGreddit"], ["Quora", true, null, "OET Writing Tips!"]]);
 });
+
+test("LOC-02 · map places on a phone or a computer, ordinary results, and the place at the reading before", async () => {
+  const { mapsTask, deviceOf, organicPlace, localHistory, cleanProfile } = await import("../desktop/local-seo.mjs");
+  assert.equal(deviceOf("phone"), "mobile"); assert.equal(deviceOf("Mobile"), "mobile"); assert.equal(deviceOf(""), "desktop"); assert.equal(deviceOf("tablet"), "desktop");
+  assert.deepEqual(mapsTask("cafe", { coordinate: "1,2,14z", device: "phone" }), { keyword: "cafe", location_coordinate: "1,2,14z", language_code: "en", depth: 20, device: "mobile", os: "android" });
+  assert.equal(mapsTask("cafe", { location: "United Kingdom" }).device, "desktop");
+  assert.equal(cleanProfile({ device: "phone" }).profile.device, "mobile");
+  const res = [{ items: [{ type: "organic", url: "https://www.tripadvisor.co.uk/x", rank_group: 1 }, { type: "local_pack", url: "https://www.bettys.co.uk/" }, { type: "organic", url: "https://shop.bettys.co.uk/tea", rank_group: 4 }] }];
+  assert.equal(organicPlace(res, "https://www.bettys.co.uk"), 4); assert.equal(organicPlace(res, "https://other.example"), null); assert.equal(organicPlace(res, ""), null);
+  const h = localHistory([{ city: "York", keyword: "tea", device: "desktop", rank: 5, on: "2026-12-20" }, { city: "York", keyword: "tea", device: "desktop", rank: 3, on: "2026-12-22" }, { city: "York", keyword: "tea", device: "mobile", rank: 7, on: "2026-12-22" }, { city: "York", keyword: "tea", rank: 9, on: "2026-12-19" }]);
+  assert.deepEqual(h.map((r) => [r.device, r.rank, r.before, r.days]), [["desktop", 3, { rank: 5, on: "2026-12-20" }, 3], ["mobile", 7, null, 1]]);
+});
+
+test("LOC-05 · a directory page that refuses the app is read from Google's own extract, and says so; a phone never runs past a sentence end", async () => {
+  const { extractRow, citeCheck } = await import("../desktop/local-more.mjs");
+  const p = { name: "Bettys Cafe Tea Rooms", city: "Harrogate", phone: "01423 814070", street: "1 Parliament Street", postcode: "HG1 2QU" };
+  assert.deepEqual(extractRow("yell.com", "https://yell.com/x", "Bettys Cafe Tea Rooms, Harrogate. Call 01423 814070. 1 Parliament Street", p), { site: "yell.com", url: "https://yell.com/x", opened: false, fromExtract: true, name: true, phone: true, address: true, said: "1423814070" });
+  assert.deepEqual(extractRow("yell.com", "u", "Tea rooms in York", p), { site: "yell.com", url: "u", opened: false });
+  assert.equal(extractRow("y", "u", "Bettys Cafe Tea Rooms Harrogate, call 01423 999999", p).phone, false);
+  assert.equal(citeCheck("<p>Call 01423 814070. 1 Parliament Street</p>", p).phone, true);
+});
+
+test("BL-10 · the second level: the strongest linking sites, the sites that link to them, and a picture", async () => {
+  const { firstLevel, secondLevel, graphSvg, GRAPH } = await import("../desktop/links-more.mjs");
+  assert.deepEqual(firstLevel([{ domain: "a.com", rank: 50 }, { domain: "b.org", rank: 70 }, { domain: "a.com", rank: 60 }, { domain: "me.com", rank: 99 }, { domain: "blog.me.com", rank: 98 }, { domain: "c.net", rank: 10 }, { domain: "d.net", rank: 5 }], "me.com"), [{ domain: "b.org", rank: 70 }, { domain: "a.com", rank: 60 }, { domain: "c.net", rank: 10 }]);
+  assert.equal(GRAPH.first, 3);
+  assert.deepEqual(secondLevel([{ items: [{ domain: "X.com", rank: 9 }, { domain: "b.org" }, { domain: "me.com" }, { domain: "y.com", rank: 3 }] }], "b.org", "me.com"), [{ domain: "x.com", rank: 9 }, { domain: "y.com", rank: 3 }]);
+  const svg = graphSvg("me.com", [{ domain: "b.org", from: [{ domain: "x.com" }, { domain: "y.com" }] }, { domain: "a<b", from: [] }]);
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/); assert.equal((svg.match(/<circle/g) ?? []).length, 5); assert.equal((svg.match(/<line/g) ?? []).length, 4); assert.ok(svg.includes("a&lt;b") && !svg.includes("a<b"));
+});
+
+test("ASO-07 · the local listing's words are ordered by that country's own search figures", async () => {
+  const { localFigures, rankByFigures } = await import("../desktop/aso-watch.mjs");
+  const f = localFigures([{ items: [{ keyword: "Englisch Lernen", keyword_info: { search_volume: 18100 } }, { keyword: "oet", keyword_info: { search_volume: 90 } }, { keyword: "x" }] }]);
+  assert.deepEqual([...f], [["englisch lernen", 18100], ["oet", 90]]);
+  assert.deepEqual(rankByFigures(["oet", "pflege app", "Englisch lernen", "medizin"], f), ["Englisch lernen", "oet", "pflege app", "medizin"]);
+  assert.deepEqual(rankByFigures(["b", "a"], null), ["b", "a"]);
+});

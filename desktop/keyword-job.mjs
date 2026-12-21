@@ -31,6 +31,8 @@ export const boxesOf = (items) => Object.keys(BOXES).filter((t) => (items ?? [])
 const pageKey = (i) => `${realHost(i) ?? i.website_name ?? ""}|${String(i.title ?? "").toLowerCase().replace(/\W+/g, " ").trim().slice(0, 60)}`;
 export const SHARED_PAGES = 3;
 /** KW-07 · words whose first pages share at least three results belong to one page; the most searched word leads its group */
+/** RR-495c (KW-07): the searches a month of each grouped word that has none, from Labs' keyword_overview items (keyword_info.search_volume) */
+export function fillMonthly(words, items) { const by = new Map((items ?? []).filter((k) => k?.keyword).map((k) => [String(k.keyword).toLowerCase(), num(k.keyword_info?.search_volume)])); for (const w of words) if (w.monthly === null && by.has(w.text)) w.monthly = by.get(w.text); return words; }
 export function groupWords(words) {
   const left = [...words].sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0)), groups = [];
   for (const w of left) { const own = new Set(w.pages), g = groups.find((x) => x.lead.pages.filter((p) => own.has(p)).length >= SHARED_PAGES); if (g) g.words.push(w); else groups.push({ lead: w, words: [w] }); }
@@ -72,6 +74,10 @@ export function keywordJobs({ load, keep, buyer, moneyLine, today, now, clean, h
     const p = place(input, x); if (p.why) return { refused: p.why }; const b = buyer("words");
     const got = await b.many("/serp/google/organic", list.map((t) => ({ keyword: t, ...p.where, depth: 10, priority: 1 })), { worst: 0.0015, what: (t) => `the first page for "${t.keyword}" (grouping)`, totalMs: d.groupMs ?? 240000 });
     const seen = new Map(Object.values(x.sets ?? {}).flatMap((s) => (s.country === p.country ? s.rows : [])).map((w) => [w.text, w.monthly])), words = list.map((t, i) => ({ text: t, r: got[i] })).filter((y) => y.r.ok).map((y) => ({ text: y.text, monthly: seen.get(y.text) ?? null, pages: (y.r.result ?? []).flatMap((r) => r?.items ?? []).filter((i) => i?.type === "organic").slice(0, 10).map(pageKey) }));
+    /* RR-495c (KW-07): live on 21 Dec the "Searches a month" column was "–" for every grouped word: only words read before in a set had a figure.
+       The words without one are read now, in ONE request (Google's figures through DataForSEO Labs), and said to be estimates like the others. */
+    const missing = words.filter((w) => w.monthly === null).map((w) => w.text);
+    if (missing.length) { const o = await b.live(`${LABS}/keyword_overview/live`, { keywords: missing.slice(0, 700), ...p.where }, { worst: 0.01 + 0.0001 * Math.min(700, missing.length), what: `searches a month of ${missing.length} grouped words (${p.country})` }); if (o.ok) fillMonthly(words, (o.result ?? [])[0]?.items ?? []); }
     const waiting = got.filter((r) => r.later).length, stopped = got.find((r) => !r.ok && !r.later)?.why ?? null; if (!words.length) return { refused: waiting ? `DataForSEO is still reading ${waiting} words. Press again in a few minutes: nothing is paid twice.` : stopped ?? "No results came back." };
     keep(id, "words", { ...x, country: p.country, language: p.language, list: list.join("\n"), groups: { on: today(now), country: p.country, of: words.length, waiting, rows: groupWords(words) } });
     return { ok: true, line: `${words.length} words in ${groupWords(words).length} groups.${waiting ? ` ${waiting} are still being read; press again in a few minutes, they are not paid twice.` : ""}${stopped ? ` ${stopped}` : ""}` };

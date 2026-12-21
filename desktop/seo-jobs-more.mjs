@@ -38,6 +38,17 @@ export const AI_READS = (i) => { let f = i.file ?? ""; try { const u = new URL(i
 const AMAZON = Object.freeze({ us: ["United States", "en_US"], gb: ["United Kingdom", "en_GB"], ca: ["Canada", "en_CA"], au: ["Australia", "en_AU"], in: ["India", "en_IN"], de: ["Germany", "de_DE"], ae: ["United Arab Emirates", "en_AE"] });
 
 /** c: the shared parts of seo-jobs.mjs { d, load, keep, buyer, getJson, getHtml, aiArgs, today, now, pace, moneyLine, fetchImpl, pageOf, clean, hostOf, listOf, $ } */
+export const OUTREACH_COUNT = 10;
+/** where to write: the e-mail address a site shows on its own home or contact page, else that contact page; null when it shows neither */
+export function contactIn(html, base) {
+  const t = String(html ?? ""), m = /href=["']mailto:([^"'?\s]+@[^"'?\s]+)/i.exec(t); if (m) return { email: decodeURIComponent(m[1]).toLowerCase() };
+  const c = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>\s*(?:<[^>]+>\s*)*(contact(?: us)?|get in touch|write to us|kontakt|contacto)\b/i.exec(t);
+  if (c) { try { return { page: new URL(c[1], base).href }; } catch { return null; } } return null;
+}
+export async function contactOf(domain, getHtml) {
+  const home = `https://${domain}/`, h = await getHtml(home).catch(() => null), a = contactIn(h, home); if (a?.email || !a?.page) return a ?? { none: true };
+  const p = await getHtml(a.page).catch(() => null), b = contactIn(p, a.page); return b?.email ? { email: b.email, page: a.page } : a;
+}
 export function moreJobs(c) {
   const { d, load, keep, buyer, getJson, getHtml, aiArgs, today, now, pace, moneyLine, fetchImpl, pageOf, clean, hostOf, listOf, $ } = c;
   const site = (id) => d.productOf(id)?.site ?? null, brand = (id) => d.productOf(id)?.name ?? "";
@@ -235,10 +246,12 @@ export function moreJobs(c) {
     if (!r.ok) { keep(id, "backlinks", x); return { refused: r.why }; } x.ideas = { on: today(now), rows: linkIdeas(r.result).slice(0, 30) }; keep(id, "backlinks", x);
     return { ok: true, line: `${x.ideas.rows.length} sites link to your competitors and not to you.` };
   }
+  /* RR-495c (BL-07): live on 21 Dec only 3 e-mails were written and none said where to send it. Now up to 10, each with the address
+     the site itself shows (a mailto on its home or contact page), or its contact page, or "no address on the site" — never a guessed one. */
   async function linksEmails(id, input) {
     const x = load(id, "backlinks"); if (!x.ideas?.rows?.length) return { refused: "Press Find link ideas first." }; const url = clean(input.page) || site(id), h = url ? await getHtml(url) : null; if (!h) return { refused: "Give the page of yours to suggest (it could not be opened)." }; const page = pageOf(url, h);
-    const r = await ask("backlinks", { system: OUTREACH_SYSTEM, schema: OUTREACH_SCHEMA, body: { ownerPage: { url, title: page.title, description: page.description, text: page.text.slice(0, 3000) }, sites: x.ideas.rows.slice(0, 3).map((i) => i.domain) } }); if (r.fail) return { refused: r.fail };
-    const ok = [], refused = []; for (const e of r.data.emails ?? []) { const f = outreachFaults(e, page); if (f.length) refused.push(`${e.domain}: ${f.join("; ")}`); else ok.push({ ...e, page: url }); }
+    const r = await ask("backlinks", { system: OUTREACH_SYSTEM, schema: OUTREACH_SCHEMA, body: { ownerPage: { url, title: page.title, description: page.description, text: page.text.slice(0, 3000) }, sites: x.ideas.rows.slice(0, OUTREACH_COUNT).map((i) => i.domain) } }); if (r.fail) return { refused: r.fail };
+    const ok = [], refused = []; for (const e of r.data.emails ?? []) { const f = outreachFaults(e, page); if (f.length) refused.push(`${e.domain}: ${f.join("; ")}`); else ok.push({ ...e, page: url, contact: await contactOf(e.domain, getHtml) }); }
     x.emails = { on: today(now), rows: ok, refused }; keep(id, "backlinks", x); return ok.length ? { ok: true, line: `${ok.length} emails drafted; you send them yourself.${refused.length ? ` ${refused.length} refused.` : ""}` } : { refused: `Every email written broke a rule: ${refused.join(" · ")}` };
   }
   function linksView(id) {
@@ -253,7 +266,7 @@ export function moreJobs(c) {
       if (c.said?.length) sections.push({ title: "Not read", lines: c.said.map((s0) => ({ ok: null, line: s0 })) });
     }
     if (x.ideas?.rows?.length) sections.push({ title: `Link ideas (${x.ideas.on})`, read: `Sites that link to ${x.competitors.join(", ")} and not to you, with a spam score under ${ADVICE.spamScore}. Look at each site first: a link must help its readers.`, table: { cols: ["Site", "Links to how many competitors", "Site rank (0–100)"], rows: x.ideas.rows.map((r) => [r.domain, r.competitors, r.rank]) } });
-    if (x.emails?.rows?.length) sections.push({ title: "Outreach emails (you send them yourself)", read: "Written by your AI from your own page only; nothing is offered for a link.", ready: x.emails.rows.map((e) => readyOf(`To ${e.domain}`, `Subject: ${e.subject}\n\n${e.body}`, "your AI, from your page")), note: x.emails.refused.length ? `Refused: ${x.emails.refused.join(" · ")}` : null });
+    if (x.emails?.rows?.length) sections.push({ title: "Outreach emails (you send them yourself)", read: "Written by your AI from your own page only; nothing is offered for a link.", ready: x.emails.rows.map((e) => readyOf(`To ${e.domain}: ${e.contact?.email ?? (e.contact?.page ? `its contact page ${e.contact.page}` : "no address on the site")}`, `Subject: ${e.subject}\n\n${e.body}`, "your AI, from your page")), note: x.emails.refused.length ? `Refused: ${x.emails.refused.join(" · ")}` : null });
     return { job: "backlinks", ...MORE_JOBS.backlinks, money: moneyLine("backlinks"),
       fields: [{ name: "scCsv", label: "Search Console → Links → Top linking sites → Export: paste the CSV (free)", value: "", kind: "area" }, { name: "competitors", label: "Competitors' websites (comma between, up to 5)", value: (x.competitors ?? []).join(", ") }, { name: "page", label: "Your page to suggest in emails", value: "" }, ...extra.fields],
       buttons: [{ press: "linksnow", label: "Find this week's link ideas now", cost: "Free sources (up to 10 a week); your AI writes one e-mail each (about $0.01 each)" }, { press: "drafts", label: "Put the e-mails in my Gmail drafts", cost: "Free; nothing is sent — you send each one yourself" }, { press: "check", label: "Check my links", cost: "About $0.04 (your search-data account); Search Console and Bing free" }, { press: "ideas", label: "Find link ideas", cost: "About $0.03 (your search-data account)" }, { press: "emails", label: "Draft outreach emails", cost: "About $0.02 (your AI)" }, ...extra.buttons],

@@ -3,6 +3,7 @@
  *  Apple Ads' own figures (ASO-01), and the same-name filter for mentions (BL-06). Each runs the REAL code against a stand-in that keeps each
  *  network's own limits (test/support/networks-stand-in.mjs). Each test fails on main: the modules and exports are new. */
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, createVerify } from "node:crypto";
 import { outApi, postProblem, xLength, smsProblem, emailProblem, rawEmail, es256Jwt, salesUnits, playInstalls, profileDiff, tokenName, HOSTS, LIMITS } from "../desktop/out-api.mjs";
@@ -173,4 +174,10 @@ test("INT-05 · Google Analytics read with the client's own sign-in gives the sa
 test("ASO-01 · a US English store list keeps English words only (live, 21 Dec: many words in other languages)", () => {
   const lists = [{ app: { title: "A" }, items: ["oet practice", "oet prüfung", "oet para enfermeras", "oet exam app"].map((keyword, i) => ({ keyword_data: { keyword, keyword_info: { search_volume: 100 - i } }, ranked_serp_element: { serp_item: { rank_absolute: 3 } } })) }];
   assert.deepEqual(storeIdeas(lists, "oet").map((r) => r.text), ["oet practice", "oet exam app"]); assert.equal(otherLanguage("oet für pflege", "oet"), true); assert.equal(otherLanguage("oet für pflege", "oet prüfung"), false, "a German seed keeps German words");
+});
+
+test("sign-in · LinkedIn, X, Meta and Pinterest come back to ONE fixed local address (their apps accept only the exact one); Google to the app's own port; only the networks' own sign-in pages are opened", () => {
+  const M = readFileSync(new URL("../desktop/main.mjs", import.meta.url), "utf8");
+  assert.match(M, /export const OUT_CALLBACK_PORT = 47913;/); assert.match(M, /OUT\.start\(p, p === "google" \? .*: outCallback\(\)\)/); assert.match(M, /outCallbackServer\.listen\(port, "127\.0\.0\.1"\)/);
+  assert.match(M, /const openNetworkSignin = browserOpener\(\{ only: Object\.values\(OUT_PROVIDERS\)\.map\(\(p\) => p\.auth\)/); assert.match(M, /out: CONFIG\.secretsFromEnvOnly === true \? null : OUT/, "never in the server's runner");
 });

@@ -36,6 +36,7 @@ import { SOCIAL_NETWORKS, socialFrom, socialShare, AUTO_POST_LINE } from "./soci
 import { readSite, readShell, addressOpens, USER_AGENT } from "./site-read.mjs";
 import { scoreCard, foundInfo, fixForMe } from "./product-check.mjs";
 import { googleConnect, importExport } from "./google-connect.mjs";
+import { outApi, PROVIDERS as OUT_PROVIDERS, SECRET as OUT_SECRET } from "./out-api.mjs"; // RR-496: posting, sending, Business Profile, consoles
 import { draftRaw } from "./links-autopilot.mjs"; // RR-429: Gmail DRAFTS only
 import { seoPages, socialFor, monthReport, inSiteLook, answersFromSite, designFromSite } from "./seo-pages.mjs";
 import { articlesApp } from "./articles-app.mjs"; // RR-474: the articles, apart from the SEO pages
@@ -219,9 +220,24 @@ const safeWhy = (e) => (e?.status ? plainYouTubeWhy(e) : "no answer from YouTube
 
 /* ── RR-307 · act at once: the check, the score card, what was found, the feature cards, Google, delete ── */
 const GOOGLE = googleConnect({ keys: KEYS, config: CONFIG });
+/* RR-496 · the connections out: each on the network's own sign-in, tokens in the secure store only; never in the server's runner */
+const OUT = outApi({ keys: KEYS, config: CONFIG });
+/* RR-496: LinkedIn, X, Meta and Pinterest accept only the exact return address registered in AlmiWorld's app for them, port included; the app's own
+ * port changes, so a sign-in comes back to ONE fixed address, open only while a sign-in waits (15 minutes at most), on this computer only */
+export const OUT_CALLBACK_PORT = 47913;
+let outCallbackServer = null, outCallbackTimer = null;
+const outPage = (r) => `<!doctype html><meta charset="utf-8"><title>AlmiVisibility</title><body style="font:16px system-ui;padding:40px"><h2>${r.ok ? `Connected to ${OUT_PROVIDERS[r.connection]?.name ?? r.connection} ✓` : "Not connected"}</h2><p>${r.ok ? "Go back to AlmiVisibility." : String(r.why).replace(/</g, "&lt;")}</p>`;
+function outCallback() {
+  const port = Number(CONFIG.outCallbackPort ?? OUT_CALLBACK_PORT); clearTimeout(outCallbackTimer); outCallbackTimer = setTimeout(() => { outCallbackServer?.close(); outCallbackServer = null; }, 15 * 60000); outCallbackTimer.unref?.();
+  if (outCallbackServer) return `http://127.0.0.1:${outCallbackServer.address()?.port ?? port}/oauth/out`;
+  outCallbackServer = createServer(async (req, res) => { const u = new URL(req.url, "http://127.0.0.1"); if (req.method !== "GET" || u.pathname !== "/oauth/out") { res.writeHead(404); return res.end(); } const r = await OUT.finish({ code: u.searchParams.get("code"), state: u.searchParams.get("state"), error: u.searchParams.get("error") ?? u.searchParams.get("error_description") }); res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(outPage(r)); });
+  outCallbackServer.on("error", () => { outCallbackServer = null; }); outCallbackServer.listen(port, "127.0.0.1"); return `http://127.0.0.1:${port}/oauth/out`;
+}
 /* RR-314 A1: Google's sign-in page in the client's OWN browser (desktop/open-browser.mjs); the stand-in addresses only in tests */
 const openInBrowser = browserOpener({ origins: [CONFIG.youtubeTestEndpoints?.auth, CONFIG.googleTestEndpoints?.auth], mode: CONFIG.testOpener === "fetch" ? "fetch" : CONFIG.testSecretsInMemory === true && CONFIG.testOpener !== "browser" ? "none" : null }); // a test app opens no real browser unless it asks to
 /* RR-340: the buyer's own Stripe page (the customer portal) — only Stripe's billing address is ever opened; tests never open a browser */
+/* RR-496: the networks' own sign-in pages, and nothing else */
+const openNetworkSignin = browserOpener({ only: Object.values(OUT_PROVIDERS).map((p) => p.auth), mode: CONFIG.testOpener === "fetch" ? "fetch" : CONFIG.testSecretsInMemory === true && CONFIG.testOpener !== "browser" ? "none" : null });
 const openBilling = browserOpener({ only: [STRIPE_BILLING_ORIGIN, CONFIG.testBillingOrigin], mode: CONFIG.testSecretsInMemory === true ? "none" : null });
 /* RR-313 B1: is Google sign-in switched on — the client id (not a secret) and whether its secret is saved; never the secret */
 const googleClientStatus = () => ({ on: Boolean(CONFIG.googleClientId && KEYS.status("GOOGLE_CLIENT_SECRET").saved), clientId: CONFIG.googleClientId ?? null, secretSaved: KEYS.status("GOOGLE_CLIENT_SECRET").saved, signedIn: GOOGLE.status().signedIn });
@@ -944,7 +960,12 @@ const JOBS_RUN = () => seoJobs({ pread, pwrite, offline: CONFIG.testOffline === 
   gmail: CONFIG.secretsFromEnvOnly === true ? null : { allowed: () => CONFIG.googleCanGmail === true && GOOGLE.status().signedIn, why: () => (GOOGLE.status().signedIn ? "Gmail drafts are not allowed yet: press Allow Gmail drafts (one Google consent)." : "Sign in to Google first (Settings → Google), then press Allow Gmail drafts."),
     createDraft: (m) => { let raw; try { raw = draftRaw(m); } catch (e) { return { ok: false, why: `The contact address is not one plain e-mail address (${String(e.message)}).` }; } return GOOGLE.createDraft(raw); }, exists: (draftId) => GOOGLE.draftExists(draftId) },
   bingKey: (id) => (KEYS.status(bingKeyName(id)).saved ? KEYS.get(bingKeyName(id)) : null) /* RR-381: Backlinks reads Bing's link counts with the client's own key */,
-  productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s) }; },
+  productOf: (id) => { const s = store.read(id); return { name: s.product?.name ?? null, site: s.product?.site ?? null, subject: seedOf(s), what: s.setup?.product?.what ?? null /* RR-496 BL-06 */ }; },
+  /* RR-496: the connections out (never in the server's runner); the WordPress site the client already publishes to; the link page put on the client's own site */
+  out: CONFIG.secretsFromEnvOnly === true ? null : OUT,
+  wordpressOf: (id) => { const c = pread(id, "publish.json", null); return c?.kind === "wordpress" ? { site: c.site, user: c.user, password: KEYS.get(publishKeyName("wordpress", id)) } : null; },
+  channelOf: (id) => confirmedChannel(id)?.channelId ?? null,
+  publishFile: async (id, { html, title }) => { const conn = withKnownFolder(pread(id, "publish.json", null)), site = String(store.read(id).product?.site ?? "").replace(/\/$/, ""); if (!conn?.kind || conn.kind === "download") return { ok: false, why: "Connect your site first (Publishing → where your site lives), so the page can be put on it." }; if (!site) return { ok: false, why: "Add your website first." }; const keyNeeded = TARGETS.find((x) => x.id === conn.kind)?.keyName, r = await publishDraft({ draft: { readyAsDraft: true, url: `${site}/links`, html, title }, target: conn, key: keyNeeded ? KEYS.get(publishKeyName(conn.kind, id)) : null, downloadsDir: downloadsFor(id), allowLocal: Boolean(CONFIG.testPublishBase), testBase: CONFIG.testPublishBase ?? null }); return r.ok ? { ok: true, url: r.live ?? `${site}/links` } : { ok: false, why: r.why ?? r.message ?? "The site did not take the page." }; },
   sitePages: (id) => (pread(id, "site-read.json")?.pages ?? []).map((p) => p.url).filter(Boolean), gscSite: (id) => { const sc = searchConsoleOf(id); return sc?.kind === "CONNECTED" ? sc.site ?? null : null; },
   phrases: (id) => phraseItems(id), asked: (id) => askedOf(id),
   numbers: numbersFor, worse: (id) => worseOf({ read: (f) => pread(id, f, null) }), todo: (id) => (pread(id, ISSUES_FILE, []) ?? []).filter((x) => !x.fixed && x.step).map((x) => `${x.what}. ${x.step}`), saveFile: (id, name, bytes) => { const at = join(downloadsFor(id), "Reports", name); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, bytes); return at; }, assistant: { on: () => CONFIG.mcpOn === true, set: (v) => { CONFIG.mcpOn = v === true; saveConfig(); }, address: () => `http://127.0.0.1:${server.address()?.port ?? 0}/mcp` }, // RR-493
@@ -2707,6 +2728,8 @@ const server = createServer((req, res) => {
         const r = await ads().finish({ code: u.searchParams.get("code"), state: u.searchParams.get("state"), error: u.searchParams.get("error") });
         return send(200, `<!doctype html><meta charset="utf-8"><title>AlmiVisibility</title><body style="font:16px system-ui;padding:40px"><h2>${r.ok ? "Signed in to Google Ads ✓" : "Not connected"}</h2><p>${r.ok ? "Go back to AlmiVisibility." : String(r.why).replace(/</g, "&lt;")}</p><p><a href="/#count=${encodeURIComponent(CONFIG.googleAdsPendingProduct ?? "")}">Back to AlmiVisibility</a></p></body>`, "text/html; charset=utf-8");
       }
+      /* RR-496: a network sends the browser back here after the client signed in on its own page */
+      if (req.method === "GET" && u.pathname === "/oauth/out") { const r = await OUT.finish({ code: u.searchParams.get("code"), state: u.searchParams.get("state"), error: u.searchParams.get("error") ?? u.searchParams.get("error_description") }); return send(200, outPage(r), "text/html; charset=utf-8"); }
       if (req.method === "GET" && u.pathname === "/oauth/google") {
         /* 🔴 RR-387 B1: every step of the sign-in written down (never a code, a token or the secret) and shown on the Google screen */
         gsLog({ ...gsRead(), callback: new Date().toISOString(), hadCode: Boolean(u.searchParams.get("code")), googleError: u.searchParams.get("error") });
@@ -2720,6 +2743,16 @@ const server = createServer((req, res) => {
       if (req.method === "GET" && u.pathname === "/api/google/sites") { const sites = await GOOGLE.sites(); /* 🔴 RR-386 item 1: the real reason, and Connect again */ return send(sites ? 200 : 400, sites ? { sites } : { refused: GOOGLE.lastError() ? `${GOOGLE.lastError()} Press Connect to sign in again.` : "Not signed in to Google — press Connect.", connect: true }); }
       if (req.method === "POST" && u.pathname === "/api/google/client") { const v = json(); if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(String(v.clientId ?? "").trim())) return send(400, { refused: "That is not a Google sign-in client id (it ends with .apps.googleusercontent.com)." }); const k = KEYS.set("GOOGLE_CLIENT_SECRET", v.secret); if (!k.ok) return send(400, { refused: k.why }); CONFIG.googleClientId = String(v.clientId).trim(); saveConfig(); return send(200, { ok: true, status: GOOGLE.status() }); }
       if (req.method === "POST" && u.pathname === "/api/google/signout") { GOOGLE.signOut(); return send(200, { ok: true }); }
+      /* RR-496 · the connections out: their states; a network's sign-in (its own page); AlmiWorld's app id and secret for it; the keyed services */
+      if (req.method === "GET" && u.pathname === "/api/connect") return send(200, { connections: OUT.status() });
+      { const m = /^\/api\/connect\/([a-z]+)\/(start|app|signout|save)$/.exec(u.pathname); if (m) {
+        const p = m[1], what = m[2];
+        if (what === "start" && req.method === "POST") { const r = OUT.start(p, p === "google" ? `http://127.0.0.1:${server.address().port}/oauth/out` : outCallback()); if (!r.ok) return send(400, { refused: r.why }); const opened = openNetworkSignin(r.url); return send(200, { ok: true, opened: Boolean(opened), url: r.url, line: opened ? `${OUT_PROVIDERS[p].name}'s sign-in page opened${opened === "Chrome" ? " in Chrome" : ""}: finish there, then come back.` : `Open this address in your browser to sign in: ${r.url}` }); }
+        if (what === "signout" && req.method === "POST") { if (!OUT_PROVIDERS[p]) return send(404, { refused: "No such connection." }); OUT.signOut(p); return send(200, { ok: true }); }
+        if (what === "app" && req.method === "POST") { if (!OUT_PROVIDERS[p] || p === "google") return send(404, { refused: "No such connection." }); const v = json(), id = String(v.clientId ?? "").trim(); if (!/^[\w.-]{6,120}$/.test(id)) return send(400, { refused: "That is not an app id." }); CONFIG.outClients = { ...(CONFIG.outClients ?? {}), [p]: id }; saveConfig(); if (v.secret) { const k = KEYS.set(OUT_SECRET[p], v.secret); if (!k.ok) return send(400, { refused: k.why }); } return send(200, { ok: true }); }
+        if (what === "save" && req.method === "POST" && ["twilio", "appstore", "appleads"].includes(p)) { const v = json(), t = (x) => String(x ?? "").trim(); const cfg = p === "twilio" ? { sid: t(v.sid), from: t(v.from) } : p === "appstore" ? { issuer: t(v.issuer), kid: t(v.kid), vendor: t(v.vendor) } : { clientId: t(v.clientId), teamId: t(v.teamId), kid: t(v.kid), orgId: t(v.orgId) }; if (Object.values(cfg).some((x) => !/^[\w.+-]{2,120}$/.test(x))) return send(400, { refused: "Every field is needed, as the service shows it." }); CONFIG[p === "twilio" ? "outTwilio" : p === "appstore" ? "outAppStore" : "outAppleAds"] = cfg; saveConfig(); if (v.secret) { const k = KEYS.set(OUT_SECRET[p], p === "twilio" ? String(v.secret) : Buffer.from(String(v.secret)).toString("base64") /* a .p8 key has spaces and lines: kept as base64 */); if (!k.ok) return send(400, { refused: k.why }); } return send(200, { ok: true }); }
+        return send(405, { refused: "Not this way." });
+      } }
       if (req.method === "GET" && u.pathname === "/api/choices") return send(200, CHOICES);
       /* RR-307 G1: the home screen asks too — the cards in general (a product is picked first) */
       if (req.method === "GET" && u.pathname === "/api/menu") return send(200, { ...menuFor({ hasSite: false, siteRead: null, youtubeConfirmed: false, youtubeKey: KEYS.status(KEY_NAMES.youtube).saved, searchConsole: false, files: false, drafts: false, check: null, aiKey: false }), topJobs: TOP_JOBS, moreJobs: MORE_JOBS, seoKinds: SEO_KINDS });

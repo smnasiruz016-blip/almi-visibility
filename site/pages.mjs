@@ -24,8 +24,9 @@ import { ACCESS_LINE, plainError, reasonLine, ownerRefusal } from "./kw-google.m
 import { articleQuality, ARTICLES } from "./articles.mjs"; // RR-335: F40 on every draft
 import { IMG, FLOW_CSS } from "./page-images.mjs"; // RR-339: a different image on every public page
 import { socialPosts, WP_KEYS } from "./wp-publish.mjs"; // RR-344: the blog and the posts to copy
-import { HERO, aiMap, youtubeBand, dayPlan, faqSection, HOME_CSS, DOWNLOAD, salesHero, newBand, socialBand, PLANS_BAND, finalCta } from "./home-sales.mjs"; // RR-347: YouTube at the top · RR-348 Download
+import { HERO, aiMap, youtubeBand, dayPlan, faqSection, HOME_CSS, DOWNLOAD, salesHero, socialBand, PLANS_BAND, finalCta } from "./home-sales.mjs"; // RR-347: YouTube at the top · RR-348 Download
 import { slugOf } from "./creators.mjs"; // RR-348 c: the Creators tab names a niche's keyword group the way the collector does
+import { slimCss } from "./slim-css.mjs"; // RR-498
 import { TITLE_TOOL } from "./title-check.mjs"; // RR-347 ADD-2: the free title checker
 const ARTICLES_JUDGED_PER_DAY = ARTICLES.judgedPerDay;
 
@@ -66,27 +67,21 @@ a{color:var(--ink)} main{flex:1 0 auto;width:100%}
 .wrap{max-width:1152px;margin:0 auto;padding:0 24px}
 .skip{position:absolute;left:-9999px} .skip:focus{left:12px;top:12px;background:var(--white);padding:8px 12px;border-radius:8px;z-index:60}
 /* the header — almi-oet GlobalHeader: sticky, cream at 95%, a peach rule; brand left; family strip (row 1) and product links (row 2) right */
-.site-header{position:sticky;top:0;z-index:40;background:rgba(255,251,245,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--peach)}
+.site-header{position:sticky;top:0;z-index:40;background:var(--cream);border-bottom:1px solid var(--peach)}
 .site-header .bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:12px;padding-bottom:12px}
 .brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;flex-shrink:0} .brand img{height:40px;width:auto;display:block}
 .brand .name{font-size:20px;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
-.rows{display:flex;flex:1;flex-direction:column;align-items:flex-end;gap:8px}
 .family{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 16px} .family a{font-size:15px;font-weight:600;color:var(--text);text-decoration:none} .family a:hover{color:var(--coral)}
-.product{display:flex;align-items:center;gap:16px} .product a{font-weight:600;color:var(--ink);text-decoration:none} .product a:hover,.product a[aria-current]{color:var(--coralDeep)}
+.product{display:flex;align-items:center;gap:16px} .product a{font-weight:600;color:var(--ink);text-decoration:none} .product a:hover,.product a[aria-current]{color:var(--coralText)}
 .pill{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 22px;border-radius:999px;background:var(--coral);color:var(--ink);font-weight:600;text-decoration:none;border:0;font:inherit;font-weight:600;cursor:pointer}
-.menu .drawer a.pill{display:inline-flex;padding:10px 22px;margin:4px 0} .buystrip{margin:14px 0 22px;padding:12px 16px;border-radius:12px;background:var(--peach);color:#1A1A2E;text-align:center;font-weight:600} .buystrip a{color:#1A1A2E}
+.buystrip{margin:14px 0 22px;padding:12px 16px;border-radius:12px;background:var(--peach);color:#1A1A2E;text-align:center;font-weight:600} .buystrip a{color:#1A1A2E}
 .pill:hover{background:var(--coralDeep)} .pill.alt{background:var(--sunrise)} .pill.ghost{background:transparent;border:2px solid var(--coral)} .pill.big{min-height:50px;padding:12px 28px;font-size:17px}
-.menu{display:none} .menu summary{list-style:none;cursor:pointer;border:1px solid var(--peach);border-radius:10px;padding:8px 12px;font-weight:600;color:var(--ink);background:var(--white)} .menu summary::-webkit-details-marker{display:none}
-.menu .drawer{position:absolute;left:0;right:0;top:100%;background:var(--cream);border-bottom:1px solid var(--peach);padding:12px 24px 18px;max-height:75vh;overflow:auto}
-.menu .drawer a{display:block;padding:7px 0;font-weight:600;color:var(--ink);text-decoration:none} .menu .drawer p{margin:14px 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 h1{color:var(--ink);font-size:clamp(34px,5vw,52px);line-height:1.08;font-weight:600;margin:0;text-wrap:balance} h2{color:var(--ink);font-size:clamp(26px,3.2vw,32px);font-weight:600;margin:0;text-align:center} h3,h2.as-h3{color:var(--ink);font-size:18px;font-weight:600;margin:0;text-align:left}
 .eyebrow{font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:var(--sunriseText);margin:0 0 14px}
 .sub{max-width:680px;margin:12px auto 0;text-align:center;color:var(--muted)}
 /* the hero — almi-oet page.tsx: a cream-to-peach gradient, two soft glows, a two-column grid */
 .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,var(--cream) 0%,var(--cream) 50%,var(--peach) 100%);padding:64px 0 80px}
-.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(60px);pointer-events:none}
-.hero::before{right:-64px;top:-64px;width:380px;height:380px;background:rgba(244,163,64,.2)} .hero::after{left:-64px;bottom:-64px;width:320px;height:320px;background:rgba(255,122,107,.1)}
 .hero .grid2{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .hero .lead{font-size:18px;margin:20px 0 0;color:var(--text)} .hero .cta{margin-top:30px;display:flex;flex-wrap:wrap;gap:12px;align-items:center} .hero .small{margin-top:16px;font-size:14px;color:var(--muted)}
 /* the score card — almi-oet's "Sample estimate" card: rounded-3xl, white, peach border, a deep shadow */
@@ -127,7 +122,11 @@ section.band{padding:64px 0} section.paper{background:var(--white);border-top:1p
 .admin .body{flex:1;min-width:0} table.t{width:100%;border-collapse:collapse;font-size:14px;background:var(--white)} table.t th,table.t td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--peach);vertical-align:top} table.t th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .tablewrap{overflow-x:auto;border:1px solid var(--peach);border-radius:12px}
 .stat{display:inline-block;background:var(--white);border:1px solid var(--peach);border-radius:14px;padding:12px 18px;margin:0 10px 10px 0} .stat b{display:block;font-size:26px;color:var(--ink)}
-@media (max-width:1023px){.rows{display:none} .menu{display:block}}
+/* RR-498: one simple menu, its links always in view (the phone had two menu buttons, one above the other); on a phone: the name and Buy, then the links */
+.bar .pill{white-space:nowrap} .bar .brk{display:none} .price~form{margin-top:14px}
+@media (max-width:640px){.cards{gap:10px;margin-top:24px} .card{padding:16px} .cards:has(.price){grid-template-columns:1fr 1fr} .price{font-size:32px} .site-footer .fcols{grid-template-columns:1fr 1fr;gap:28px 20px} .site-footer .wrap{padding-top:32px;padding-bottom:32px} .fcols a{display:inline-block;padding:3px 0}}
+@media (max-width:1023px){.site-header{position:static} .site-header .bar{flex-wrap:wrap;gap:8px 16px} .product{display:contents} .product a{display:inline-flex;align-items:center;min-height:44px} .product a:not(.pill){order:3} .product .pill{display:none} .product .pill.alt{display:inline-flex;order:2;margin-left:auto;padding:8px 14px;font-size:14px} .bar .brk{display:block;order:2;flex-basis:100%;height:0}}
+@media (max-width:480px){.site-header .bar{gap:4px 18px;padding-top:8px;padding-bottom:6px} .product .pill.alt{font-size:13px;padding:8px 12px}}
 @media (max-width:820px){.hero .grid2{grid-template-columns:1fr;gap:36px} .hero{padding:40px 0 56px} .fcols{grid-template-columns:1fr} .admin{flex-direction:column} .admin nav{flex:none;width:100%;display:flex;flex-wrap:wrap}}
 @media (max-width:480px){.wrap{padding:0 16px} .brand img{height:32px} .brand .name{font-size:17px} .gaugebox{grid-template-columns:1fr} .scorecard{padding:18px} section.band{padding:48px 0}}
 /* RR-325: the owner's legal pages and the honeypot */
@@ -151,7 +150,7 @@ table.legal{width:100%;border-collapse:collapse;font-size:15px;background:var(--
 @media (prefers-reduced-motion:reduce){.live .gauge path.val,.meter .bar span{animation:none} .meter .bar span{left:0;width:100%;opacity:.6}}
 /* RR-325: dark mode — the same layout in the night colours; button words stay dark on the coral and sunrise buttons (WCAG 4.5:1) */
 @media (prefers-color-scheme:dark){:root{--cream:#14110D;--white:#1E1A15;--peach:#3A2F22;--ink:#FDF6EC;--text:#E9E1D3;--muted:#C9BDAA;--coralText:#FF8A7D;--sunriseText:#F4A340}
-.site-header{background:rgba(20,17,13,.95)} .hero{background:linear-gradient(135deg,#14110D 0%,#14110D 50%,#2A2119 100%)} section.peach{background:rgba(58,47,34,.35)}
+.hero{background:linear-gradient(135deg,#14110D 0%,#14110D 50%,#2A2119 100%)} section.peach{background:rgba(58,47,34,.35)}
 .pill,.pill.alt,.steps .card h3::before,.badge,.draft{color:#1A1A2E} .pill.ghost{color:var(--ink)} .badge{background:#FFE8D6} .badge.real{background:#D9F2EE}
 .v.good{color:#5FD39A} .v.warn{color:#F4C15A} .err{color:#FF9B8F} .final{background:#2A2119} .final h2,.final p{color:var(--ink)} .scorecard{box-shadow:none}}`;
 
@@ -193,7 +192,8 @@ const LITE_NAV = [["/", "Home"], ["/#score", "Free score"], ["/privacy", "Privac
 /* RR-343 (owner, 29 Oct 2026) · "Buy now — from $30/month": in the header (beside "Get my score"), in the home hero and as a strip under
  * the first home image — each to the plans (/pricing); the price is the lowest plan's, read from PLANS */
 export const BUY_NOW = Object.freeze({ href: "/pricing", label: `Buy now — from $${Math.min(...PLANS.map((p) => p.price))}/month`, strip: `Plans from $${Math.min(...PLANS.map((p) => p.price))} a month · Every feature in every plan` });
-const SALES_NAV = [["/", "Home"], ["/#score", "Free score"], ["/pricing", "Pricing"], ["/download", "Download"], ["/privacy", "Privacy"], ["/terms", "Terms"]];
+/* RR-498: four links; the logo opens the home, and Privacy and Terms are in every footer */
+const SALES_NAV = [["/#score", "Free score"], ["/#app", "Features"], ["/pricing", "Pricing"], ["/download", "Download"]];
 /* RR-338 · the owner's marketing lines (28 Oct 2026): bold, never "guaranteed", no invented number */
 export const MARKETING = Object.freeze({
   headline: HERO.headline, // RR-347 (owner, 29 Oct 2026): YouTube at the top; was "Rank higher on Google — and get recommended by ChatGPT"
@@ -230,19 +230,24 @@ export function fitDescription(d) {
   if (t.length > DESC_MAX) { const cut = t.slice(0, DESC_MAX); const end = Math.max(cut.lastIndexOf(". "), -1); t = end >= DESC_MIN ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:\s—-]+$/, "")}.`; }
   return t;
 }
-export function frame({ path, title, description: description0, body, noindex = false, lite = false }) {
+/** RR-498 · a public page's own CSS: every <style> of its body joined to the site's, and only the rules this page uses (site/slim-css.mjs) */
+const BODY_STYLE = /<style>([\s\S]*?)<\/style>\s*/g;
+function lightPage(html) {
+  const more = []; const at = html.indexOf("<body>"), bare = html.slice(0, at) + html.slice(at).replace(BODY_STYLE, (m, css) => { more.push(css); return ""; });
+  return bare.replace(/<style>([\s\S]*?)<\/style>/, (m, css) => `<style>${slimCss([css, ...more].join("\n"), bare.slice(bare.indexOf("<body>")), { keep: [".busy"] })}</style>`);
+}
+export const frame = (o) => (o.noindex ? fullPage(o) : lightPage(fullPage(o)));
+function fullPage({ path, title, description: description0, body, noindex = false, lite = false }) {
   const description = fitDescription(description0);
   const NAVS = lite === "sales" ? SALES_NAV : lite ? LITE_NAV : NAV, cta = lite ? ["/#score", "Get my score"] : ["/#test", "Test my site"];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ""}<link rel="canonical" href="${ORIGIN}${path === "/" ? "/" : path}"> ${""/* RR-388 A4: the app's own scan wants a canonical on EVERY page (the live /manage had none); a noindex page points to itself */}
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:type" content="website"><link rel="icon" href="/favicon.ico">${noindex ? "" : siteLd({ offers: lite !== true })}
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:type" content="website"><meta property="og:image" content="${ORIGIN}/img/app-home.jpg"><link rel="icon" type="image/png" sizes="48x48" href="/brand/icon-48.png">${noindex ? "" : siteLd({ offers: lite !== true })}
 <style>${CSS}${ALMIWORLD_BAR_CSS}</style></head><body><a class="skip" href="#main">Skip to content</a>
 ${almiworldBar() /* RR-398: the AlmiWorld family bar (logo + Home + almiworld.com's menus) on top of every page */}
 <header class="site-header" data-testid="global-header"><div class="wrap bar">
-<a class="brand" href="/" aria-label="AlmiVisibility home"><img src="/brand/almiworld-logo.png" alt="AlmiWorld — live beautifully" width="96" height="40"><span class="name">AlmiVisibility</span></a>
-<div class="rows">
-<nav class="product" aria-label="AlmiVisibility">${NAVS.map(([h, t]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ""}>${t}</a>`).join("")}<a class="pill" href="${cta[0]}">${cta[1]}</a>${lite === "sales" ? `<a class="pill alt" href="${BUY_NOW.href}" data-buy>${esc(BUY_NOW.label)}</a>` : ""}</nav></div>
-<details class="menu"><summary aria-label="Open menu">Menu</summary><div class="drawer">${lite === "sales" ? `<a class="pill alt" href="${BUY_NOW.href}" data-buy>${esc(BUY_NOW.label)}</a>` : ""}<p>AlmiVisibility</p>${NAVS.map(([h, t]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</div></details>
+<a class="brand" href="/" aria-label="AlmiVisibility home"><img src="/brand/almiworld-logo-80.webp" alt="AlmiWorld — live beautifully" width="96" height="40"><span class="name">AlmiVisibility</span></a>
+<nav class="product" aria-label="AlmiVisibility">${NAVS.map(([h, t]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ""}>${t}</a>`).join("")}<a class="pill" href="${cta[0]}">${cta[1]}</a>${lite === "sales" ? `<a class="pill alt" href="${BUY_NOW.href}" data-buy>${esc(BUY_NOW.label)}</a>` : ""}</nav><span class="brk" aria-hidden="true"></span>
 </div></header>
 <main id="main">${body}</main>
 <footer class="site-footer"><div class="wrap"><div class="fcols">${footerCols().map((c) => `<div class="${c.title === "Products" ? "products" : ""}"><p>${esc(c.title)}</p><ul>${c.links.map((l) => `<li><a href="${l.href}">${esc(l.label)}</a></li>`).join("")}</ul></div>`).join("")}</div>
@@ -442,9 +447,9 @@ export const liteHome = ({ result = null, error = null, values = {}, scoreOn = f
   description: sales ? `One app grows your website and your YouTube channel: pages, articles, titles and ideas. Free title & caption checker. ${MARKETING.data} From $30 a month.` /* RR-389 Part 3.2: 170 characters at most */ :"Get your website's visibility score free: technical basics, content, accessibility, links and security. AlmiVisibility, made by AlmiWorld — the app is coming soon.",
   /* RR-348 owner change: the sales home — the hero with the app's own screen and Download, the NEW band, the icon strip beside the free
    * score, the YouTube band, the TikTok + Instagram band; the pre-sales (public-lite) home is unchanged */
-  body: `${sales ? `${HOME_CSS}${salesHero({ headline: MARKETING.headline, sub: HERO.sub, data: MARKETING.data, buyHref: BUY_NOW.href, buyLabel: BUY_NOW.label, installer })}${newBand()}
-<section class="band shome"><div class="wrap sgrid"><div>${aiMap()}</div><div>${emailNotice(emailed)}${liteScoreCard({ result, error, values, scoreOn, ticket, sales: true, emailOn })}</div></div></section>
-${youtubeBand(BUY_NOW.href, { ...title, gauge, guidance: TITLE_TOOL.guidance, perDay: TITLE_TOOL.perVisitorPerDay })}${socialBand(BUY_NOW.href)}${dayPlan()}<section class="band"><div class="wrap">${IMG.home}<p class="buystrip" data-buy-strip>${esc(BUY_NOW.strip)} · <a href="${BUY_NOW.href}" data-buy>Buy now</a></p>${IMG.score}</div></section>`
+  body: `${sales ? `${HOME_CSS}${salesHero({ headline: MARKETING.headline, sub: HERO.sub, data: MARKETING.data, buyHref: BUY_NOW.href, buyLabel: BUY_NOW.label, installer })}
+<section class="band shome"><div class="wrap"><h2 id="next-step">See where your site stands</h2><p class="sub">The free site score shows what to fix first: broken links, security basics and how easy your pages are to find.</p></div><div class="wrap sgrid"><div>${aiMap()}</div><div>${emailNotice(emailed)}${liteScoreCard({ result, error, values, scoreOn, ticket, sales: true, emailOn })}<details class="score-more"><summary>What the free score checks</summary>${IMG.score}</details></div></div></section>
+${youtubeBand(BUY_NOW.href, { ...title, gauge, guidance: TITLE_TOOL.guidance, perDay: TITLE_TOOL.perVisitorPerDay })}${socialBand(BUY_NOW.href)}${dayPlan()}<section class="band steps3"><div class="wrap">${IMG.home}<p class="buystrip" data-buy-strip>${esc(BUY_NOW.strip)} · <a href="${BUY_NOW.href}" data-buy>Buy now</a></p></div></section>`
     : `<section class="hero"><div class="wrap grid2"><div>
 <p class="eyebrow">AlmiVisibility · by AlmiWorld</p>
 <h1>Get the score of your site</h1>
@@ -452,10 +457,10 @@ ${youtubeBand(BUY_NOW.href, { ...title, gauge, guidance: TITLE_TOOL.guidance, pe
 <p class="small">${esc(NO_PROMISE)}</p></div>
 <div>${liteScoreCard({ result, error, values, scoreOn, ticket })}</div></div></section>`}
 ${result ? resultDetail(result, left) : ""}
-${section("paper", finderSection(finder, owner) + (sales && owner ? IMG.finder : ""))}
-${sales ? section("", `<h2 id="app">The AlmiVisibility app</h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`) + section("paper", `<h2 id="plans">${esc(PLANS_BAND.heading)}</h2><p class="sub">${esc(PLANS_BAND.sub)}</p>${priceCards(true)}<p class="center" style="margin-top:16px"><a class="pill ghost" href="/download">Download for Windows</a></p>`) + faqSection()
+${sales && !owner ? "" /* RR-498: a visitor reads its words above the score card itself */ : section("paper", finderSection(finder, owner) + (sales && owner ? IMG.finder : ""))}
+${sales ? section("appband", `<h2 id="app">The AlmiVisibility app</h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`) + section("paper plansband", `<h2 id="plans">${esc(PLANS_BAND.heading)}</h2><p class="sub">${esc(PLANS_BAND.sub)}</p>${priceCards(true)}<p class="center" style="margin-top:16px"><a class="pill ghost" href="/download">Download for Windows</a></p>`) + faqSection()
     : section("", `<h2 id="app">AlmiVisibility app<span class="soon">Coming soon</span></h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`)}
-${section("peach", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p class="made">Made by <a href="https://almiworld.com/">AlmiWorld</a> · live beautifully</p>`)}
+${section("peach langs", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p class="made">Made by <a href="https://almiworld.com/">AlmiWorld</a> · live beautifully</p>`)}
 ${sales ? `${finalCta(BUY_NOW.href)}<div class="wrap"><p class="fine footnote" data-footnote>The app runs on your Windows computer and works while it is on. ${esc(NO_PROMISE)}</p></div>` : ""}
 <script src="/score.js" defer></script>${sales && title.result ? '<script src="/copy.js" defer></script>' : ""}` });
 

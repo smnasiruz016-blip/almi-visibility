@@ -72,7 +72,7 @@ test("FIX v2 points 3, 5, 6 · the YouTube line; the no-promise line only as a f
   const band = home.slice(home.indexOf("data-youtube"), home.indexOf("data-social"));
   assert.ok(band.includes('<p class="yt-fine">Works with YouTube&#39;s official API. You approve every change.</p>') || band.includes("<p class=\"yt-fine\">Works with YouTube's official API. You approve every change.</p>"));
   assert.ok(!home.includes("Uses your own free YouTube key") && YT.fine === "Works with YouTube's official API. You approve every change.");
-  const hero = home.slice(home.indexOf('<section class="hero shero"'), home.indexOf("data-new-band"));
+  const hero = home.slice(home.indexOf('<section class="hero shero"'), home.indexOf("</section>", home.indexOf('<section class="hero shero"')));
   assert.ok(!hero.includes("It promises no ranking"), "out of the hero");
   const foot = home.indexOf("data-footnote");
   assert.ok(foot > home.indexOf("Ten languages") && home.slice(foot).includes("It promises no ranking"), "a footnote at the bottom");

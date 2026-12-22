@@ -135,5 +135,5 @@ test("1 · the moving meter: /score.js from the site itself; the meter in the fo
   } finally { srv.close(); }
   /* the full site has no meter and no script; a visitor who asks for less motion gets none */
   assert.doesNotMatch(P.home(), /score\.js|id="meter"/);
-  assert.match(P.liteHome(), /@media \(prefers-reduced-motion:reduce\)\{\.live \.gauge path\.val,\.meter \.bar span\{animation:none\}/);
+  assert.match(P.liteHome({ scoreOn: true, ticket: "t" }), /@media \(prefers-reduced-motion:reduce\)\{\.live \.gauge path\.val,\.meter \.bar span\{animation:none\}/); // RR-498: a page carries the meter's rule only when it has the meter
 });

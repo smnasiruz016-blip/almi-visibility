@@ -32,6 +32,8 @@ export function subjectShare(items, subject) { const own = words(subject), seen 
 /* RR-495c (BL-10): the second level. Your site, the strongest sites that link to it, and the strongest sites that link to THOSE,
    read through DataForSEO's referring domains (one request per first-level site, at most GRAPH.first), drawn as a picture and a table. */
 export const GRAPH = Object.freeze({ path: "/backlinks/referring_domains/live", first: 3, second: 6, worst: 0.03 });
+/** RR-495d (BL-10): live on 22 Dec the second level showed 641, 638… beside "Site rank is DataForSEO's own 0–100 number": without rank_scale the API answers on its 0–1000 scale */
+export const graphRequest = (domain) => ({ target: domain, limit: GRAPH.second + 2, order_by: ["rank,desc"], exclude_internal_backlinks: true, rank_scale: "one_hundred" });
 export function firstLevel(items, own, n = GRAPH.first) { const by = new Map(); for (const i of items ?? []) { const d = String(i.domain ?? "").toLowerCase(); if (!d || d === own || d.endsWith("." + own)) continue; const r = Number(i.rank ?? 0); if (!by.has(d) || r > by.get(d)) by.set(d, r); } return [...by].sort((a, b) => b[1] - a[1]).slice(0, n).map(([domain, rank]) => ({ domain, rank })); }
 export function secondLevel(result, of, own, n = GRAPH.second) { return (result ?? []).flatMap((r) => r?.items ?? []).map((i) => ({ domain: String(i.domain ?? "").toLowerCase(), rank: i.rank ?? null })).filter((x) => x.domain && x.domain !== of && x.domain !== own).slice(0, n); }
 const xmlEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -88,7 +90,7 @@ export function linksMore({ d, load, keep, buyer, getHtml, today, now, pace, sav
   async function graph(id) {
     const own = site(id), x = load(id, "backlinks"), first = firstLevel(x.check?.all ?? [], own); if (!own) return { refused: "Add your website first." }; if (!first.length) return { refused: "Press Check my links first: the picture starts from the sites that link to you." };
     const b = buyer("backlinks"), levels = []; let why = null;
-    for (const f of first) { const r = await b.live(GRAPH.path, { target: f.domain, limit: GRAPH.second + 2, order_by: ["rank,desc"], exclude_internal_backlinks: true }, { worst: GRAPH.worst, what: `sites that link to ${f.domain}` }); if (!r.ok) { why = r.why; levels.push({ ...f, from: [], unread: true }); continue; } levels.push({ ...f, from: secondLevel(r.result, f.domain, own) }); }
+    for (const f of first) { const r = await b.live(GRAPH.path, graphRequest(f.domain), { worst: GRAPH.worst, what: `sites that link to ${f.domain}` }); if (!r.ok) { why = r.why; levels.push({ ...f, from: [], unread: true }); continue; } levels.push({ ...f, from: secondLevel(r.result, f.domain, own) }); }
     const svg = graphSvg(own, levels); put(id, { graph: { on: today(now), own, levels, pic: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}` } });
     return { ok: true, line: `${levels.length} sites that link to you, and ${levels.reduce((t, l) => t + l.from.length, 0)} sites that link to them.${why ? ` ${why}` : ""}` };
   }

@@ -50,14 +50,17 @@ export function problemOf(id, n, of) {
  * What to fix first: heaviest first, each check once, with how many pages — RR-313 C5: EVERY page and the full count (the card once listed
  * 20 and the plan then said "20 of 50" where 38 pages had the problem); a page counts once however many findings it has
  */
+/* RR-499 (owner, 22 Dec 2026: "every low score lists its causes and fixes"): what was measured on the page, in plain words */
+const MEASURED = Object.freeze({ canonical: "no main-address link", lang: "no language set", viewport: "no phone setting", "structured-data": "no labels for search engines" });
+export const measuredOf = (check, finding) => MEASURED[check] ?? (check === "https-only" && /answered 200/.test(finding ?? "") ? "the http:// address opens without moving to https://" : String(finding ?? "").replace(/^the page has (\d+) h1 headings?$/, (_, n) => `${n} main headings (H1)`));
 export function fixFirstFrom(findings, results) {
-  const byCheck = new Map();
-  for (const f of findings) { const x = byCheck.get(f.check) ?? { check: f.check, weight: f.weight, area: AREA[results.find((r) => r.check === f.check)?.category] ?? null, pages: new Set() }; x.pages.add(f.url); byCheck.set(f.check, x); }
-  return [...byCheck.values()].sort((a, b) => b.weight * b.pages.size - a.weight * a.pages.size).map((x) => ({ id: x.check, area: x.area, line: problemLine(x.check, x.pages.size), how: FIXES[x.check]?.how ?? null, fixForMe: Boolean(FIXES[x.check]?.fixable), count: x.pages.size, pages: [...x.pages] }));
+  const byCheck = new Map(), total = results.filter((r) => r.result !== RESULT.NOT_MEASURED).reduce((n, r) => n + (r.weight ?? NaN), 0);
+  for (const f of findings) { const x = byCheck.get(f.check) ?? { check: f.check, weight: f.weight, area: AREA[results.find((r) => r.check === f.check)?.category] ?? null, pages: new Set(), seen: [] }; if (!x.pages.has(f.url)) x.seen.push({ url: f.url, value: measuredOf(f.check, f.finding) }); x.pages.add(f.url); byCheck.set(f.check, x); }
+  return [...byCheck.values()].sort((a, b) => b.weight * b.pages.size - a.weight * a.pages.size).map((x) => ({ id: x.check, area: x.area, line: problemLine(x.check, x.pages.size), how: FIXES[x.check]?.how ?? null, fixForMe: Boolean(FIXES[x.check]?.fixable), count: x.pages.size, pages: [...x.pages], measured: x.seen.slice(0, 5), lost: total > 0 ? Math.round((1000 * x.weight * x.pages.size) / total) / 10 : null }));
 }
 /** RR-313 C5: each area gets ITS items from "what to fix first", in that order */
 export function withAreaItems(areas, fixFirst) {
-  for (const a of areas) { const items = fixFirst.filter((f) => f.area === a.area).map((f) => ({ id: f.id, line: f.line, how: f.how })); if (items.length) a.items = items; }
+  for (const a of areas) { const items = fixFirst.filter((f) => f.area === a.area).map((f) => ({ id: f.id, line: f.line, how: f.how, ...(f.measured?.length ? { measured: f.measured, count: f.count } : {}) })); if (items.length) a.items = items; }
   return areas;
 }
 
@@ -116,30 +119,52 @@ export function scoreCard({ site = null, youtube = null, on, noWebsite = false }
 
   const fixFirst = fixFirstFrom(findings, results);
   const byCheck = new Set(fixFirst.map((f) => f.id));
-  for (const t of ai.filter((t) => t.tick === false && t.fix && !byCheck.has(t.fix))) fixFirst.push({ id: `ai:${t.fix}`, line: t.line, how: t.fix === "robots" ? "Allow the AI search bots in your robots.txt (Visibility writes the lines for you)." : t.fix === "faq" ? "Answer the questions your customers ask, on your pages — one question as a heading, the answer right under it." : FIXES["structured-data"].how, fixForMe: t.fix !== "faq" });
+  for (const t of ai.filter((t) => t.tick === false && t.fix && !byCheck.has(t.fix))) fixFirst.push({ id: `ai:${t.fix}`, line: t.line, how: AI_HOW[t.fix], fixForMe: t.fix !== "faq" });
   if (site?.brokenLinks?.length) { const f = fixFirst.find((x) => x.id === "links-resolve"); if (f) f.broken = site.brokenLinks.slice(0, 20); }
+  /* RR-499: a home page hidden from search comes before everything: no other fix can be seen in search until it is gone (it used to say "Good") */
+  const hidden = Boolean(site?.ok && site.pages[0]?.noindex);
+  if (hidden) {
+    const urls = [site.pages[0].url, ...(site.health?.pages ?? []).filter((p) => p.noindex && p.url !== site.pages[0].url).map((p) => p.url)];
+    fixFirst.unshift({ id: "hidden-home", area: "Technical", line: urls.length > 1 ? `Your home page and ${plural(urls.length - 1, "other page")} tell search engines not to show them (noindex)` : "Your home page tells search engines not to show it (noindex)", how: "Remove \"noindex\" from these pages when your site is ready to be found (your website builder's SEO setting, often called \"Discourage search engines\"). Until then Google does not list them, whatever the score says.", fixForMe: false, count: urls.length, pages: urls, measured: urls.slice(0, 5).map((url) => ({ url, value: "noindex" })), lost: null });
+    const t = areas.find((a) => a.area === "Technical"); if (t && t.state !== "WARN") { t.state = "WARN"; t.line = "Hidden from search"; }
+  }
+  /* RR-499: every "!" line says how to fix it */
+  for (const t of ai) if (t.tick === false && !t.how) t.how = t.fix ? AI_HOW[t.fix] : AI_HOW.answer;
   /* RR-313 C5 (owner: "Content — 38 pages to fix, but only 2 items shown"): each area carries ITS items, in the order of what to fix first */
   withAreaItems(areas, fixFirst);
   if (youtube?.confirmed) for (const c of (youtube.check ?? []).filter((c) => c.findings.length).slice(0, 3)) fixFirst.push({ id: `yt:${c.videoId}`, line: `YouTube "${c.title}": ${c.findings.join("; ")}`, how: "Open the YouTube tab: each video has its own advice, with where it came from.", fixForMe: false });
   /* RR-310 B1 + B2 (owner): a product with NO website — its gauge is the YouTube /100 and only the YouTube line is shown (the website
    * lines would all say "Not measured" and hide what IS measured) */
   if (noWebsite && !site) return Object.freeze({ on, youtubeOnly: true, score: yt.score?.score ?? null, word: yt.score?.word ?? "Not measured", gauge: yt.score?.gauge ?? "Not measured", areas: [yt.area], fixFirst, notMeasured: 0, pagesRead: 0, notChecked: null, youtube: yt.score, noPromise: NO_PROMISE });
-  return Object.freeze({ on, score, word: wordFor(score), gauge: score === null ? "Not measured" : `${score}/100`, areas, fixFirst, notMeasured: results.filter((r) => r.result === RESULT.NOT_MEASURED).length, pagesRead: site?.ok ? site.pages.length : 0, notChecked: site?.notChecked?.line ?? null, youtube: yt.score, noPromise: NO_PROMISE });
+  return Object.freeze({ on, score, word: hidden ? "Hidden from search" : wordFor(score), gauge: score === null ? "Not measured" : `${score}/100`, areas, fixFirst, notMeasured: results.filter((r) => r.result === RESULT.NOT_MEASURED).length, pagesRead: site?.ok ? site.pages.length : 0, notChecked: site?.notChecked?.line ?? null, youtube: yt.score, noPromise: NO_PROMISE });
 }
+const AI_HOW = Object.freeze({ robots: "Allow the AI search bots in your robots.txt (Visibility writes the lines for you).", faq: "Answer the questions your customers ask, on your pages — one question as a heading, the answer right under it.", "structured-data": FIXES["structured-data"].how, answer: "Under each question heading, start with the answer itself, in one plain sentence. Explain after it." });
 const hasSite = (site) => site.why !== undefined;
 /* RR-308 (owner's answer 2, 22 Oct 2026): YouTube has its OWN /100 — only the share of plain countable checks passed, each with its count */
 function youtubeArea(youtube) {
   if (!youtube?.confirmed) return { area: { area: "YouTube", state: "NOT_MEASURED", line: youtube?.why ?? "Not measured — no YouTube channel confirmed" }, score: null };
   const s = youtubeScore(youtube.videos ?? [], youtube.opts ?? {});
-  return { area: { area: "YouTube", state: s.score === null ? "NOT_MEASURED" : s.checks.every((c) => c.passed === c.of) ? "OK" : "WARN", line: `${s.gauge} — ${plural(youtube.videos?.length ?? 0, "video")} read`, ticks: s.checks.map((c) => ({ tick: c.passed === c.of, line: c.text })) }, score: s };
+  return { area: { area: "YouTube", state: s.score === null ? "NOT_MEASURED" : s.checks.every((c) => c.passed === c.of) ? "OK" : "WARN", line: `${s.gauge} — ${plural(youtube.videos?.length ?? 0, "video")} read`, ticks: s.checks.map((c) => ({ tick: c.passed === c.of, line: c.text, ...(c.passed === c.of ? {} : { how: c.how }) })) }, score: s };
+}
+/* RR-499 (found on the owner's own site: "could not be opened. Fix the address" for a site that opens and whose robots.txt blocks every reader): each
+ * cause has its own words and its own fix */
+function failureOf(site) {
+  const c = site.cause ?? {}, retry = "then press Check now.";
+  if (c.kind === "robots") return { id: "site-blocked", word: "Blocked by robots.txt", action: null, short: "your robots.txt tells readers to stay out",
+    headline: c.search ? "Your website tells search engines to stay out." : "Your website does not let AlmiVisibility read it.",
+    line: `Your robots.txt says "${c.rule}"${c.search ? `: Google is told not to read your site${c.sitemap ? ", although your sitemap lists your pages for it" : ""}` : " to AlmiVisibility (Google may read your site)"}`,
+    how: `${c.search ? "If your site is ready to be found, replace that rule with the lines below. Keep private areas (an admin page) closed with their own Disallow lines. If you closed the site on purpose until launch, change nothing yet." : "Add the lines below to your robots.txt."} Then press Check now: your pages have not been read yet, so the check may find more to fix.`,
+    paste: c.search ? `User-agent: *\nAllow: /\n\nSitemap: ${c.origin}/sitemap.xml` : "User-agent: AlmiVisibility\nAllow: /" };
+  if (c.kind === "robots-unknown") return { id: "site-robots-unknown", word: "Not read", action: null, short: "your robots.txt could not be read", headline: "Your robots.txt could not be read.", line: `${c.origin}/robots.txt gives an error or no answer; search engines may also stop reading your site`, how: `Open ${c.origin}/robots.txt in your browser. It must open, or say "not found". If it shows an error, tell your web person; ${retry}` };
+  if (c.kind === "parked") return { id: "site-parked", word: "Not a website yet", action: "settings", short: "this address shows a parking page, not your website", headline: "This address is a parking page, not your website.", line: `${c.url} is the domain seller's own parking page`, how: `If your website lives at another address, put that address in Settings. If it should be here, connect this domain to your website at your domain seller, ${retry}` };
+  return { id: "site-unreachable", word: "Check failed", action: "settings", short: "the check failed: your website could not be opened", headline: "Check failed — your website could not be opened.", line: "Check failed — your website could not be opened. Fix the address in Settings.",
+    how: `${site.why}${site.suggestion ? ` Did you mean ${site.suggestion}?` : ""} Open Settings, correct the address (it must open in your browser), ${retry}` };
 }
 function failedCard({ site, youtube, on }) {
-  const areas = Object.values(AREA).map((name) => ({ area: name, state: "NOT_MEASURED", line: "Not measured — the check failed: your website could not be opened" }));
-  areas.push({ area: "AI-answer readiness", state: "NOT_MEASURED", line: "Not measured — the check failed: your website could not be opened" });
+  const F = failureOf(site), areas = [...Object.values(AREA), "AI-answer readiness"].map((name) => ({ area: name, state: "NOT_MEASURED", line: `Not measured — ${F.short}` }));
   const yt = youtubeArea(youtube); areas.push(yt.area);
-  const line = "Check failed — your website could not be opened. Fix the address in Settings.";
-  return Object.freeze({ on, failed: true, score: null, word: "Check failed", gauge: "Check failed", areas, why: site.why, suggestion: site.suggestion ?? null,
-    fixFirst: [{ id: "site-unreachable", line, how: `${site.why}${site.suggestion ? ` Did you mean ${site.suggestion}?` : ""} Open Settings, correct the address (it must open in your browser), then press Check now.`, fixForMe: false, action: "settings" }],
+  return Object.freeze({ on, failed: true, score: null, word: F.word, gauge: F.word, headline: F.headline, areas, why: site.why, suggestion: site.suggestion ?? null,
+    fixFirst: [{ id: F.id, line: F.line, how: F.how, fixForMe: false, action: F.action, ...(F.paste ? { paste: F.paste } : {}) }],
     notMeasured: 0, pagesRead: 0, notChecked: null, youtube: yt.score, noPromise: NO_PROMISE });
 }
 

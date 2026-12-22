@@ -154,6 +154,10 @@ export async function readShell({ url, fetchImpl = fetch, allowLocal = false, re
  * pageReads/securityReads/linkObs are what the engine's own score (src/report/visibility-score.mjs) is made from; the caller does not keep
  * the HTML. `allowLocal` is for TESTS ONLY (a stand-in site on this computer).
  */
+/* RR-499 (found on a real address, 22 Dec 2026): a domain seller's parking page was scored like a website (14/100, "write better titles"). The marks are the
+ * parking services' own scripts, looked for in scripts, links and frames only — a page that merely writes about one is not parked */
+const PARKING = /parking-lander|LANDER_SYSTEM|\bap\s*:\s*["']parking["']|sedoparking\.com|parkingcrew\.net|\bbodis\.com/i;
+export const isParked = (html) => PARKING.test((String(html ?? "").match(/<script\b[^>]*>[\s\S]*?<\/script>|<(?:link|iframe|frame)\b[^>]*>/gi) ?? []).join("\n"));
 export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, paceMs = FULL.paceMs, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), on = new Date().toISOString(), allowLocal = false, resolve, render = null, onProgress = () => {} }) {
   /* RR-307 (owner, 22 Oct): a long check shows how far it is — what it reads now, how many of how many, and about how long is left */
   const tell = (stage, done, of) => { try { onProgress({ stage, done, of, secondsLeft: Math.max(0, Math.round(((of - done) * Math.max(paceMs, 300)) / 1000)) }); } catch {} };
@@ -195,7 +199,7 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
   const queue = [start, ...[...sitemapUrls].filter((u) => htmlish(u))], seen = new Set(), pages = [], pageReads = [], linkSets = new Map();
   let design = null, shell = null;
   const notChecked = { signup: [], parameters: [], noindex: [] };
-  const raw = [], moves = new Map(), blocked = [], dead = new Map(), cut = new Set(); let rendered = 0, silent = [], stopped = false; // RR-492: what the whole-site checks read
+  const raw = [], moves = new Map(), blocked = [], dead = new Map(), cut = new Set(); let rendered = 0, silent = [], stopped = false, parkedAt = null, robotsUnknown = null; // RR-492: what the whole-site checks read
   while (queue.length && pages.length < maxPages) {
     const aside = notChecked.noindex.length + skipped.length; tell("Reading your pages", pages.length + aside, Math.min(maxPages + aside, pages.length + aside + queue.length) + Math.min(FULL.linkChecks, 30)); /* RR-493: pages hidden from search are read too; without them the count looked stopped */
     const u = queue.shift();
@@ -206,7 +210,7 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
     const kind = u === start ? null : notForSearch(u);
     if (kind) { notChecked[kind].push(u); continue; }
     const allowed = await robots.check(u);
-    if (!allowed.allowed) { if (allowed.state !== "UNKNOWN") blocked.push({ url: u, rule: robotsLine(robotsTxt, "AlmiVisibility", new URL(u).pathname).line }); skipped.push({ url: u, why: allowed.state === "UNKNOWN" ? "robots.txt could not be read — not read" : "robots.txt asks us not to read it — not read" }); continue; }
+    if (!allowed.allowed) { if (allowed.state === "UNKNOWN" && u === start) robotsUnknown = allowed.reason ?? "no answer"; if (allowed.state !== "UNKNOWN") blocked.push({ url: u, rule: robotsLine(robotsTxt, "AlmiVisibility", new URL(u).pathname).line }); skipped.push({ url: u, why: allowed.state === "UNKNOWN" ? "robots.txt could not be read — not read" : "robots.txt asks us not to read it — not read" }); continue; }
     const res = await get(u);
     /* RR-493 (live, 20 Dec): the owner's line gave no answer for every page after the 49th; healthy pages were then called dead. Six in a row without an answer is the line or the whole site, never the pages */
     if (res.failed) { dead.set(keyOf(u), 0); skipped.push({ url: u, why: `could not be read (${res.failed})` }); silent.push(u); if (silent.length >= FULL.silent) { for (const s of silent) { dead.delete(keyOf(s)); cut.add(s); } stopped = true; break; } continue; } silent = [];
@@ -214,7 +218,7 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
     if (!res.ok || !/text\/html|application\/xhtml/i.test(res.headers.get("content-type") ?? "")) { if (!res.ok) dead.set(keyOf(u), res.status); skipped.push({ url: u, why: `not a web page (answer ${res.status})` }); continue; }
     /* RR-493 (live, 20 Dec): one page that stopped half-way lost the whole check; it is one page not read */
     const bytes = await res.arrayBuffer().catch(() => null); if (!bytes) { dead.delete(keyOf(u)); skipped.push({ url: u, why: "could not be read (it stopped half-way)" }); cut.add(u); continue; }
-    let html = Buffer.from(bytes).subarray(0, FULL.maxBytes).toString("utf8"), ran = false; const xRobots = res.headers.get("x-robots-tag");
+    let html = Buffer.from(bytes).subarray(0, FULL.maxBytes).toString("utf8"), ran = false; const xRobots = res.headers.get("x-robots-tag"); if (!parkedAt && isParked(html)) parkedAt = u;
     /* RR-492: a page that is empty until JavaScript runs is read again after it ran (when the app can), and said so */
     if (render && rendered < FULL.renders && readsEmpty(html, u)) { rendered++; tell("Opening a page that needs JavaScript", pages.length, pages.length + queue.length + 1); const after = await render(u).catch(() => null); if (after) { html = after.slice(0, FULL.maxBytes); ran = true; } }
     const seenPage = readPage(html, u), page = !seenPage.noindex && /\b(noindex|none)\b/i.test(xRobots ?? "") && pageFacts({ url: u, html, xRobots }).noindex ? Object.freeze({ ...seenPage, noindex: true }) : seenPage;
@@ -229,6 +233,11 @@ export async function readSite({ url, fetchImpl = fetch, maxPages = FULL.pages, 
     linkSets.set(u, [...new Set(links)]);
     for (const l of links) if (htmlish(l) && !seen.has(l) && !queue.includes(l)) queue.push(l);
   }
+  /* RR-499: WHY nothing can be scored, so the screen names the true cause and its own fix (never "fix the address" for an address that opens) */
+  if (parkedAt && (parkedAt === start || pages.find((p) => p.url === start)?.words === 0)) return { ok: false, why: `${start} shows a domain seller's parking page, not a website.`, cause: { kind: "parked", url: parkedAt }, skipped };
+  const stop = blocked.find((b) => keyOf(b.url) === keyOf(start));
+  if (!pages.length && stop) return { ok: false, why: `Your website opens, but its robots.txt tells readers to stay out: "${stop.rule}".`, cause: { kind: "robots", rule: stop.rule, origin, search: !isAllowedByRules(parseRobots(robotsTxt, "Googlebot"), start), sitemap: sitemapFound, pages: new Set(blocked.map((b) => keyOf(b.url))).size }, skipped };
+  if (!pages.length && robotsUnknown) return { ok: false, why: `${origin}/robots.txt could not be read (${robotsUnknown}), so your pages were not read.`, cause: { kind: "robots-unknown", origin }, skipped };
   if (!pages.length) return { ok: false, why: skipped[0] ? `The site could not be read: ${skipped[0].why}.` : "The site could not be read.", skipped };
   /* security: does the http:// address lead to https://? (the start page) */
   const securityReads = [];

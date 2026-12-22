@@ -31,6 +31,7 @@ const camel = (s) => String(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !SMAL
 const fit = (s, n) => { s = String(s).replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const cut = s.slice(0, n + 1).replace(/\s+\S*$/, "").replace(/[\s|,:;—–-]+$/, ""); return cut || s.slice(0, n); };
 
 /* ── the YouTube score: plain countable checks ── */
+const YT_HOW = Object.freeze({"description":"Add two lines to each video without one: what happens, then your links.","title":"Shorten the title to the words that say what the video is about, main words first.","generic":"Take out the empty hashtags; use words that name your subject.","hashtag-count":"Keep only the hashtags that name your subject.","chapters":"Add chapters to the description, one per line, starting at 0:00.","link":"Add the product page's address to the description."}); // RR-499: each check that lowers the score says how to fix it
 export function youtubeScore(videos, { productUrl = null, productIsChannel = false, relatedPages = [] } = {}) {
   const long = videos.filter((v) => videoKind(v) === "LONG");
   const withTarget = videos.map((v) => [v, linkTargetFor(v, { productUrl, productIsChannel, relatedPages })]).filter(([, t]) => t);
@@ -46,7 +47,7 @@ export function youtubeScore(videos, { productUrl = null, productIsChannel = fal
   const of = checks.reduce((n, c) => n + c.of, 0), passed = checks.reduce((n, c) => n + c.passed, 0);
   const score = of ? Math.round((passed / of) * 100) : null;
   return Object.freeze({ score, gauge: score === null ? "Not measured" : `${score}/100`, word: score === null ? "Not measured" : score >= 80 ? "Good" : score >= 50 ? "Needs work" : "Poor",
-    checks: checks.map((c) => ({ ...c, text: `${c.line}: ${fmt(c.passed)} of ${fmt(c.of)}` })), how: `The share of these plain checks your ${plural(videos.length, "video")} pass (${fmt(passed)} of ${fmt(of)}). It says nothing about views, reach or earnings.` });
+    checks: checks.map((c) => ({ ...c, how: YT_HOW[c.id], text: `${c.line}: ${fmt(c.passed)} of ${fmt(c.of)}` })), how: `The share of these plain checks your ${plural(videos.length, "video")} pass (${fmt(passed)} of ${fmt(of)}). It says nothing about views, reach or earnings.` });
 }
 
 /* ── priority: the most-viewed and the newest first ── */

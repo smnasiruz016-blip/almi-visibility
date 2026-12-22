@@ -26,27 +26,17 @@ const ICONS = {
   plus: (x, y, c) => `<rect x="${x - 20}" y="${y - 20}" width="40" height="40" rx="8" fill="none" stroke="${c}" stroke-width="4"/><line x1="${x}" y1="${y - 10}" x2="${x}" y2="${y + 10}" stroke="${c}" stroke-width="4" stroke-linecap="round"/><line x1="${x - 10}" y1="${y}" x2="${x + 10}" y2="${y}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`,
 };
 
-/** One image: a title, 3–5 steps { icon, title, lines: [two short lines] }, a footer; the last step coloured when `highlight`; arrows when `flow`. */
+/** One image: a title, 3–5 steps { icon, title, lines: [two short lines] }, a footer; the last step coloured when `highlight`; arrows when `flow`.
+ * RR-498: plain HTML with one small icon per step, the same words, one drawing for every width (it was two whole SVGs, a wide and a phone one, on every page). */
 export function flowImage({ id, title, steps, foot, label, highlight = true, flow = true }) {
-  const n = steps.length, W = 60 + n * 230 + (n - 1) * 55 + 60;
-  const card = (s, i, x, y, w, h, wide) => {
-    const hot = highlight && i === n - 1, fill = hot ? C.coral : "#fff", ink = hot ? "#fff" : C.ink, body = hot ? "#fff" : C.body, ic = hot ? "#fff" : C.coral;
-    const ix = wide ? x + w / 2 : x + 52, iy = wide ? y + 62 : y + h / 2;
-    const disc = `<circle cx="${ix}" cy="${iy}" r="34" fill="${hot ? "#fff" : C.soft}"${hot ? ' opacity="0.25"' : ""}/>`;
-    const text = wide
-      ? `<text x="${ix}" y="${y + 132}" text-anchor="middle" font-size="21" font-weight="700" fill="${ink}">${esc(s.title)}</text>${s.lines.map((l, k) => `<text x="${ix}" y="${y + 164 + k * 24}" text-anchor="middle" font-size="16" fill="${body}">${esc(l)}</text>`).join("")}`
-      : `<text x="${x + 100}" y="${y + 36}" font-size="18" font-weight="700" fill="${ink}">${esc(s.title)}</text>${s.lines.map((l, k) => `<text x="${x + 100}" y="${y + 60 + k * 20}" font-size="14" fill="${body}">${esc(l)}</text>`).join("")}`;
-    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${wide ? 22 : 18}" fill="${fill}"${hot ? "" : ` stroke="${C.line}" stroke-width="2"`}/>${disc}${ICONS[s.icon](ix, iy, ic)}${text}`;
-  };
-  const arrowH = (x) => `<line x1="${x + 8}" y1="225" x2="${x + 48}" y2="225" stroke="${C.coral}" stroke-width="4" marker-end="url(#${id}-a)"/>`;
-  const marker = `<defs><linearGradient id="${id}-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.a}"/><stop offset="1" stop-color="${C.b}"/></linearGradient><marker id="${id}-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${C.coral}"/></marker></defs>`;
-  const wide = `<svg class="wide" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 420" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="${id}-t"><title id="${id}-t">${esc(label)}</title>${marker}<rect width="${W}" height="420" rx="28" fill="url(#${id}-g)"/><text x="${W / 2}" y="62" text-anchor="middle" font-size="30" font-weight="700" fill="${C.ink}">${esc(title)}</text>${steps.map((s, i) => { const x = 60 + i * 285; return card(s, i, x, 110, 230, 230, true) + (flow && i < n - 1 ? arrowH(x + 230) : ""); }).join("")}<text x="${W / 2}" y="390" text-anchor="middle" font-size="16" fill="${C.foot}">${esc(foot)}</text></svg>`;
-  const footLines = String(foot).split(" · "), NW = 380, top = 64, rowH = 96, gap = flow ? 30 : 14, H = top + n * rowH + (n - 1) * gap + 24 + footLines.length * 20 + 16;
-  const narrow = `<svg class="narrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${NW} ${H}" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="${id}-tn"><title id="${id}-tn">${esc(label)}</title><defs><linearGradient id="${id}-gn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.a}"/><stop offset="1" stop-color="${C.b}"/></linearGradient></defs><rect width="${NW}" height="${H}" rx="22" fill="url(#${id}-gn)"/><text x="${NW / 2}" y="40" text-anchor="middle" font-size="19" font-weight="700" fill="${C.ink}">${esc(title)}</text>${steps.map((s, i) => { const y = top + i * (rowH + gap); return card(s, i, 16, y, NW - 32, rowH, false) + (flow && i < n - 1 ? `<path d="M${NW / 2 - 8},${y + rowH + 9} L${NW / 2 + 8},${y + rowH + 9} L${NW / 2},${y + rowH + 21} z" fill="${C.coral}"/>` : ""); }).join("")}${footLines.map((l, k) => `<text x="${NW / 2}" y="${top + n * rowH + (n - 1) * gap + 30 + k * 20}" text-anchor="middle" font-size="13" fill="${C.foot}">${esc(l)}</text>`).join("")}</svg>`;
-  return `<figure class="flowimg" data-image="${id}">${wide}${narrow}</figure>`;
+  const n = steps.length;
+  return `<figure class="flowimg${flow ? " flow" : ""}" data-image="${id}" aria-label="${esc(label)}"><p class="fi-t">${esc(title)}</p><ol>${steps.map((s, i) => { const hot = highlight && i === n - 1; return `<li${hot ? ' class="hot"' : ""}><svg viewBox="0 0 68 68" width="56" height="56" aria-hidden="true">${ICONS[s.icon](34, 34, hot ? "#22203A" : "#C2412D")}</svg><div><b>${esc(s.title)}</b><span>${esc(s.lines.join(" "))}</span></div></li>`; }).join("")}</ol><figcaption>${esc(foot)}</figcaption></figure>`;
 }
 
-export const FLOW_CSS = ".flowimg{margin:28px auto 0;max-width:1100px}.flowimg svg{display:block;width:100%;height:auto}.flowimg .narrow{display:none;max-width:420px;margin:0 auto}@media (max-width:640px){.flowimg .wide{display:none}.flowimg .narrow{display:block}}";
+export const FLOW_CSS = `.flowimg{margin:28px auto 0;max-width:1100px;padding:24px;border-radius:22px;background:#FFF3E6;color:#22203A;border:1px solid #F3D9C4}.fi-t{margin:0 0 16px;text-align:center;font-size:20px;font-weight:700}
+.flowimg ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}.flowimg li{padding:16px;border-radius:16px;background:#fff;border:1px solid #F3D9C4;text-align:center}.flowimg li.hot{background:#F4A08F}
+.flowimg li svg{display:block;margin:0 auto 8px}.flowimg li b,.flowimg li span{display:block}.flowimg li span{margin-top:4px;font-size:15px}.flowimg figcaption{margin-top:14px;text-align:center;font-size:14px;color:#55536B}
+@media (max-width:640px){.flowimg{padding:16px}.flowimg ol{grid-template-columns:1fr;gap:8px}.flowimg li{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px}.flowimg li svg{width:40px;height:40px;margin:0;flex:none}}`;
 
 /* the five images. The PRICING one is the owner's own image (AlmiVisibility_pricing_flow.svg, 28 Oct 2026), word for word. */
 export const IMG = Object.freeze({

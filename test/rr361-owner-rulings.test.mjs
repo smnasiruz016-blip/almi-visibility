@@ -142,7 +142,7 @@ test("RULING 4: a visitor gets no keyword finder and no keyword data: the free s
   const w = await world(), s = await serve(w);
   try {
     const home = await (await fetch(s.url)).text();
-    assert.ok(!/id="keywords"|<form[^>]*kwform|action="\/keywords|keyword finder|keywords\.csv/i.test(home), "the form or its name"); assert.match(home, /Get my free site score/);
+    assert.ok(!/id="keywords"|<form[^>]*kwform|action="\/keywords|keyword finder|keywords\.csv/i.test(home), "the form or its name"); assert.match(home, /Get My Free Site Score/);
     const post = await fetch(`${s.url}keywords`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent(ROWKEY)}&location=ALL` }); assert.equal(post.status, 303);
     const csv = await fetch(`${s.url}keywords.csv?q=oet&location=ALL`, { redirect: "manual" }); assert.equal(csv.status, 303); assert.ok(!(await csv.text()).includes(ROWKEY));
   } finally { await s.close(); }

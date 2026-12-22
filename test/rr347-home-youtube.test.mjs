@@ -36,7 +36,7 @@ test("RR-347 · the YouTube band right under the hero; its Example is marked; th
   assert.ok(b.includes(YT.heading.replace("&", "&amp;")) && b.includes('<span class="yt-tag">Example</span>') && b.includes(YT.example.before) && b.includes(YT.example.after));
   assert.deepEqual([...b.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]), ["Better titles &amp; hashtags", "Video ideas from real searches", "Advice to grow your channel"]);
   assert.match(b, /<a class="pill big yt" href="#title-check">Check My Title Free →<\/a>/, "RR-350: the free checker above");
-  assert.match(home, /@media \(prefers-reduced-motion:reduce\)\{\.yt-play\{animation:none\}/, "the pulse stops for reduced motion");
+  assert.doesNotMatch(home, /ytpulse|\.yt-play\{[^}]*animation/, "RR-498: no pulse at all (it repainted the page without end)");
   for (const s of [home, ...DAYS.plan.flat()]) assert.ok(!/guarantee/i.test(s), "never guaranteed");
   assert.ok(DAYS.plan.some(([d, t]) => d === "Day 30" && /^Up to thirty/.test(t)) && DAYS.plan.some(([d, t]) => d === "Day 7" && /^Up to seven/.test(t)), "a day with no sourced answer has no article — 'up to'");
 });

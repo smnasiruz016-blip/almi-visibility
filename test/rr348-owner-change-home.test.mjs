@@ -11,20 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, SITE_MEDIA } from "../site/app.mjs";
 import * as P from "../site/pages.mjs";
-import { SOCIAL, NEW_BAND, APP_SHOT, BRAND_ICONS } from "../site/home-sales.mjs";
+import { SOCIAL, HOME_CSS, APP_SHOT, BRAND_ICONS } from "../site/home-sales.mjs";
 
 const home = P.liteHome({ sales: true, scoreOn: true, ticket: "t", title: { on: true, ticket: "tt" }, download: "/download/AlmiVisibility-Setup.exe" });
 
-test("RR-348 owner change · the NEW band: the owner's words, the two icons (or their names), a link to the checker's TikTok tab — right after the hero", () => {
-  const nb = home.indexOf("data-new-band"), hero = home.indexOf('<section class="hero shero"');
-  assert.ok(hero < nb && nb < home.indexOf("data-ai-map") && nb < home.indexOf("data-youtube"));
-  const band = home.slice(nb, home.indexOf("</section>", nb));
-  assert.ok(band.includes("Now you can do SEO for TikTok and Instagram too.") && band.includes("Captions, hooks and hashtags checked and rewritten — free checker below.") && /<b class="nb-tag">NEW<\/b>/.test(band));
-  assert.match(band, /href="\/\?tab=tiktok#title-check"/);
-  for (const n of ["TikTok", "Instagram"]) assert.ok(BRAND_ICONS[n] ? band.includes(`/img/brands/${BRAND_ICONS[n].file}`) : band.includes(`<span class="bi-text">${n}</span>`), n);
-  assert.equal(NEW_BAND.href, SOCIAL.checkHref);
+test("RR-498 (owner, 22 Dec 2026: a clearer, lighter home) · the NEW band is gone: its line is the TikTok + Instagram section's own heading, said once; its second line and its link stay there", () => {
+  assert.ok(!home.includes("data-new-band"));
+  assert.equal(home.split("Now you can do SEO for TikTok and Instagram too.").length, 2, "once");
+  assert.ok(home.includes("Captions, hooks and hashtags checked and rewritten") && home.includes('href="/?tab=tiktok#title-check"'));
 });
-
 test("RR-348 ADD · the TikTok + Instagram band right after the YouTube band: heading, sub-line, the owner's Example, three mini screens, two buttons, the honest line", () => {
   const yt = home.indexOf("data-youtube"), so = home.indexOf("data-social"), days = home.indexOf("data-day-plan");
   assert.ok(yt < so && so < days, "after the YouTube band, before the day plan");
@@ -35,7 +30,7 @@ test("RR-348 ADD · the TikTok + Instagram band right after the YouTube band: he
   assert.equal((b.match(/<i class="so-tag">Example<\/i>/g) ?? []).length, 3, "every mini screen says Example");
   assert.match(b, /<a class="pill big so-check" href="\/\?tab=tiktok#title-check">Check my caption free →<\/a><a class="pill big so-grow" href="\/pricing" data-buy>Grow my TikTok &amp; Instagram →<\/a>/);
   assert.ok(b.includes("The free checker works now — and TikTok &amp; Instagram are in the app since version 1.15.4: ideas, hooks, captions and hashtag sets, each with Copy."));
-  assert.ok(home.split("\n").some((l) => l.startsWith("@media (max-width:820px){.shero") && l.includes(".so-screen{min-height:0;max-height:140px}")), "a mini screen is at most 140px high on a phone");
+  assert.ok(HOME_CSS.split("\n").some((l) => l.startsWith("@media (max-width:820px){.shero") && l.includes(".so-screen{min-height:0;max-height:140px}")), "a mini screen is at most 140px high on a phone");
   assert.doesNotMatch(b, /guarantee/i);
 });
 
@@ -62,10 +57,11 @@ test("RR-348 owner change · on the site: /?tab=tiktok opens the TikTok tab; the
   const app = createApp({ mode: "sales", env: {}, dataDir: dir, fetchImpl: async () => new Response("", { status: 404 }) });
   const srv = createServer(app); await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const base = `http://127.0.0.1:${srv.address().port}`;
   try {
-    assert.ok(Object.keys(SITE_MEDIA).includes(APP_SHOT.src));
+    assert.ok(Object.keys(SITE_MEDIA).includes(APP_SHOT.jpg));
     const pic = await fetch(base + APP_SHOT.src);
-    assert.deepEqual([pic.status, pic.headers.get("content-type")], [200, "image/jpeg"]);
+    assert.deepEqual([pic.status, pic.headers.get("content-type")], [200, "image/webp"]); // RR-498
     assert.ok((await pic.arrayBuffer()).byteLength > 20000, "the real screenshot");
+    assert.equal((await fetch(base + APP_SHOT.jpg)).headers.get("content-type"), "image/jpeg", "the old address still answers (link previews)");
     for (const p of ["/img/../app.mjs", "/img/app.mjs", "/img/brands/../../app.mjs"]) assert.notEqual((await fetch(base + p)).headers.get("content-type"), "image/jpeg", p);
     const t = await (await fetch(base + "/?tab=tiktok")).text();
     assert.ok(t.includes(APP_SHOT.src) && t.includes("data-download-hero"));

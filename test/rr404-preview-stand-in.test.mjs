@@ -71,7 +71,7 @@ test("🔴 owner-bundle takes a file app.mjs READS beside it (join(HERE, ...)): 
   const read = (f) => { try { return readFileSync(new URL(`../${f}`, import.meta.url)).toString("utf8"); } catch { return null; } };
   const c = importClosure(["site/app.mjs"], read);
   assert.ok(c.has("site/img/almi-latest.webp"), "the family logo the server sends at /brand/almi-latest.webp");
-  assert.ok(c.has("desktop/brand/almiworld-logo.png") && c.has("installer/almiworld.ico"));
+  assert.ok(c.has("site/img/almiworld-logo.png") /* RR-498 */ && c.has("installer/almiworld.ico"));
   const fake = importClosure(["a/m.mjs"], (f) => ({ "a/m.mjs": 'const x = readFileSync(join(HERE, "img", "y.webp")); const z = join(HERE, `t${n}`);', "a/img/y.webp": "bin" })[f] ?? null);
   assert.deepEqual([...fake].sort(), ["a/img/y.webp", "a/m.mjs"]);
 });

@@ -136,7 +136,7 @@ export function youtubeBand(buyHref, tool = {}) {
 <div class="yt-head"><span class="yt-play" aria-hidden="true"><i></i></span><div><p class="yt-eyebrow">${esc(YT.eyebrow)}</p><h2>${esc(YT.heading)}</h2><p class="yt-sub">${esc(YT.sub)}</p></div></div>
 ${titleTool({ ...tool, buyHref })}
 <div class="yt-ba" data-example><span class="yt-tag">Example</span><p><small>Before</small><s>${esc(YT.example.before)}</s></p><p class="yt-arrow" aria-hidden="true">→</p><p><small>After</small><b>${esc(YT.example.after)}</b></p></div>
-<ul class="yt-cards">${YT.cards.map((c) => `<li><div class="so-screen yt-screen" aria-label="Example: ${esc(c.title)}"><i class="so-tag">Example</i>${c.screen.map(([k, v]) => `${k ? `<small>${esc(k)}</small>` : ""}<span>${esc(v)}</span>`).join("")}</div><h3>${esc(c.title)}</h3><p>${esc(c.line)}</p></li>`).join("")}</ul>
+<details class="more"><summary>See what you get for each video</summary><ul class="yt-cards">${YT.cards.map((c) => `<li><div class="so-screen yt-screen" aria-label="Example: ${esc(c.title)}"><i class="so-tag">Example</i>${c.screen.map(([k, v]) => `${k ? `<small>${esc(k)}</small>` : ""}<span>${esc(v)}</span>`).join("")}</div><h3>${esc(c.title)}</h3><p>${esc(c.line)}</p></li>`).join("")}</ul></details>
 <p class="yt-cta"><a class="pill big yt" href="${YT.ctaHref}">${esc(YT.cta)}</a></p>
 <p class="yt-fine">${esc(YT.fine)}</p></div></section>`; // RR-348 ADD: the honest TikTok/Instagram line now sits in their own band (SOCIAL.honest)
 }
@@ -144,21 +144,15 @@ ${titleTool({ ...tool, buyHref })}
 /* ── RR-348 OWNER CHANGE (29 Oct 2026) · the hero: the words on the left; on the right a REAL screenshot of the app's main screen ("Your
  * products" + "What would you like to do now?", made with demo data: a test key pair, a demo company, no real key or person) with the
  * Download button directly under it. On a phone the picture and the button come right after the heading. ── */
-export const APP_SHOT = Object.freeze({ src: "/img/app-home.jpg", width: 1600, height: 1216, alt: "The AlmiVisibility app on Windows: “Your products” with a website, a YouTube channel and a shop, and “What would you like to do now?” (demo data)" });
+/* RR-498: the same screenshot as WebP in four widths (13 to 55 KB; the 1600px JPEG was 155 KB on every phone); the JPEG stays at its address, for link previews */
+export const APP_SHOT = Object.freeze({ src: "/img/app-home-720.webp", jpg: "/img/app-home.jpg", widths: Object.freeze([480, 720, 960, 1280]), sizes: "(max-width:820px) calc(100vw - 34px), 590px", width: 1600, height: 1216, alt: "The AlmiVisibility app on Windows: “Your products” with a website, a YouTube channel and a shop, and “What would you like to do now?” (demo data)" });
 export function salesHero({ headline, sub, data, buyHref, buyLabel, installer = null }) {
   return `<section class="hero shero"><div class="wrap sh-grid">
 <div class="sh-text"><p class="eyebrow">AlmiVisibility · by AlmiWorld</p><h1>${esc(headline)}</h1><p class="lead">${esc(sub)}</p></div>
-<div class="sh-media" data-app-shot><figure class="sh-shot"><img src="${APP_SHOT.src}" width="${APP_SHOT.width}" height="${APP_SHOT.height}" alt="${esc(APP_SHOT.alt)}" fetchpriority="high"></figure>${downloadHero(installer)}</div>
+<div class="sh-media" data-app-shot><figure class="sh-shot"><img src="${APP_SHOT.src}" srcset="${APP_SHOT.widths.map((w) => `/img/app-home-${w}.webp ${w}w`).join(", ")}" sizes="${APP_SHOT.sizes}" width="${APP_SHOT.width}" height="${APP_SHOT.height}" alt="${esc(APP_SHOT.alt)}" fetchpriority="high"></figure>${downloadHero(installer)}</div>
 <div class="sh-act"><div class="cta"><a class="pill big" href="#score">${esc(HERO.score)}</a><a class="pill big alt" href="${esc(buyHref)}" data-buy>${esc(HERO.buy)}</a></div>
 <p class="sh-ticks" data-ticks>${HERO.ticks.map((t) => `<span>✓ ${esc(t)}</span>`).join("")}</p>
 </div></div></section>`; // RR-347 FIX v2 point 5: the no-promise line is a footnote at the end of the page
-}
-
-/* ── RR-348 OWNER CHANGE point 3 · the NEW band, high on the page: the two icons, the owner's line, a link to the checker's TikTok tab ── */
-export const NEW_BAND = Object.freeze({ tag: "NEW", line: "Now you can do SEO for TikTok and Instagram too.", sub: "Captions, hooks and hashtags checked and rewritten — free checker below.", href: "/?tab=tiktok#title-check", go: "Try it free →" });
-export function newBand() {
-  return `<section class="newband" data-new-band><div class="wrap nb-row"><span class="nb-icons" aria-hidden="true">${brandIcon("TikTok", 40)}${brandIcon("Instagram", 40)}</span>
-<p class="nb-text"><b class="nb-tag">${esc(NEW_BAND.tag)}</b> <strong>${esc(NEW_BAND.line)}</strong><span>${esc(NEW_BAND.sub)}</span></p><a class="pill nb-go" href="${NEW_BAND.href}">${esc(NEW_BAND.go)}</a></div></section>`;
 }
 
 /* ── RR-348 ADD · the TikTok + Instagram section, built like the YouTube one, right after it ── */
@@ -166,6 +160,7 @@ export const SOCIAL = Object.freeze({
   eyebrow: "TikTok · Instagram",
   heading: "Now you can do SEO for TikTok and Instagram too.",
   sub: "Hooks that stop the scroll. Captions with the words people search. Hashtags that fit your video.",
+  check2: "Captions, hooks and hashtags checked and rewritten — the free checker is above.", // RR-498: from the NEW band, which repeated this heading
   example: Object.freeze({ before: "cooking today #fyp #viral #foryou", after: "3-ingredient chicken karahi in 15 minutes 🔥 Save this for dinner tonight! #karahi #easyrecipes #pakistanifood" }),
   /* the three mini screens: what the checker and the app give, each marked Example */
   cards: Object.freeze([
@@ -180,9 +175,9 @@ export const SOCIAL = Object.freeze({
 export function socialBand(buyHref = "/pricing") {
   const screen = (rows) => rows.map(([k, v]) => `${k ? `<small>${esc(k)}</small>` : ""}<span>${esc(v)}</span>`).join("");
   return `<section class="soband" data-social><div class="wrap">
-<div class="so-head"><span class="so-icons" aria-hidden="true">${brandIcon("TikTok", 56)}${brandIcon("Instagram", 56)}</span><div><p class="so-eyebrow">${esc(SOCIAL.eyebrow)}</p><h2>${esc(SOCIAL.heading)}</h2><p class="so-sub">${esc(SOCIAL.sub)}</p></div></div>
+<div class="so-head"><span class="so-icons" aria-hidden="true">${brandIcon("TikTok", 56)}${brandIcon("Instagram", 56)}</span><div><p class="so-eyebrow">${esc(SOCIAL.eyebrow)}</p><h2>${esc(SOCIAL.heading)}</h2><p class="so-sub">${esc(SOCIAL.sub)} ${esc(SOCIAL.check2)}</p></div></div>
 <div class="yt-ba so-ba" data-example><span class="yt-tag">Example</span><p><small>Before</small><s>${esc(SOCIAL.example.before)}</s></p><p class="yt-arrow" aria-hidden="true">→</p><p><small>After</small><b>${esc(SOCIAL.example.after)}</b></p></div>
-<ul class="so-cards">${SOCIAL.cards.map((c) => `<li><div class="so-screen" aria-label="Example: ${esc(c.title)}"><i class="so-tag">Example</i>${screen(c.screen)}</div><h3>${esc(c.title)}</h3></li>`).join("")}</ul>
+<details class="more"><summary>See the TikTok and Instagram examples</summary><ul class="so-cards">${SOCIAL.cards.map((c) => `<li><div class="so-screen" aria-label="Example: ${esc(c.title)}"><i class="so-tag">Example</i>${screen(c.screen)}</div><h3>${esc(c.title)}</h3></li>`).join("")}</ul></details>
 <p class="so-cta"><a class="pill big so-check" href="${SOCIAL.checkHref}">${esc(SOCIAL.check)}</a><a class="pill big so-grow" href="${esc(buyHref)}" data-buy>${esc(SOCIAL.grow)}</a></p>
 <p class="yt-fine">${esc(SOCIAL.honest)}</p></div></section>`;
 }
@@ -263,14 +258,7 @@ ${MS_STORE_CSS}
 .sh-shot{margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--peach);box-shadow:0 18px 48px rgba(26,26,46,.18);background:#FFFFFF}
 .sh-shot img{display:block;width:100%;height:auto}
 .sh-media .dl-hero{margin-top:18px} .sh-media .pill.dl{font-size:20px;padding:16px 30px}
-.newband{background:linear-gradient(90deg,#0B0B0F,#1B1030);color:#FFFFFF;padding:18px 0}
-.nb-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap} .nb-icons{display:inline-flex;gap:10px} .nb-icons .bi,.so-icons .bi{border-radius:10px;background:#FFFFFF;padding:4px}
-.nb-text{margin:0;flex:1 1 320px;font-size:19px;line-height:1.35} .nb-text strong{color:#FFFFFF} .nb-text span{display:block;font-size:15px;color:#D9D9E3}
-.nb-tag{display:inline-block;margin-right:6px;padding:2px 10px;border-radius:999px;background:#FE2C55;color:#1A1A2E;font-size:13px;letter-spacing:.08em}
-.newband .pill.nb-go{background:#25F4EE;color:#0B0B0F;font-weight:700}
 .soband{position:relative;overflow:hidden;background:#0B0B0F;color:#E4E4EC;padding:72px 0}
-.soband::before{content:"";position:absolute;right:-120px;top:-140px;width:440px;height:440px;border-radius:50%;background:radial-gradient(circle,rgba(37,244,238,.18),transparent 70%);pointer-events:none}
-.soband::after{content:"";position:absolute;left:-140px;bottom:-160px;width:480px;height:480px;border-radius:50%;background:radial-gradient(circle,rgba(221,42,123,.26),rgba(129,52,175,.12) 45%,transparent 72%);pointer-events:none}
 .soband .wrap{position:relative;z-index:1} .so-head{display:flex;gap:24px;align-items:center} .so-icons{flex:none;display:inline-flex;gap:12px}
 .so-eyebrow{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:linear-gradient(90deg,#25F4EE,#FE2C55,#F58529,#DD2A7B,#8134AF);-webkit-background-clip:text;background-clip:text;color:transparent}
 .soband h2{color:#FFFFFF;text-align:left;font-size:clamp(28px,4vw,44px);line-height:1.12;font-weight:700} .so-sub{margin:12px 0 0;font-size:18px;color:#E4E4EC}
@@ -283,18 +271,15 @@ ${MS_STORE_CSS}
 .so-cards h3{margin:12px 0 0;color:#FFFFFF;font-size:18px}
 .so-cta{margin:32px 0 0;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
 .soband .pill.so-check{background:linear-gradient(90deg,#FE2C55,#DD2A7B);color:#FFFFFF} .soband .pill.so-grow{background:transparent;border:2px solid #25F4EE;color:#FFFFFF}
-.shome .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.shome .sgrid{margin-top:32px;display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .ai-hub{grid-column:1 / -1;display:flex;align-items:center;justify-content:center;padding:8px 0}
 .ai-hub span{display:inline-block;padding:10px 22px;border-radius:999px;background:linear-gradient(135deg,var(--sunrise),var(--coral));color:var(--ink);font-weight:700;box-shadow:0 6px 18px rgba(244,163,64,.35)}
 .ai-tm{margin-top:8px}
 .ytband{position:relative;overflow:hidden;background:#0B0B0F;color:#E4E4EC;padding:72px 0}
-.ytband::before{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(244,163,64,.22),transparent 70%);pointer-events:none}
-.ytband::after{content:"";position:absolute;left:-140px;bottom:-160px;width:460px;height:460px;border-radius:50%;background:radial-gradient(circle,rgba(224,36,36,.22),transparent 70%);pointer-events:none}
 .ytband .wrap{position:relative;z-index:1}
 .yt-head{display:flex;gap:28px;align-items:center}
-.yt-play{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;width:96px;height:96px;border-radius:50%;background:#E02424;box-shadow:0 0 0 0 rgba(224,36,36,.55);animation:ytpulse 2.4s ease-out infinite}
+.yt-play{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;width:96px;height:96px;border-radius:50%;background:#E02424;}
 .yt-play i{display:block;width:0;height:0;margin-left:7px;border-style:solid;border-width:18px 0 18px 30px;border-color:transparent transparent transparent #FFFFFF}
-@keyframes ytpulse{0%{box-shadow:0 0 0 0 rgba(224,36,36,.5)}70%{box-shadow:0 0 0 22px rgba(224,36,36,0)}100%{box-shadow:0 0 0 0 rgba(224,36,36,0)}}
 .yt-eyebrow{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#F4A340}
 .ytband h2{color:#FFFFFF;text-align:left;font-size:clamp(28px,4vw,44px);line-height:1.12;font-weight:700} .yt-sub{margin:12px 0 0;font-size:18px;color:#E4E4EC}
 .yt-ba{position:relative;display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;margin:36px 0 0;padding:24px;border-radius:18px;background:#15151C;border:1px solid #2A2A33}
@@ -302,8 +287,7 @@ ${MS_STORE_CSS}
 .yt-ba s{color:#D0D0DA;font-size:17px} .yt-ba b{color:#FFFFFF;font-size:19px} .yt-arrow{font-size:28px;color:#F4A340}
 .yt-tag{position:absolute;top:-11px;left:20px;padding:2px 10px;border-radius:999px;background:#F4A340;color:#1A1A2E;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .yt-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:28px 0 0;padding:0;list-style:none}
-.yt-cards li{background:#15151C;border:1px solid #2A2A33;border-radius:18px;padding:16px 16px 20px;transition:box-shadow .2s,border-color .2s,transform .2s}
-.yt-cards li:hover{border-color:#E02424;box-shadow:0 0 22px rgba(224,36,36,.28);transform:translateY(-2px)}
+.yt-cards li{background:#15151C;border:1px solid #2A2A33;border-radius:18px;padding:16px 16px 20px}
 .yt-screen{margin-bottom:14px;box-shadow:inset 0 0 0 1px rgba(224,36,36,.25)} .yt-screen small{color:#FF8A8A} .yt-screen .so-tag{color:#F4A340}
 .yt-cards h3{color:#FFFFFF;font-size:19px;margin:0} .yt-cards p{margin:8px 0 0;font-size:16px;color:#E4E4EC}
 .yt-cta{margin:32px 0 0;text-align:center} .ytband .pill.yt{background:#E02424;color:#FFFFFF} .ytband .pill.yt:hover{background:#C81E1E}
@@ -339,8 +323,7 @@ ${MS_STORE_CSS}
 .footnote{margin:20px 0 28px;font-size:13px;text-align:center} .faq details{border-top:1px solid var(--peach);padding:12px 0} .faq summary{cursor:pointer;font-weight:600;color:var(--ink)} .faq details p{margin:8px 0 0}
 @media (max-width:820px){.tt-top{grid-template-columns:1fr} .tt{padding:18px} .yt-head{flex-direction:column;align-items:flex-start;gap:18px} .yt-cards,.days{grid-template-columns:1fr} .yt-ba{grid-template-columns:1fr} .yt-arrow{transform:rotate(90deg);justify-self:start} .ytband{padding:56px 0}}
 @media (max-width:820px){.shero .sh-grid{grid-template-columns:1fr;grid-template-areas:"text" "media" "act";row-gap:22px} .shome .sgrid{grid-template-columns:1fr;gap:32px} .so-head{flex-direction:column;align-items:flex-start;gap:16px} .so-cards{grid-template-columns:1fr} .so-screen{min-height:0;max-height:140px} .soband{padding:56px 0} .sh-media .pill.dl{width:100%;justify-content:center}}
-@media (max-width:480px){.yt-play{width:72px;height:72px} .yt-play i{border-width:14px 0 14px 23px;margin-left:5px} .ai-logo{width:46px;height:46px} .ai-logo .bi{width:32px;height:32px} .nb-text{font-size:17px} .ai-node b{font-size:13px} .ai-node small{font-size:11px} .yt-ba b{font-size:17px} .yt-cards li:hover{box-shadow:0 0 12px rgba(224,36,36,.2)}}
-@media (prefers-reduced-motion:reduce){.yt-play{animation:none} .yt-cards li{transition:none} .yt-cards li:hover{transform:none}}
+@media (max-width:480px){.yt-play{width:72px;height:72px} .yt-play i{border-width:14px 0 14px 23px;margin-left:5px} .ai-logo{width:46px;height:46px} .ai-logo .bi{width:32px;height:32px} .ai-node b{font-size:13px} .ai-node small{font-size:11px} .yt-ba b{font-size:17px}}
 @media (prefers-color-scheme:dark){.pill.dl{background:#FFFFFF;color:#1A1A2E;border-color:#FFFFFF} .pill.dl:hover{background:#FFE8D6} .ai-node b,.ai-node small{background:#14110D} .ai-hub span{color:#1A1A2E} .days li{background:var(--white)}}
 /* RR-350 · the owner's fixes (30 Oct 2026): Download and its two lines centred under the app picture; the YouTube and the TikTok/Instagram
  * bands about a third smaller (headings ~40px, ~28px on a phone; less padding; tighter cards); the hero's ticks; the last band */
@@ -354,4 +337,11 @@ ${MS_STORE_CSS}
 .tt{margin-top:22px;padding:18px 20px} .yt-cta,.so-cta{margin-top:20px} .yt-fine{margin-top:10px}
 .finalcta{background:linear-gradient(135deg,#1A1A2E,#3A1C4A);padding:48px 0;text-align:center} .finalcta h2{color:#FFFFFF;font-size:clamp(24px,3.2vw,36px)} .finalcta .pill{margin-top:16px;background:var(--sunrise);color:#1A1A2E}
 @media (max-width:820px){.ytband,.soband{padding:32px 0} .ytband h2,.soband h2{font-size:28px} .yt-play{width:52px;height:52px} .yt-play i{border-width:10px 0 10px 16px;margin-left:4px} .finalcta{padding:36px 0}}
+/* RR-498 · the lighter home: the two video sections read as one dark area, examples folded; a section below the screen is laid out only when it comes near */
+.soband{padding-top:0} .soband .wrap{border-top:1px solid #2A2A33;padding-top:36px}
+.more{margin-top:18px} .more summary{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid #3A3A46;color:#FFFFFF;font-weight:700;cursor:pointer}
+.shome,.ytband,.soband,.dayplan,.steps3,.appband,.plansband,.faq,.langs,.finalcta{content-visibility:auto;contain-intrinsic-size:auto 700px}
+.score-more{max-width:440px;margin:16px auto 0} .score-more summary{cursor:pointer;font-weight:600;color:var(--ink);padding:10px 0} .score-more .flowimg{margin-top:8px} .score-more .flowimg ol{grid-template-columns:1fr;gap:8px} .score-more .flowimg li{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px} .score-more .flowimg li svg{width:36px;height:36px;margin:0;flex:none}
+.so-icons .bi{border-radius:10px;background:#FFFFFF;padding:4px} .sh-media .dl-alt{text-align:center} .shero .sh-grid{grid-template-rows:auto 1fr}
+@media (max-width:820px){.soband{padding-top:0} .shero{padding-top:28px} .shero .sh-grid{grid-template-rows:none} .days{gap:8px} .days li{padding:12px 14px}}
 </style>`;

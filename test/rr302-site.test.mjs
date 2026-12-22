@@ -57,7 +57,7 @@ test("LIKE THE FAMILY · the family strip (all 23 products, the package's order)
     assert.match(html, /<div class="awb" data-almiworld-bar=""><div class="awb-in"><a class="awb-logo" href="https:\/\/almiworld\.com\/"[^>]*><img [^>]*><\/a><a class="awb-home" href="https:\/\/almiworld\.com\/">Home<\/a><nav class="awb-nav" aria-label="AlmiWorld family"><details class="awb-drop"><summary>Exams<\/summary>/, `${k}: AlmiWorld bar with Home`);
     assert.doesNotMatch(html, /ebooks|almiworld\.com\/blog-2\//i, `${k}: an eBooks or old WordPress link`);
     assert.match(html, /<nav class="product" aria-label="AlmiVisibility"><a href="\/"[^>]*>Home<\/a><a href="\/free-test"[^>]*>Free test<\/a><a href="\/features"[^>]*>Features<\/a><a href="\/pricing"[^>]*>Pricing<\/a><a href="\/download"[^>]*>Download<\/a>/, `${k}: own links`);
-    assert.match(html, /<img src="\/brand\/almiworld-logo\.png" alt="AlmiWorld — live beautifully"/);
+    assert.match(html, /<img src="\/brand\/almiworld-logo-80\.webp" alt="AlmiWorld — live beautifully"/); // RR-498: 3 KB in place of 44
     assert.match(html, /<footer class="site-footer">.*<p>Exams<\/p>.*<p>Languages<\/p>.*<p>Career &amp; Study<\/p>.*<p>AlmiVisibility<\/p>.*<p>AlmiWorld<\/p>.*AlmiVisibility Privacy Policy.*AlmiVisibility Terms of Service/s);
     assert.doesNotMatch(html, /coming soon/i, `${k} says coming soon`);
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1, `${k}: one h1`);

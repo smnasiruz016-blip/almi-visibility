@@ -117,6 +117,13 @@ const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "stri
 const PRIVATE = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" };
 const httpsUrl = (v) => typeof v === "string" && /^https:\/\//.test(v);
 /* RR-348 owner change: the sales home's pictures — the app's own main screen (demo data) and the brands' official icons (BRAND_ICONS) */
+/* RR-498: read at literal paths, so site/owner-bundle.mjs and tools/bundle-site.mjs carry them; the names hold their size, so a browser keeps them for a year */
+const LIGHT = Object.freeze({
+  "/img/app-home-480.webp": readFileSync(join(HERE, "img", "app-home-480.webp")), "/img/app-home-720.webp": readFileSync(join(HERE, "img", "app-home-720.webp")),
+  "/img/app-home-960.webp": readFileSync(join(HERE, "img", "app-home-960.webp")), "/img/app-home-1280.webp": readFileSync(join(HERE, "img", "app-home-1280.webp")),
+  "/brand/almiworld-logo-80.webp": readFileSync(join(HERE, "img", "almiworld-logo-80.webp")), "/brand/icon-48.png": readFileSync(join(HERE, "img", "icon-48.png")),
+});
+const LIGHT_CACHE = Object.freeze({ "cache-control": "public, max-age=31536000, immutable" });
 export const SITE_MEDIA = Object.freeze({ "/img/app-home.jpg": { file: "img/app-home.jpg", type: "image/jpeg" },
   ...Object.fromEntries(Object.values(BRAND_ICONS).map((b) => [`/img/brands/${b.file}`, { file: `img/brands/${b.file}`, type: b.file.endsWith(".svg") ? "image/svg+xml" : "image/png" }])) });
 
@@ -144,7 +151,7 @@ function fullApp({ env, storeEnv = env, dataDir, setupFile, now, fetchImpl, free
   const store = siteStore({ env: storeEnv, localDir: dataDir });
   const limiter = dailyLimiter({ store });
   const admin = adminSessions({ env, store });
-  const LOGO = readFileSync(join(HERE, "..", "desktop", "brand", "almiworld-logo.png"));
+  const LOGO = readFileSync(join(HERE, "img", "almiworld-logo.png")) /* RR-498: the same picture, 6 KB in place of 44 */;
   const ICON = readFileSync(join(HERE, "..", "installer", "almiworld.ico"));
   const localSetup = () => Boolean(setupFile && existsSync(setupFile));
   const setupAvailable = () => localSetup() || httpsUrl(env[SITE_KEY_NAMES.setupUrl]);
@@ -192,6 +199,7 @@ function fullApp({ env, storeEnv = env, dataDir, setupFile, now, fetchImpl, free
       if (req.method === "POST" && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(403, "Forbidden", "text/plain");
       if (req.method === "GET" && PAGES[u.pathname]) { const html = PAGES[u.pathname](u); return html === null ? send(404, P.notFound(u.pathname)) : send(200, html); } // RR-325: a legal page with a [FILL] is not published
       if (req.method === "GET" && u.pathname === "/brand/almiworld-logo.png") return send(200, LOGO, "image/png", { "cache-control": "public, max-age=86400" });
+      if (req.method === "GET" && Object.hasOwn(LIGHT, u.pathname)) return send(200, LIGHT[u.pathname], u.pathname.endsWith(".png") ? "image/png" : "image/webp", LIGHT_CACHE); // RR-498
       if (req.method === "GET" && u.pathname === FAMILY_LOGO_PATH) return send(200, readFileSync(join(HERE, "img", "almi-latest.webp")), "image/webp", { "cache-control": "public, max-age=86400" }); // RR-400
       if (req.method === "GET" && u.pathname === MS_BADGE.src) return send(200, readFileSync(join(HERE, "img", "ms-store-badge-en-us-dark.svg")), "image/svg+xml", { "cache-control": "public, max-age=86400" }); // RR-409: Microsoft's own badge, unchanged
       if (req.method === "GET" && u.pathname === "/favicon.ico") return send(200, ICON, "image/x-icon", { "cache-control": "public, max-age=86400" });
@@ -395,7 +403,7 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
     const taskObj = Object.fromEntries(tasks.entries()), summary = await summaryOf({ all, first15 });
     return P.ownerCountries({ coverage, facts, country: sel, history, last, datesLast, templates, aiOn: aiConfigured(env), caps: capsOf(env), spend: await cf.spend(d), order, search, product, products: FACT_PRODUCTS.map((p) => ({ key: p, name: productName(p) })), template, parts: template.parts.map((k) => ({ key: k, name: PART_INFO[k]?.name ?? k })), professions: CF_PROFESSIONS, qstats, asked, first15, tasks: taskObj, today: d, dated: Boolean(DATE_TESTS[product] || NO_DATES[product]), summary, ...o, country: sel, product });
   };
-  const LOGO = readFileSync(join(HERE, "..", "desktop", "brand", "almiworld-logo.png")), ICON = readFileSync(join(HERE, "..", "installer", "almiworld.ico"));
+  const LOGO = readFileSync(join(HERE, "img", "almiworld-logo.png")) /* RR-498: the same picture, 6 KB in place of 44 */, ICON = readFileSync(join(HERE, "..", "installer", "almiworld.ico"));
   const preview = legalPreview(env), dns = resolve ? { resolve } : {};
   const who = (req) => String(req.headers["x-real-ip"] ?? "").trim() || String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket?.remoteAddress || "unknown";
   const owner = (req) => isOwner(req, env, now());
@@ -461,6 +469,7 @@ function createLiteApp({ env, now, fetchImpl, freeTest, kvFetch, resolve, adsFet
       if (req.method === "GET" && sales && SITE_MEDIA[u.pathname]) return send(200, readFileSync(join(HERE, SITE_MEDIA[u.pathname].file)), SITE_MEDIA[u.pathname].type, { "cache-control": "public, max-age=86400" });
       if (req.method === "GET" && (u.pathname === "/privacy" || u.pathname === "/terms")) { const html = u.pathname === "/privacy" ? P.privacy({ preview, lite: true }) : P.terms({ preview, lite: true }); return html === null ? send(404, P.notFound(u.pathname, { lite: true })) : send(200, html); }
       if (req.method === "GET" && u.pathname === "/brand/almiworld-logo.png") return send(200, LOGO, "image/png", { "cache-control": "public, max-age=86400" });
+      if (req.method === "GET" && Object.hasOwn(LIGHT, u.pathname)) return send(200, LIGHT[u.pathname], u.pathname.endsWith(".png") ? "image/png" : "image/webp", LIGHT_CACHE); // RR-498
       if (req.method === "GET" && u.pathname === FAMILY_LOGO_PATH) return send(200, readFileSync(join(HERE, "img", "almi-latest.webp")), "image/webp", { "cache-control": "public, max-age=86400" }); // RR-400
       if (req.method === "GET" && sales && P.HELP[u.pathname]) return send(200, P.helpPage(u.pathname)); // RR-353: the help guides
       if (req.method === "GET" && u.pathname === MS_BADGE.src) return send(200, readFileSync(join(HERE, "img", "ms-store-badge-en-us-dark.svg")), "image/svg+xml", { "cache-control": "public, max-age=86400" }); // RR-409: Microsoft's own badge, unchanged

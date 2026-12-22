@@ -49,7 +49,7 @@ test("RR-348 · the home: the owner's line, TikTok and Instagram in the strip, t
   assert.ok(home.includes("Free title &amp; caption checker"));
   assert.doesNotMatch(home, /guarantee/i);
   /* the button sits in the hero, right after its two buttons and before the strip — above the score card's end, so at the top */
-  const shot = home.indexOf("data-app-shot"), img = home.indexOf("src=\"/img/app-home.jpg\""), dl = home.indexOf("data-download-hero"), nb = home.indexOf("data-new-band");
+  const shot = home.indexOf("data-app-shot"), img = home.indexOf("src=\"/img/app-home-720.webp\"") /* RR-498 */, dl = home.indexOf("data-download-hero"), nb = home.indexOf("data-ai-map");
   assert.ok(home.indexOf("<section class=\"hero shero\"") < shot && shot < img && img < dl && dl < home.indexOf("class=\"sh-act\"") && dl < nb, "the app picture in the hero, the Download button directly under it");
   /* RR-409 (restated): under the picture, Microsoft's Store badge first, then the installer as the second choice */
   assert.match(home, /<div class="dl-hero" data-download-hero><a class="ms-badge" href="https:\/\/apps\.microsoft\.com\/detail\/9N1HKDNVTC7D" rel="noopener" data-store-badge>[\s\S]*?<p class="dl-alt" data-installer><a href="\/download\/AlmiVisibility-Setup\.exe" download>Or download the installer \(\.exe\)<\/a>/);

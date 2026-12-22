@@ -9,6 +9,7 @@ import { outApi, postProblem, xLength, smsProblem, emailProblem, rawEmail, es256
 import { outJob, queueAdd, dueOf } from "../desktop/out-job.mjs";
 import { keyStore, memoryBackend } from "../desktop/secrets.mjs";
 import { subjectWordsOf, aboutUs } from "../desktop/links-more.mjs";
+import { otherLanguage, storeIdeas } from "../desktop/aso.mjs";
 import { networksStandIn, TOKEN } from "./support/networks-stand-in.mjs";
 
 const signedIn = (keys, ...ps) => { for (const p of ps) keys.set(tokenName(p), JSON.stringify({ a: TOKEN, r: "stand-in-refresh", u: null })); };
@@ -163,3 +164,13 @@ test("BL-06 · same-name pages are left out: a word of the business's own subjec
 });
 
 test("limits table · the figures the screens and the stand-in use are the networks' own", () => { assert.deepEqual([LIMITS.x.text, LIMITS.instagram.text, LIMITS.pinterest.title, LIMITS.pinterest.text, LIMITS.gbp.text, LIMITS.sms.text], [280, 2200, 100, 800, 1500, 1600]); assert.equal(es256Jwt.length, 1); });
+
+test("INT-05 · Google Analytics read with the client's own sign-in gives the same landing-page rows as its export file, with the share from AI assistants", async () => {
+  const { s, keys, o } = await rig(); signedIn(keys, "google"); const store = {}, job = outJob({ d: { out: o }, load: (id, k) => store[`${id}/${k}`] ?? {}, keep: (id, k, v) => { store[`${id}/${k}`] = v; }, today: () => "2026-12-22", now: () => Date.now() });
+  try { const r = await job.parts.site.press.ga4("p", { property: "312345678" }); assert.equal(r.ok, true); const l = store["p/site"].landing; assert.equal(l.total, 120); assert.equal(l.ai, 7); assert.match(l.via, /Google Analytics API, 2026-11-24 to 2026-12-22/); assert.deepEqual(s.calls[0].body.dimensions.map((d) => d.name), ["landingPagePlusQueryString", "sessionSource"]); assert.match((await o.ga4Csv({ property: "G-ABC" })).why, /property id/); } finally { await s.close(); }
+});
+
+test("ASO-01 · a US English store list keeps English words only (live, 21 Dec: many words in other languages)", () => {
+  const lists = [{ app: { title: "A" }, items: ["oet practice", "oet prüfung", "oet para enfermeras", "oet exam app"].map((keyword, i) => ({ keyword_data: { keyword, keyword_info: { search_volume: 100 - i } }, ranked_serp_element: { serp_item: { rank_absolute: 3 } } })) }];
+  assert.deepEqual(storeIdeas(lists, "oet").map((r) => r.text), ["oet practice", "oet exam app"]); assert.equal(otherLanguage("oet für pflege", "oet"), true); assert.equal(otherLanguage("oet für pflege", "oet prüfung"), false, "a German seed keeps German words");
+});

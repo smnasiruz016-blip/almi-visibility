@@ -28,12 +28,12 @@ export const PROVIDERS = Object.freeze({
   x: Object.freeze({ name: "X", auth: "https://x.com/i/oauth2/authorize", token: "https://api.x.com/2/oauth2/token", scopes: ["tweet.read", "tweet.write", "users.read", "offline.access"], pkce: true, basic: true, sep: " " }),
   meta: Object.freeze({ name: "Facebook and Instagram", auth: `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`, token: `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`, scopes: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_comments", "business_management"], pkce: false, sep: "," }),
   pinterest: Object.freeze({ name: "Pinterest", auth: "https://www.pinterest.com/oauth/", token: "https://api.pinterest.com/v5/oauth/token", scopes: ["boards:read", "pins:read", "pins:write", "user_accounts:read"], pkce: false, basic: true, sep: "," }),
-  google: Object.freeze({ name: "Google (Business Profile, Gmail, YouTube comments, Play reports)", auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", scopes: ["https://www.googleapis.com/auth/business.manage", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/youtube.force-ssl", "https://www.googleapis.com/auth/devstorage.read_only"], pkce: true, sep: " ", extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } }),
+  google: Object.freeze({ name: "Google (Business Profile, Gmail, YouTube comments, Play reports)", auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", scopes: ["https://www.googleapis.com/auth/business.manage", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/youtube.force-ssl", "https://www.googleapis.com/auth/devstorage.read_only", "https://www.googleapis.com/auth/analytics.readonly"], pkce: true, sep: " ", extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } }),
 });
 /* every host a request may go to, per connection */
 export const HOSTS = Object.freeze({
   linkedin: ["https://api.linkedin.com", "https://www.linkedin.com"], x: ["https://api.x.com"], meta: ["https://graph.facebook.com"], pinterest: ["https://api.pinterest.com"],
-  google: ["https://oauth2.googleapis.com", "https://mybusinessaccountmanagement.googleapis.com", "https://mybusinessbusinessinformation.googleapis.com", "https://mybusiness.googleapis.com", "https://businessprofileperformance.googleapis.com", "https://gmail.googleapis.com", "https://www.googleapis.com", "https://storage.googleapis.com"],
+  google: ["https://oauth2.googleapis.com", "https://mybusinessaccountmanagement.googleapis.com", "https://mybusinessbusinessinformation.googleapis.com", "https://mybusiness.googleapis.com", "https://businessprofileperformance.googleapis.com", "https://gmail.googleapis.com", "https://www.googleapis.com", "https://storage.googleapis.com", "https://analyticsdata.googleapis.com"],
   twilio: ["https://api.twilio.com"], appstore: ["https://api.appstoreconnect.apple.com"], appleads: ["https://appleid.apple.com", "https://api.searchads.apple.com"],
 });
 /* each network's own limits (their API documentation), checked before anything is sent */
@@ -242,6 +242,14 @@ export function outApi({ keys, config = {}, fetchImpl = (u, i) => fetch(u, { ...
       return { ok: true };
     },
 
+    /* ── INT-05: Google Analytics 4, read with the client's own sign-in: sessions per landing page and source, as the same rows as its export file ── */
+    async ga4Csv({ property, from, to }) {
+      if (!/^\d{6,12}$/.test(String(property ?? ""))) return { ok: false, why: "Give your Google Analytics property id (Admin → Property details: a number like 312345678)." };
+      const h = await auth("google"); if (!h) return notIn("google");
+      const r = await call("google", `https://analyticsdata.googleapis.com/v1beta/properties/${property}:runReport`, json(h, { dateRanges: [{ startDate: from, endDate: to }], dimensions: [{ name: "landingPagePlusQueryString" }, { name: "sessionSource" }], metrics: [{ name: "sessions" }], limit: 10000 })); if (!r.ok) return r;
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, rows = (r.body?.rows ?? []).map((x) => [q(x.dimensionValues?.[0]?.value), q(x.dimensionValues?.[1]?.value), String(Number(x.metricValues?.[0]?.value ?? 0))].join(","));
+      return { ok: true, from, to, csv: ["Landing page,Session source,Sessions", ...rows].join("\n"), rows: rows.length };
+    },
     /* ── ASO-08: the stores' own consoles ── */
     async appStoreSales({ vendor, day }) {
       const c = config.outAppStore ?? {}, key = pemOf(keys.get(SECRET.appstore)); if (!c.issuer || !c.kid || !key) return { ok: false, signin: "appstore", why: "Not connected to App Store Connect: Settings → Connections → App Store Connect (issuer id, key id and the .p8 key)." };

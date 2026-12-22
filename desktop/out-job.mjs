@@ -10,6 +10,7 @@
  */
 import { LIMITS, NETWORKS, postProblem, profileDiff, PROVIDERS } from "./out-api.mjs";
 import { linkPage } from "./social-job.mjs";
+import { landingOf } from "./search-more.mjs";
 /* the posting plan's own network names (social-job planOf) → the app's */
 export const PLAN_NET = Object.freeze({ linkedin: "linkedin", x: "x", twitter: "x", facebook: "facebook", instagram: "instagram", pinterest: "pinterest", "google business profile": "gbp", gbp: "gbp" });
 
@@ -131,7 +132,13 @@ export function outJob({ d, load, keep, today, now }) {
     let done = 0; const fail = []; for (const r of rows) { const x = await o.wpRedirect({ site: wp.site, user: wp.user, password: wp.password, from: new URL(r.from, wp.site).pathname, to: r.to }); if (x.ok) done++; else { fail.push(x.why); if (/plugin|refused|answer/.test(x.why)) break; } }
     keep(id, "site", { ...load(id, "site"), redirectsPut: { on: today(), done, fail: fail.slice(0, 5) } }); return done ? { ok: true, line: `${done} redirects put on your WordPress site${fail.length ? `; ${fail.length} not: ${fail[0]}` : ""}.` } : { refused: fail[0] };
   }
-  const site = { press: { putredirects: redirects }, sections: (id) => { const p = load(id, "site").redirectsPut; return p ? [{ title: `Redirects on your WordPress site: ${p.done}`, read: `Put ${p.on} through the Redirection plugin.${p.fail.length ? ` Not put: ${p.fail.join("; ")}` : ""}` }] : []; }, fields: () => [], buttons: [{ press: "putredirects", label: "Put the redirects on my WordPress site", cost: "Free" }] };
+  /* INT-05: the same landing-page rows as the Analytics export, read straight from Google Analytics with the client's sign-in */
+  async function ga4(id, input) {
+    const o = out(); if (!o) return none; const to = today(), from = new Date(Date.parse(to) - 28 * 864e5).toISOString().slice(0, 10), r = await o.ga4Csv({ property: clean(input.property), from, to }); if (!r.ok) return { refused: r.why };
+    const x = landingOf(r.csv); if (x.why) return { refused: "Google Analytics gave no landing pages for the last 28 days." }; keep(id, "site", { ...load(id, "site"), landing: { on: today(), ...x, rows: x.rows.slice(0, 500), via: `Google Analytics API, ${from} to ${to}` } });
+    return { ok: true, line: `${x.total} sessions on ${x.rows.length} landing pages in 28 days${x.ai === null ? "" : `; ${x.ai} came from AI assistants`} (Google Analytics, read with your sign-in).` };
+  }
+  const site = { press: { putredirects: redirects, ga4 }, sections: (id) => { const p = load(id, "site").redirectsPut; return p ? [{ title: `Redirects on your WordPress site: ${p.done}`, read: `Put ${p.on} through the Redirection plugin.${p.fail.length ? ` Not put: ${p.fail.join("; ")}` : ""}` }] : []; }, fields: () => [{ name: "property", label: "Google Analytics property id (for Read my visits)", value: "" }], buttons: [{ press: "putredirects", label: "Put the redirects on my WordPress site", cost: "Free" }, { press: "ga4", label: "Read my visits from Google Analytics", cost: "Free" }] };
 
   /* ── backlinks: BL-07 ── */
   async function sendOutreach(id) {

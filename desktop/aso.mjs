@@ -203,10 +203,13 @@ export function addRanks(history, { appId, store, country, on, rows }) {
 export const popularityOf = (searches) => (searches === null || searches === undefined ? null : Math.max(5, Math.min(100, Math.round(5 + 95 * (Math.log10(1 + Number(searches)) / 6)))));
 /** "word, 47" or "word<tab>47" per line → Map(word → Apple's own popularity) */
 export function pastedPopularity(text) { const m = new Map(); for (const l of String(text ?? "").split(/\n/)) { const x = /^\s*(.+?)\s*[,;\t|]\s*(\d{1,3})\s*$/.exec(l); if (x && Number(x[2]) >= 1 && Number(x[2]) <= 100) m.set(x[1].toLowerCase(), Number(x[2])); } return m; }
+/** RR-496 ASO-01 (live, 21 Dec: "many words for other languages" in a US English list): a word in another language than an English seed: a letter outside English, or one of the common words of the other store languages */
+export const OTHER_LANGUAGE_WORDS = new Set("für und mit der die das prüfung lernen deutsch übung para con del los las examen prueba aprender inglés pour avec des les une apprendre anglais per con della esame imparare inglese prova aprender inglês exame com sınav için ve ile ingilizce".split(" "));
+export const otherLanguage = (k, seed) => /^[\x00-\x7f]*$/.test(String(seed)) && (/[^\x00-\x7f]/.test(String(k)) || String(k).toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => OTHER_LANGUAGE_WORDS.has(w)));
 /** the ranking apps' words that belong to the seed → rows, most searched first */
 export function storeIdeas(lists, seed, { own = new Map(), max = 100 } = {}) {
   const w = (t) => String(t ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 1), want = w(seed), by = new Map();
-  for (const { app, items } of lists) for (const i of items ?? []) { const k = i?.keyword_data?.keyword?.toLowerCase(); if (!k || !want.some((x) => w(k).includes(x))) continue; const r = by.get(k) ?? { text: k, searches: i.keyword_data.keyword_info?.search_volume ?? null, apps: [] }; r.apps.push({ app, rank: i.ranked_serp_element?.serp_item?.rank_group ?? null }); by.set(k, r); }
+  for (const { app, items } of lists) for (const i of items ?? []) { const k = i?.keyword_data?.keyword?.toLowerCase(); if (!k || !want.some((x) => w(k).includes(x)) || otherLanguage(k, seed)) continue; const r = by.get(k) ?? { text: k, searches: i.keyword_data.keyword_info?.search_volume ?? null, apps: [] }; r.apps.push({ app, rank: i.ranked_serp_element?.serp_item?.rank_group ?? null }); by.set(k, r); }
   for (const k of own.keys()) if (!by.has(k) && want.some((x) => w(k).includes(x))) by.set(k, { text: k, searches: null, apps: [] });
   return [...by.values()].map((r) => ({ ...r, popularity: own.get(r.text) ?? popularityOf(r.searches), apple: own.has(r.text), difficulty: Math.min(100, Math.round(r.apps.filter((a) => a.rank && a.rank <= 10).length * 18 + (popularityOf(r.searches) ?? 5) * 0.45)) })).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, max);
 }

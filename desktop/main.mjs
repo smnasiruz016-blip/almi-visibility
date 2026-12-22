@@ -288,7 +288,7 @@ async function checkProduct(id) {
     say({ stage: "Making your action plan", done: 0, of: 1, secondsLeft: null });
     if (!card.failed) { try { await buildPlan(id, say); } catch {} } // a failed check keeps no plan made from an old read
     return card;
-  })().then((card) => { BOARD.finish(jobKey, { ok: !card?.failed, line: card?.failed ? "The check could not finish. Open the app to see why." : "Your site is checked." }); return card; }, (e) => { BOARD.finish(jobKey, { ok: false }); throw e; }).finally(() => { checking.delete(id); progress.delete(id); });
+  })().then((card) => { BOARD.finish(jobKey, { ok: !card?.failed, line: card?.failed ? card.fixFirst?.[0]?.line ?? "The check could not finish. Open the app to see why." : "Your site is checked." }); return card; }, (e) => { BOARD.finish(jobKey, { ok: false }); throw e; }).finally(() => { checking.delete(id); progress.delete(id); });
   checking.set(id, run);
   return run;
 }

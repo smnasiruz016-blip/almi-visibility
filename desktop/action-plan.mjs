@@ -34,6 +34,7 @@ const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`
 const day = (d) => String(d ?? "").slice(0, 10);
 /* how much each thing matters (Visibility's own weights, 1–10) */
 const WEIGHT = Object.freeze({
+  "hidden-home": 30, // RR-499: nothing else shows in search until this is gone
   title: 10, "meta-description": 9, "https-only": 9, "ai:robots": 9, noindex: 9, sitemap: 8, "new-pages": 8, "ai:faq": 8, viewport: 7, "structured-data": 7, "ai:structured-data": 7,
   "links-resolve": 7, sections: 6, canonical: 5, "one-h1": 5, lang: 3, "image-alt": 3, robots: 2,
   "yt:clear": 9, "yt:description": 9, "yt:title": 8, "yt:link": 7, "yt:chapters": 6, "yt:ideas": 6, "yt:questions": 5, "yt:generic": 4, "yt:hashtag-count": 4,
@@ -79,7 +80,7 @@ export function websiteItems({ card = null, site = null, pages = null, languages
   const out = [], n = site.pages.length, readOn = site.readOn;
   const has = new Set();
   for (const f of card?.fixFirst ?? []) {
-    if (f.id.startsWith("yt:") || f.id === "site-unreachable") continue;
+    if (f.id.startsWith("yt:") || f.id.startsWith("site-")) continue;
     const count = f.count ?? f.pages?.length ?? 1; has.add(f.id); // RR-313 C5: the full count, never the 20 pages listed
     let ready = [];
     if (["title", "meta-description", "structured-data", "ai:structured-data", "ai:robots"].includes(f.id)) {
@@ -104,7 +105,7 @@ export function websiteItems({ card = null, site = null, pages = null, languages
   if (!site.robots?.found) out.push(item({ id: "robots", area: "Website", problem: "Your site has no robots.txt file", solution: SOLUTION.robots, count: 1, of: 1,
     ready: [{ kind: "file", label: "robots.txt", text: `User-agent: *\nAllow: /\n\nSitemap: ${site.origin}/sitemap.xml`, source: "the robots standard and your site's own address" }] }));
   const noindex = site.pages.filter((p) => p.noindex);
-  if (noindex.length) out.push(item({ id: "noindex", area: "Website", problem: `${fmt(noindex.length)} of ${plural(n, "page")} tell search engines not to show them`, solution: SOLUTION.noindex, count: noindex.length, of: n,
+  if (noindex.length && !has.has("hidden-home")) out.push(item({ id: "noindex", area: "Website", problem: `${fmt(noindex.length)} of ${plural(n, "page")} tell search engines not to show them`, solution: SOLUTION.noindex, count: noindex.length, of: n,
     ready: [{ kind: "list", label: "Pages marked noindex", text: noindex.slice(0, 20).map((p) => p.url).join("\n"), source: `the check of ${day(readOn)}` }] }));
   /* the page plan: questions people search that no page of the client's answers yet → the pages Visibility makes */
   const drafts = (pages?.drafts ?? []).filter((d) => d.readyAsDraft);

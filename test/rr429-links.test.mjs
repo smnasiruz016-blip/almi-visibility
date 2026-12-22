@@ -28,7 +28,13 @@ const files = (dir, ext) => readdirSync(dir).flatMap((n) => { const p = join(dir
 const SEND = [["messages", "send"].join("/"), ["drafts", "send"].join("/"), ["users", "me", "messages"].join("/") + "?", "sendMail(", ["smtp", ""].join("."), "nodemailer", ["api", "resend", "com"].join("."), "sendgrid", "mailgun"];
 test("1 · NO SEND PATH: no file of the app (desktop/) sends e-mail or names an e-mail-sending service, and no file in the repository calls Gmail's send", () => {
   const app = files(join(ROOT, "desktop"), /\.(mjs|js|html)$/), hits = [];
-  for (const f of app) { const t = readFileSync(f, "utf8"); for (const s of SEND) if (t.includes(s)) hits.push(`${f.slice(ROOT.length + 1)}: ${s}`); }
+  /* 🔴 RR-496 (owner, 22 Dec 2026: "NOTHING is parked… posting/sending" is built): ONE file may send, desktop/out-api.mjs, and only on the client's own
+   * press (out-job.mjs); the links autopilot below still only makes drafts, and no other file sends or names a sending service */
+  const OUT = join(ROOT, "desktop", "out-api.mjs");
+  for (const f of app.filter((x) => x !== OUT)) { const t = readFileSync(f, "utf8"); for (const s of SEND) if (t.includes(s)) hits.push(`${f.slice(ROOT.length + 1)}: ${s}`); }
+  const o = readFileSync(OUT, "utf8"); assert.equal(o.split(SEND[0]).length - 1, 1, "out-api.mjs has exactly one Gmail send address");
+  for (const f of app.filter((x) => x !== OUT)) { const t = readFileSync(f, "utf8"); if (/from\s+["']\.\/out-api\.mjs["']/.test(t) && !/[\\/](main|out-job)\.mjs$/.test(f)) hits.push(`${f.slice(ROOT.length + 1)}: imports out-api.mjs`); }
+  for (const f of ["autopilot-runner.mjs", "links-autopilot.mjs", "links-worker.mjs"]) { const t = readFileSync(join(ROOT, "desktop", f), "utf8"); if (/out-(api|job)\.mjs/.test(t)) hits.push(`desktop/${f}: reaches the send path`); }
   for (const f of [...files(join(ROOT, "site"), /\.mjs$/), ...files(join(ROOT, "src"), /\.mjs$/), ...files(join(ROOT, "tools"), /\.mjs$/)]) { const t = readFileSync(f, "utf8"); for (const s of SEND.slice(0, 2)) if (t.includes(s)) hits.push(`${f.slice(ROOT.length + 1)}: ${s}`); }
   /* the files that talk to Gmail or build the e-mails: no "/send" path and no send…( call, however the address is built */
   for (const f of ["google-connect.mjs", "links-autopilot.mjs", "links-job.mjs"]) { const t = readFileSync(join(ROOT, "desktop", f), "utf8"); for (const m of t.matchAll(/\/send\b|\bsend[A-Z]\w*\s*\(|\.send\s*\(/g)) hits.push(`desktop/${f}: ${m[0]}`); }

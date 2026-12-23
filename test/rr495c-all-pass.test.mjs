@@ -92,7 +92,7 @@ test("BL-01 · a site with no figure in the link index says so, instead of three
 });
 
 test("RNK-01 · the chart draws only searches with a position, and says so when there is none", () => {
-  const none = { points: [{ key: "a", keyword: "a", country: "gb", engine: "Google", on: "2026-12-20", rank: null }, { key: "a", keyword: "a", country: "gb", engine: "Google", on: "2026-12-21", rank: null }] };
+  const none = { points: [{ key: "a", keyword: "a", country: "gb", engine: "Google", on: "2026-12-20", read: "2026-12-20T09:00:00Z", rank: null }, { key: "a", keyword: "a", country: "gb", engine: "Google", on: "2026-12-21", read: "2026-12-21T09:00:00Z", rank: null }] };
   const o = overTime(none); assert.equal(o.chart, undefined); assert.equal(o.title, "Your positions over time: not in the top 30 yet");
   assert.match(o.read, /^2 readings of 1 searches .* on 2 days \(2026-12-20 to 2026-12-21\): your site was not in the first 30/);
   const some = { points: [...none.points, { key: "b", keyword: "b", country: "gb", engine: "Google", on: "2026-12-21", rank: 7 }] };

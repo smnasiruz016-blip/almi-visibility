@@ -12,6 +12,7 @@
  *   · DIRECTORY MODE: places and professionals in a city from OpenStreetMap (open data, ODbL, named with its date), links only.
  * Pure: fetch and the paid buyer are handed in.
  */
+import { withoutCopies } from "./dfs-call.mjs";
 export const LOCAL = Object.freeze({ mapsPath: "/serp/google/maps/live/advanced", reviewsPath: "/business_data/google/reviews", worstMaps: 0.01, worstReviews: 0.01, depth: 20, overpass: "https://overpass-api.de/api/interpreter", nominatim: "https://nominatim.openstreetmap.org/search" });
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const hostOf = (u) => { try { return new URL(/^https?:/.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; } };
@@ -62,7 +63,7 @@ export function organicPlace(result, site) {
 }
 /** the newest reading of each city, word and device, with the place it had at the reading before */
 export function localHistory(ranks) {
-  const by = new Map(); for (const r of ranks ?? []) { const k = `${r.city}|${r.keyword}|${r.device ?? "desktop"}`; (by.get(k) ?? by.set(k, []).get(k)).push(r); }
+  const by = new Map(); const idOf = (r) => `${r.city}|${r.keyword}|${r.device ?? "desktop"}`; for (const r of withoutCopies(ranks, { key: idOf, content: (r) => [r.rank, r.organic, r.top] })) { const k = idOf(r); (by.get(k) ?? by.set(k, []).get(k)).push(r); }
   return [...by.values()].map((rs) => { const s = [...rs].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0)), last = s[s.length - 1], before = s.length > 1 ? s[s.length - 2] : null; return { ...last, device: last.device ?? "desktop", before: before ? { rank: before.rank ?? null, on: before.on } : null, days: new Set(s.map((x) => x.on)).size }; });
 }
 

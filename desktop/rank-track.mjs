@@ -10,6 +10,9 @@
  * the client marks "changed on <day>" and Visibility compares the 28 days before with the 28 days after.
  */
 import { realHost, googlesLink } from "./serp.mjs";
+import { withoutCopies } from "./dfs-call.mjs";
+/** the real readings of a history, without the copies saved before 23 Dec 2026 (Search Console was always asked anew, so its points all stand) */
+export const realReadings = (h) => withoutCopies(h?.points, { key: (p) => `${p.key}|${p.engine}`, content: (p) => (/Search Console/.test(p.engine) ? p.on : [p.rank, p.url, p.above, p.first]) });
 export const RANK = Object.freeze({ depth: 30, worstTask: 0.003 /* standard queue, depth 30 — counted high; DataForSEO's own price is booked */, perRun: 100 /* RR-493: fifty words in two countries */, google: "/serp/google/organic", bing: "/serp/bing/organic" });
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; } };
@@ -53,13 +56,13 @@ export function aiOverviewFor(result, domain, names = []) {
 /** RNK-03 · the usual share of clicks by place on Google's first page (Advanced Web Ranking and others differ by a few points): an estimate, said so on the screen */
 export const CLICKS_AT = Object.freeze([28, 15, 11, 8, 7, 5, 4, 3, 3, 2]);
 export function shareOfResults(h, sites) {
-  const pts = (h?.points ?? []).filter((p) => p.first?.length && p.engine === "Google"), on = pts.at(-1)?.on, last = pts.filter((p) => p.on === on), own = sites.filter(Boolean); if (!last.length || !own.length) return null;
+  const pts = realReadings(h).filter((p) => p.first?.length && p.engine === "Google"), on = pts.at(-1)?.on, last = [...new Map(pts.filter((p) => (Date.parse(on) - Date.parse(p.on)) / 864e5 < 7).map((p) => [p.key, p])).values()], own = sites.filter(Boolean); if (!last.length || !own.length) return null;
   const is = (host, s) => host === s || host.endsWith(`.${s}`), all = last.length * CLICKS_AT.reduce((a, b) => a + b, 0);
   return { on, words: last.length, rows: own.map((site) => ({ site, share: Math.round((1000 * last.reduce((t, p) => t + p.first.reduce((s, host, i) => s + (is(host, site) ? CLICKS_AT[i] ?? 0 : 0), 0), 0)) / all) / 10, found: last.filter((p) => p.first.some((host) => is(host, site))).length })).sort((a, b) => b.share - a.share) };
 }
 /** RNK-04 · five places or more lost since the reading before (out of the first 30 counts as place 31) */
 export function rankDrops(h, by = 5) {
-  const series = new Map(); for (const p of h?.points ?? []) { const k = `${p.key}|${p.engine}`; series.set(k, [...(series.get(k) ?? []), p]); }
+  const series = new Map(); for (const p of realReadings(h)) { const k = `${p.key}|${p.engine}`; series.set(k, [...(series.get(k) ?? []), p]); }
   return [...series.values()].map((ps) => [ps.at(-2), ps.at(-1)]).filter(([a, b]) => a?.rank && (b.rank ?? 31) - a.rank >= by).map(([a, b]) => ({ keyword: b.keyword, country: b.country, engine: b.engine, was: a.rank, rank: b.rank ?? null, on: b.on, url: b.url ?? a.url ?? null }));
 }
 /** keep a measurement: history.points [{ key, keyword, country, engine, on, rank, url, source }] (one per key, engine and day) */
@@ -73,17 +76,17 @@ export const due = (last, today, every = "week") => !last || (Date.parse(today) 
 /** RR-495c (RNK-01): live on 21 Dec the chart was empty: all 411 readings were "not in the top 30". Only lines with a position are drawn,
     and when there is none the screen says so, with the number of readings and their days. */
 export function overTime(history) {
-  const all = rankChart(history), drawn = all.filter((s) => s.points.some((p) => p.rank !== null)), days = [...new Set((history?.points ?? []).map((p) => p.on))].sort();
+  const all = rankChart(history), drawn = all.filter((s) => s.points.some((p) => p.rank !== null)), real = realReadings(history), days = [...new Set(real.map((p) => p.on))].sort();
   if (drawn.length) return { title: "Your positions over time", read: `Position 1 is the top. Each point has its date and source. ${all.length - drawn.length ? `${all.length - drawn.length} of ${all.length} searches never had you in the top 30, so they have no line.` : ""}`.trim(), chart: { series: drawn, invert: true } };
-  return { title: "Your positions over time: not in the top 30 yet", read: `${(history?.points ?? []).length} readings of ${all.length} searches (a word in a country on an engine) on ${days.length} days (${days[0]} to ${days[days.length - 1]}): your site was not in the first 30 results in any of them, so there is no line to draw yet.` };
+  return { title: "Your positions over time: not in the top 30 yet", read: `${real.length} readings of ${all.length} searches (a word in a country on an engine) on ${days.length} days (${days[0]} to ${days[days.length - 1]}): your site was not in the first 30 results in any of them, so there is no line to draw yet.` };
 }
 export function rankChart(history) {
-  const by = new Map(); for (const p of history?.points ?? []) { const id = `${p.key}|${p.engine}`, s = by.get(id) ?? { name: `${p.keyword} · ${String(p.country).toUpperCase()} · ${p.engine}`, engine: p.engine, points: [] }; s.points.push({ on: p.on, rank: p.rank }); by.set(id, s); }
+  const by = new Map(); for (const p of realReadings(history)) { const id = `${p.key}|${p.engine}`, s = by.get(id) ?? { name: `${p.keyword} · ${String(p.country).toUpperCase()} · ${p.engine}`, engine: p.engine, points: [] }; s.points.push({ on: p.on, rank: p.rank }); by.set(id, s); }
   return [...by.values()];
 }
 /** the table under the chart: latest per keyword, with the change since the measurement before */
 export function rankTable(history) {
-  const by = new Map(); for (const p of history?.points ?? []) { const id = `${p.key}|${p.engine}`; (by.get(id) ?? by.set(id, []).get(id)).push(p); }
+  const by = new Map(); for (const p of realReadings(history)) { const id = `${p.key}|${p.engine}`; (by.get(id) ?? by.set(id, []).get(id)).push(p); }
   return [...by.values()].map((ps) => { const last = ps[ps.length - 1], before = ps.length > 1 ? ps[ps.length - 2] : null; return { keyword: last.keyword, country: String(last.country).toUpperCase(), engine: last.engine, rank: last.rank, change: last.rank && before?.rank ? before.rank - last.rank : null, url: last.url ?? null, ai: last.ai ?? null, on: last.on, source: last.source };  }).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0)); /* RR-495c (RNK-01): the newest reading first: on 21 Dec the rows shown were the 20 Dec phone reading */
 }
 

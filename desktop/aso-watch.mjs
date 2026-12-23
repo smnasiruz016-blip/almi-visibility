@@ -8,6 +8,7 @@
  *   console    impressions, page views and downloads from the file App Store Connect or Play Console exports
  * The store is only read. Nothing is sent to it.
  */
+import { readDay } from "./dfs-call.mjs";
 import { appleListingOf, playListingOf, appleSearchRows, appleSearchUrl, lookupUrl, searchRows, STORES, parseStoreLink, writeListing } from "./aso.mjs";
 import { countryName } from "./rank-track.mjs";
 import { MAIN_LANGUAGE } from "./keyword-job.mjs";
@@ -66,10 +67,10 @@ export function asoWatch({ d, load, keep, buyer, getJson, aiArgs, today, now, pa
     w.on = today(now); w.timeline = w.timeline.slice(-300); put(id, { watch: w }); return Object.keys(w.apps).length ? { ok: true, line: `${ids.length} competitors read; ${fresh} change${fresh === 1 ? "" : "s"} since the reading before.${why.length ? ` Not read: ${why.join("; ")}` : ""}` } : { refused: why.join("; ") };
   }
   async function charts(id, input) {
-    const app = appOf(id); if (!app?.listing) return { refused: "Read your listing first." }; const cat = clean(input.category) || app.chart?.category || app.listing.category, country = app.country; let rows, source;
+    const app = appOf(id); if (!app?.listing) return { refused: "Read your listing first." }; const cat = clean(input.category) || app.chart?.category || app.listing.category, country = app.country; let rows, source, day = today(now);
     if (app.store === "apple") { const g = Object.entries(GENRES).find(([n]) => n.toLowerCase() === cat.toLowerCase())?.[1]; if (!g) return { refused: `"${cat}" is not an App Store category Visibility knows. Choose one: ${Object.keys(GENRES).join(", ")}.` }; const j = await getJson(chartUrl(country, g)); rows = chartRows(j); source = `Apple's own list of the top free ${cat} apps`; }
-    else if (app.store === "play") { const r = await buyer("aso").queued("/app_data/google/app_list", { app_collection: "topselling_free", app_category: cat.toLowerCase().replace(/ & | /g, "_"), location_name: countryName(country) ?? "United States", language_code: "en", depth: 200 }, { worst: 0.006, what: `Google Play chart ${cat}` }); if (!r.ok) return { refused: r.why }; rows = searchRows(r.result); source = `Google Play's top free ${cat} apps, through DataForSEO`; } else return { refused: "Microsoft publishes no chart Visibility can read." };
-    if (!rows?.length) return { refused: "The store gave no chart for this category and country." }; const mine = rows.find((r) => r.id === app.id), rank = mine?.rank ?? null, c = app.chart ?? {}, h = (c.category === cat ? c.history ?? [] : []).filter((p) => p.on !== today(now)); put(id, { chart: { on: today(now), category: cat, country, source, read: rows.length, rank, top: rows.slice(0, 10), rivals: (app.watch?.ids ?? (app.competitors ?? []).map((x) => x.id)).map((i) => rows.find((r) => r.id === i)).filter(Boolean), history: [...h, { on: today(now), rank }].slice(-400) } });
+    else if (app.store === "play") { const r = await buyer("aso").queued("/app_data/google/app_list", { app_collection: "topselling_free", app_category: cat.toLowerCase().replace(/ & | /g, "_"), location_name: countryName(country) ?? "United States", language_code: "en", depth: 200 }, { worst: 0.006, what: `Google Play chart ${cat}` }); if (!r.ok) return { refused: r.why }; rows = searchRows(r.result); day = readDay(r, day); source = `Google Play's top free ${cat} apps, through DataForSEO`; } else return { refused: "Microsoft publishes no chart Visibility can read." };
+    if (!rows?.length) return { refused: "The store gave no chart for this category and country." }; const mine = rows.find((r) => r.id === app.id), rank = mine?.rank ?? null, c = app.chart ?? {}, h = (c.category === cat ? c.history ?? [] : []).filter((p) => p.on !== day); put(id, { chart: { on: day, category: cat, country, source, read: rows.length, rank, top: rows.slice(0, 10), rivals: (app.watch?.ids ?? (app.competitors ?? []).map((x) => x.id)).map((i) => rows.find((r) => r.id === i)).filter(Boolean), history: [...h, { on: day, rank }].slice(-400) } });
     return { ok: true, line: rank ? `Your app is number ${rank} of the top free ${cat} apps in ${countryName(country)}.` : `Your app is not among the first ${rows.length} free ${cat} apps in ${countryName(country)}.` };
   }
   async function mine(id) {

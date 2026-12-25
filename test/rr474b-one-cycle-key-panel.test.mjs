@@ -64,25 +64,25 @@ test("4 · the watch: a 401 is known at once and kept, later calls never leave, 
 });
 test("4 · the board: a job that met the refusal never ends as '0 pages are ready'; RED on one fault", async () => {
   const run = (J) => { let t = 1000, hit = false; const B = J.jobBoard({ now: () => t, overrule: () => (hit ? LINE : null) }); B.start("m", { kind: "make", label: "Making your pages" }); hit = true; t = 31000; B.finish("m", { ok: true, line: "0 pages are ready." }); t = 41000; const j = B.list()[0]; assert.equal(j.line, LINE, "the job said it went well"); assert.equal(j.ok, false); assert.equal(j.ago, 10); };
-  run(await import("../desktop/jobs.mjs")); await red(async () => run(await faulted("desktop/jobs.mjs", "if (stop) { ok = false; line = stop; }", "")), /the job said it went well/);
+  run(await import("../desktop/jobs.mjs")); await red(async () => run(await faulted("desktop/jobs.mjs", "if (stop) { ok = false; line = stop; needs = true; }", "")), /the job said it went well/);
 });
 
 /* ── 2 ── */
 const J = (key, o = {}) => ({ key, product: "p", kind: "autopilot", label: `Job ${key}`, done: 0, of: 0, what: "Working", running: true, ok: null, line: null, seconds: 60, ago: null, ...o });
-const panelOf = (ui) => { const cut = ui.slice(ui.indexOf("const jobHtml = (j)"), ui.indexOf("function drawJobs(")).replace(/\/\* 🔴 RR-372[\s\S]*?const jobStops/, "const jobStops").replace(/let DOWN = 0[^\n]*\n/, ""); return new Function("esc", `${cut}; return jobsPanel;`)((s) => String(s ?? "").replace(/</g, "&lt;")); };
+const panelOf = (ui) => { const cut = ui.slice(ui.indexOf("const jobTitle = (j)"), ui.indexOf("function drawJobs(")).replace(/\/\* 🔴 RR-372[\s\S]*?const jobStops/, "const jobStops").replace(/let DOWN = 0[^\n]*\n/, ""); return new Function("esc", `${cut}; return jobsPanel;`)((s) => String(s ?? "").replace(/</g, "&lt;")); };
+/* RR-501 (owner, 26 Dec: "the job panel must never cover buttons"): the corner panel became one line under the page; what RR-474b asked for still holds */
 const smallPanel = (ui) => {
   const P = panelOf(ui), four = ["a", "b", "c", "d"].map((k) => J(k)), h = P(four), cards = (x) => x.split('class="jobcard"').length - 1;
-  assert.equal(cards(h), 1, "more than one full card on screen"); assert.match(h, /4 jobs running/); assert.match(h, /data-jobmin[^>]*>Minimise</); assert.equal(h.split("data-jobopen").length - 1, 3); assert.match(P(four, { open: "c" }), /class="jobcard" data-job="c"/);
-  const min = P(four, { min: true }); assert.equal(cards(min), 0); assert.match(min, /4 jobs running/); assert.match(min, />Show</);
+  assert.equal(cards(h), 0, "a full card on the closed bar"); assert.match(h, /4 jobs running/); assert.match(h, />Show</);
+  const open = P(four, { open: true }); assert.equal(cards(open), 4); assert.match(open, /4 jobs running/); assert.match(open, />Close</);
   assert.match(P([J("x", { running: false, ok: true, ago: 2, line: "Done." })]), /✓/); assert.equal(P([J("x", { running: false, ok: true, ago: 9 })]), "", "a finished job stayed"); assert.equal(P([J("x", { running: false, ok: false, ago: 31 })]), "", "a finished job stayed"); assert.equal(P([]), "");
-  const css = /#jobbar\{([^}]*)\}/.exec(ui)[1]; assert.match(css, /position:fixed;right:12px;bottom:12px/, "the panel is not in the corner"); assert.match(css, /width:min\(320px/); assert.match(css, /max-height:min\(40vh,280px\)/); assert.match(ui, /document\.body\.style\.paddingBottom = html/, "the end of the page can be hidden");
+  const css = /#jobbar\{([^}]*)\}/.exec(ui)[1]; assert.doesNotMatch(css, /position:/, "the bar floats over the page"); assert.match(css, /max-height:45vh/);
 };
-test("2 · one small corner panel: a counter, one full card, minimise, ended jobs go by themselves; RED on four faults", async () => {
+test("2 · one slim bar: a counter, one line when closed, ended jobs go by themselves; RED on three faults", async () => {
   smallPanel(UI);
-  await red(() => smallPanel(once(UI, '${top ? jobHtml(top) : ""}', '${run.map(jobHtml).join("")}')), /more than one full card/);
+  await red(() => smallPanel(once(UI, "if (!open) return head;", "")), /a full card on the closed bar/);
   await red(() => smallPanel(once(UI, "(j.ago ?? 0) < 8)", "true)")), /a finished job stayed/);
-  await red(() => smallPanel(once(UI, "#jobbar{position:fixed;right:12px;bottom:12px;", "#jobbar{position:sticky;top:0;")), /not in the corner/);
-  await red(() => smallPanel(once(UI, "document.body.style.paddingBottom = html", "void html")), /end of the page can be hidden/);
+  await red(() => smallPanel(once(UI, "#jobbar{flex:0 0 auto;", "#jobbar{position:fixed;bottom:0;")), /floats over the page/);
 });
 test("1(b) · the Autopilot screen names the chosen mode and switches it with one click; where the pages go is said", () => {
   for (const w of ['data-apmode>${on ? "Go live" : "Review first"}', 'data-mode="autopilot" aria-pressed="${on}">Go live', 'data-mode="review" aria-pressed="${!on}">Review first', "mode: b.dataset.mode", "data-aptarget", "there is no preview in between", "data-apaibad"]) assert.ok(UI.includes(w), w);

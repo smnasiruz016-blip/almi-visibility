@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import { setDefaultAutoSelectFamily } from "node:net"; // RR-366 X5
 import { setDefaultResultOrder } from "node:dns"; // RR-366 X5
 import { browserOpener, STRIPE_BILLING_ORIGIN } from "./open-browser.mjs"; // RR-314 A1
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync, readdirSync, statSync, copyFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync, readdirSync, statSync, copyFileSync } from "node:fs";
 import { PILOT_CHANNELS } from "../config/youtube/pilot-channels.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,7 +126,7 @@ import { helpDemand } from "./subject-demand.mjs"; // RR-363
 import { competitorsFrom, sitemapUrlsOf, pagesTheyHave, KEEP_DAYS as COMPETITOR_KEEP_DAYS } from "./competitors.mjs"; // item 34c
 import { jobBoard, LONG_SECONDS } from "./jobs.mjs"; // RR-362
 import { nextStepOf, checksDue, TOP_JOBS, MORE_JOBS, SEO_KINDS } from "./next-step.mjs"; // RR-362
-import { windowsToast } from "./notify.mjs"; // RR-362
+import { windowsToast, NOTICE_MODES, noticeModeOf, noticeBatch, jobNotice } from "./notify.mjs"; // RR-362, RR-501
 import { TYPE_WORDS } from "./page-types.mjs"; // RR-362
 import { keywordService, usageLine, SERVICE_LOCATIONS, serviceOnLine, SERVICE_OFF_LINE, PLAN_REUSE_DAYS, collectForPlan, countryFactsForPlan, ownDb } from "./keyword-service.mjs"; // RR-326 E; RR-327 the plan reads it
 import { dataForSeo, DFS_KEYS, emptyLedger as emptyDfsLedger, PRICES as DFS_PRICES } from "./dataforseo.mjs"; // RR-324 C
@@ -259,7 +259,10 @@ globalThis.fetch = AI_BRIDGE.fetch;
 const AI_JOBS = new Set(["make", "improve", "autopilot"]);
 /* tests hand in made-up keys: they are asked about only where the test brings its own stand-in for Anthropic */
 const aiKeyGood = async (key) => (CONFIG.testSecretsInMemory === true && CONFIG.testAiKeyCheck !== true ? null : AI_KEY.check(key));
-const BOARD = jobBoard({ overrule: (j) => (AI_JOBS.has(j.kind) && AI_KEY.hitSince(j.started) ? AI_KEY.line() : null), onFinish: (j) => { if (j.tookSeconds >= LONG_SECONDS && CONFIG.toasts !== false && !allowLocal) windowsToast({ title: `AlmiVisibility: ${j.label}`, line: j.line ?? (j.ok ? "Done." : "It stopped. Open the app to see why.") }); } });
+/* 🔴 RR-501 (owner, 26 Dec): "System notifications" is the client's choice (all · only failures and actions needed · off), and jobs that end close together are told once */
+const NOTICES = noticeBatch({ mode: () => noticeModeOf(CONFIG), ...(Number.isInteger(CONFIG.testNoticeMs) ? { waitMs: CONFIG.testNoticeMs } : {}), send: (n) => { if (CONFIG.testNoticeFile) appendFileSync(join(DATA, "notices-test.jsonl"), `${JSON.stringify(n)}\n`); /* TESTS ONLY: written down, never shown */ else if (!allowLocal) windowsToast(n); } });
+const nameOfProduct = (id) => { const s = store.read(id); return s?.product?.name ?? s?.name ?? null; };
+const BOARD = jobBoard({ nameOf: nameOfProduct, overrule: (j) => (AI_JOBS.has(j.kind) && AI_KEY.hitSince(j.started) ? AI_KEY.line() : null), onFinish: (j) => { const n = jobNotice(j, { longSeconds: CONFIG.testLongSeconds ?? LONG_SECONDS }); if (n) NOTICES.add(n); } });
 /** CHECK NOW: read the site (robots obeyed) and/or the confirmed YouTube channel; keep the facts (never the pages' HTML) and the score card */
 async function checkProduct(id) {
   if (checking.has(id)) return checking.get(id);
@@ -491,7 +494,7 @@ async function publishAll(id) {
   let mirror = null; if (!stop && !stopped) { BOARD.step(key, { what: "Making the site equal to the app (older pages rewritten or removed)" }); const conn = withKnownFolder(pread(id, "publish.json")); mirror = await mirrorTarget(id, conn).catch((e) => ({ ok: false, why: `The site could not be made equal to the app: ${scrub(e?.message ?? e)}` })); }
   const ok = !stop && !stopped && !failed.length && written === N && (mirror?.ok ?? true), why = stop ? reasonOf(stop) : failed.length ? `${failed.length} ${failed.length === 1 ? "page was" : "pages were"} not published. The first: ${failed[0].url}: ${reasonOf(failed[0])}` : stopped ? `Stopped by you. Press Publish all ready to go on from there.` : null, words = preview?.draft ? `${written} of ${N} sent to ${preview.repo} as drafts. Not live: read them there and press Publish.` : preview ? `${written} of ${N} written to the preview (branch ${preview.branch}). Not live.` : `${written} of ${N} published.`, line = `${words}${why ? ` ${why}` : ""}${mirrorWords(mirror)}${tokenWords(id)}`;
   pwrite(id, PUBLISH_LAST, { on: new Date().toISOString(), running: false, ok, written, of: N, status: stop?.status ?? null, stopped, why, line, ...(stop?.needsCta ? { needsCta: true } : {}), ...(stop?.needsConnection ? { needsConnection: true } : {}) });
-  BOARD.finish(key, { ok, line }); logLine(DATA, `publish: ${scrub(line)}`);
+  BOARD.finish(key, { ok, line, stopped: stopped && !stop }); logLine(DATA, `publish: ${scrub(line)}`);
   return { ok, written, of: N, stopped, why, line, mirror, held: failed.slice(0, 300).map((f) => ({ url: f.url, why: reasonOf(f) })) /* RR-386: the gate's held pages, each with its reason */, ...(stop?.needsConnection ? { needsConnection: true } : {}), ...(stop?.needsCta ? { needsCta: true } : {}) };
 }
 /* RR-474 · THE ARTICLES (desktop/articles-app.mjs): written with the client's own AI, kept apart from the SEO pages, published by the same publisher */
@@ -676,8 +679,8 @@ async function cycleNow(id, { approved, where }) {
     if (usesClaude(id)) { const good = await aiKeyGood(aiOf(store.read(id)).key); if (good === false) AI_KEY.refuse(); else if (good === true && AI_KEY.state()?.kind === "key") AI_KEY.clear(); }
     await pageCounts(id, { fresh: true }).catch(() => null);
     const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
-    if (c.waiting) { end = { ok: true, line: c.line }; return c; }
-    end = { ok: c.ok, line: c.aiStopped ?? (c.ok ? "Autopilot cycle finished: see Autopilot." : "Autopilot cycle finished, but a step needs you: see Autopilot.") };
+    if (c.waiting) { end = { ok: true, line: c.line, needs: true }; return c; }
+    end = { ok: c.ok, line: c.aiStopped ?? (c.ok ? "Autopilot cycle finished: see Autopilot." : "Autopilot cycle finished, but a step needs you: see Autopilot."), needs: !c.ok };
     const runs = [...pread(id, AP_RUNS, []), c].slice(-60); pwrite(id, AP_RUNS, runs);
     const w = pread(id, AP_WEEKLY, null); if (!w || Date.now() - Date.parse(w.on) >= 7 * 864e5 - 3600000) { const since = w ? Date.parse(w.on) : Date.now() - 7 * 864e5, wk = weeklyReport(runs, { since, budget: apBudget() }), list = await issuesNow(id).catch(() => []); wk.text = `${wk.text}\n${issuesWeek(list, new Date(since).toISOString().slice(0, 10))}`; pwrite(id, AP_WEEKLY, wk); } /* RR-387 D1: the week's report says only what changed and what still needs the owner */
     pwrite(id, AP_FILE, { ...apRead(id), last: { on: c.on, ok: c.ok, usd: c.usd, where, ...(c.aiStopped ? { aiStopped: true } : {}) }, next: new Date(Date.parse(c.on) + EVERY_MS).toISOString(), lease: null });
@@ -1802,7 +1805,7 @@ async function weeklyRound() {
     /* RR-379 item 4: the client's chosen words, measured each week (or day) by themselves, inside the caps */
     if (CONFIG.testOffline !== true && !jobBusy.has(`${p.id}|rank`)) { jobBusy.add(`${p.id}|rank`); CURRENT_JOB_PRODUCT = p.id; try { await JOBS_RUN().due(p.id); } catch { /* said on the screen next time */ } finally { jobBusy.delete(`${p.id}|rank`); } }
     /* 🔴 RR-382 item 1a: the daily review watch; a new 1–2 star review → a Windows notification (the first screen shows it too) */
-    if ((CONFIG.testOffline !== true || CONFIG.testJobBases) && !jobBusy.has(`${p.id}|reviews`)) { jobBusy.add(`${p.id}|reviews`); CURRENT_JOB_PRODUCT = p.id; try { const a = await JOBS_RUN().reviewsDue(p.id); if (a?.length && CONFIG.toasts !== false) windowsToast({ title: `AlmiVisibility: ${a.length} new bad review${a.length === 1 ? "" : "s"}`, line: `${p.product?.name ?? p.name ?? ""}: ${a[0].stars}★ on ${a[0].source}. A reply draft is ready in Reviews and reputation.` }); } catch { /* said on the screen next time */ } finally { jobBusy.delete(`${p.id}|reviews`); } }
+    if ((CONFIG.testOffline !== true || CONFIG.testJobBases) && !jobBusy.has(`${p.id}|reviews`)) { jobBusy.add(`${p.id}|reviews`); CURRENT_JOB_PRODUCT = p.id; try { const a = await JOBS_RUN().reviewsDue(p.id); if (a?.length) NOTICES.add({ kind: "action", title: `${p.product?.name ?? p.name ?? "AlmiVisibility"} — ${a.length} new bad review${a.length === 1 ? "" : "s"}`, line: `${a[0].stars}★ on ${a[0].source}. A reply draft is ready in Reviews and reputation.` }); } catch { /* said on the screen next time */ } finally { jobBusy.delete(`${p.id}|reviews`); } }
     /* RR-492 INT-01: the searches were read once, when Search Console was connected, and then went stale (six weeks on the owner's app) */
     if (CONFIG.testOffline !== true) { const sc = searchConsoleOf(p.id); if (searchesDue(sc, Date.now())) { const q = await GOOGLE.queries(sc.site).catch(() => null); if (q) pwrite(p.id, "search-console.json", q); } }
     const id = p.id; if (!weeklyOf(id).on || checking.has(id)) continue;
@@ -1886,7 +1889,7 @@ const server = createServer((req, res) => {
       if (req.method === "GET" && u.pathname === "/company-logo") { const c = store.company(); const f = c?.logoFile ? join(DATA, c.logoFile) : null; return f && existsSync(f) ? send(200, readFileSync(f), "image/png") : send(404, { refused: "no company logo" }); }
       /* the home screen: the company, its products, the plan limit */
       /* RR-362 item 6: every wait, for the bar on every screen */
-      if (req.method === "GET" && u.pathname === "/api/jobs") { const c = unseenCrash(DATA); return send(200, { version: VERSION, jobs: BOARD.list(), ai: (() => { const s = AI_KEY.state(); return s ? { line: s.line, on: s.on, product: store.list()[0]?.id ?? null } : null; })() /* RR-474b: the red line on every screen */, crash: c ? { line: crashLine(c), support: supportText(c) } : null }); }
+      if (req.method === "GET" && u.pathname === "/api/jobs") { const c = unseenCrash(DATA); return send(200, { version: VERSION, jobs: BOARD.list(), notices: noticeModeOf(CONFIG), ai: (() => { const s = AI_KEY.state(); return s ? { line: s.line, on: s.on, product: store.list()[0]?.id ?? null } : null; })() /* RR-474b: the red line on every screen */, crash: c ? { line: crashLine(c), support: supportText(c) } : null }); }
       if (req.method === "POST" && u.pathname === "/api/crash/seen") { crashSeen(DATA); return send(200, { ok: true }); }
       if (req.method === "GET" && u.pathname === "/api/home") {
         const st = await licenceNow();
@@ -2805,6 +2808,10 @@ const server = createServer((req, res) => {
       }
       if (u.pathname === "/api/spend" && req.method === "GET") return send(200, spendView());
       /* 🔴 RR-474c · the one GitHub token for all products: saved, replaced, removed. No answer carries the token, its ending or its length */
+      if (u.pathname === "/api/notices") { /* RR-501 */
+        if (req.method === "POST") { const m = json().mode; if (!Object.hasOwn(NOTICE_MODES, m)) return send(400, { refused: "Choose one of the three." }); CONFIG.notices = m; saveConfig(); }
+        return send(200, { mode: noticeModeOf(CONFIG), choices: Object.entries(NOTICE_MODES).map(([id, label]) => ({ id, label })) });
+      }
       if (u.pathname === "/api/github-token") {
         const view = () => ({ saved: OWN_KEYS.status(SHARED_GITHUB).saved, products: store.list().map((p) => ({ id: p.id, name: p.name ?? p.product?.name ?? p.id, uses: githubUse(p.id), repo: pread(p.id, "publish.json")?.repo ?? null, note: tokenNote(p.id) })).filter((p) => p.uses) });
         if (req.method === "GET") return send(200, view());

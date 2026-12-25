@@ -15,6 +15,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { apHandle, apMemoryStore, productKey, seal, open, sealKey } from "../site/autopilot-server.mjs";
 import { lookOnly } from "../desktop/autopilot-runner.mjs";
 import { drySteps, dryKeys, STEPS } from "../desktop/autopilot.mjs";
+import { checksOf } from "../desktop/go-live.mjs";
 import { encode, packFiles } from "../desktop/autopilot-sync.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), ".."), RK = "runner-key-for-tests-only-0123456789", ENV = { CRON_SECRET: "cron-secret-for-tests-only", AUTOPILOT_RUNNER_KEY: RK }, ACC = "acct-w1";
@@ -99,4 +100,9 @@ test("the dry parts by themselves: no step that sends is left, and no key but th
   let sent = 0; const real = Object.fromEntries(STEPS.map((s) => [s.key, async () => { sent++; return { ok: true }; }])), d = drySteps(real); for (const k of ["gate", "goLive", "engines", "links"]) await d[k](); assert.equal(sent, 0); await d.answers(); assert.equal(sent, 1);
   const K = dryKeys({ available: true, where: "x", get: (n) => `value of ${n}`, sources: (n) => [n], status: () => ({ saved: true }), set: () => assert.fail("written"), remove: () => assert.fail("removed") }, ["ANTHROPIC_API_KEY"]);
   assert.equal(K.get("GITHUB_TOKEN_X"), null); assert.equal(K.status("GITHUB_TOKEN_X").saved, false); assert.deepEqual(K.sources("DATAFORSEO_LOGIN"), []); assert.equal(K.get("ANTHROPIC_API_KEY"), "value of ANTHROPIC_API_KEY"); assert.equal(K.set("A", "b").ok, false); K.remove("A");
+});
+test("go-live: a check list GitHub refuses to show is not green", async () => {
+  const gh = (runs, st) => ({ get: async (p) => (p.includes("/check-runs") ? runs : st) }), ok = (j) => ({ ok: true, status: 200, j }), no = { ok: false, status: 403, j: { message: "Resource not accessible by personal access token" } };
+  assert.equal((await checksOf(gh(ok({ check_runs: [{ name: "a", status: "completed", conclusion: "success" }] }), ok({ statuses: [] })), "o/r", "s")).ok, true);
+  for (const [a, b, why] of [[no, ok({ statuses: [] }), /checks could not be read \(403\)/], [ok({ check_runs: [] }), no, /commit statuses could not be read \(403\)/]]) { const c = await checksOf(gh(a, b), "o/r", "s"); assert.equal(c.ok, false); assert.match(c.failed.join(), why); }
 });

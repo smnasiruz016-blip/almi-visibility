@@ -2,7 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AlmiVisibility</title>
 <style>
 /*SUNRISE*/
-body{margin:0;background:var(--cream);color:var(--text);font:15px/1.55 var(--font);min-height:100vh;display:flex;flex-direction:column}
+body{margin:0;background:var(--cream);color:var(--text);font:15px/1.55 var(--font);height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+/* 🔴 RR-501: the page scrolls in its own area and the job bar has a place of its own under it, so the bar can never lie over a button */
+#page{flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;outline:none} #page>*{flex-shrink:0}
 main{flex:1 0 auto;width:100%;box-sizing:border-box}
 h1,h2,h3{color:var(--ink);margin:0 0 6px} h1{font-size:22px} h2{font-size:18px}
 header{display:flex;align-items:center;gap:14px;padding:10px 20px;background:var(--white);border-bottom:3px solid var(--peach);flex-wrap:wrap}
@@ -70,29 +72,31 @@ button.copy{padding:2px 10px;font-size:12px;margin-left:6px} .plan{background:#F
 .purpose{margin:6px 0 0;font-size:14px;color:var(--muted)} .nextbar{max-width:860px;width:100%;box-sizing:border-box;margin:0 auto 24px;padding:0 16px} .nextbar:empty{display:none} .starthere ol{margin:6px 0 8px 20px;padding:0} .starthere li{margin:4px 0} /* RR-359 */
 /* RR-353: the update bar, the breadcrumb, the product's actions, the big Create SEO pages button, the ticked jobs */
 .hdr{display:flex;align-items:center;gap:6px;flex-wrap:wrap} button.small{padding:5px 12px;font-size:13px}
-.updbar{max-width:860px;width:100%;box-sizing:border-box;margin:12px auto 0;padding:0 16px} .updbar:empty{display:none} /* 🔴 RR-474b (owner: "progress cards cover the whole app"): ONE small panel in the corner, in sight on every screen; the app under it stays usable */ #jobbar{position:fixed;right:12px;bottom:12px;width:min(320px,calc(100vw - 24px));max-height:min(40vh,280px);overflow:auto;box-sizing:border-box;z-index:20;background:var(--white);border:1px solid var(--peach);border-radius:12px;box-shadow:0 4px 18px rgba(26,26,46,.18);padding:8px 12px;font-size:13px} #jobbar:empty{display:none} #jobbar.min{width:auto} .jobhead{display:flex;justify-content:space-between;align-items:center;gap:10px} .jobhead button,.jobmini{padding:3px 10px;font-size:12px} .jobmini{display:block;width:100%;text-align:left;margin:6px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .jobend{margin:6px 0 0} #jobbar .jobcard{margin:6px 0 0} .redbar{background:#FDECEC;border:1px solid #C0392B;color:#7B1E13;border-radius:12px;padding:12px 14px;font-weight:600} .modepick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0} .modepick button[aria-pressed="true"]{background:#1b7f3b;border-color:#1b7f3b;color:#fff} .updbar .okbar{margin:0}
+.updbar{max-width:860px;width:100%;box-sizing:border-box;margin:12px auto 0;padding:0 16px} .updbar:empty{display:none} /* RR-501: the job bar: one line under the page, on every screen; opened, it takes room from the page and scrolls inside itself */ #jobbar{flex:0 0 auto;max-height:45vh;display:flex;flex-direction:column;box-sizing:border-box;background:var(--white);border-top:2px solid var(--peach);font-size:13px} #jobbar:empty{display:none} .jobline{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 16px;border-radius:0;background:none;color:inherit;font-size:14px;text-align:left;flex:0 0 auto} .jobline b{white-space:nowrap} .jobline .jobnow{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400} .jobline .jobtog{margin-left:auto;text-decoration:underline} .jobline:focus-visible{outline:3px solid var(--coral);outline-offset:-3px} #joblist{overflow:auto;min-height:0;padding:0 16px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px} #joblist .jobcard{margin:0} #joblist .jobcard button{min-height:36px;padding:4px 14px;font-size:13px} .jobend{margin:0;padding:6px 0} .jobleave{grid-column:1/-1;margin:0} @media print{body{height:auto;overflow:visible;display:block} #page{overflow:visible;display:block} #jobbar{display:none}} .redbar{background:#FDECEC;border:1px solid #C0392B;color:#7B1E13;border-radius:12px;padding:12px 14px;font-weight:600} .modepick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0} .modepick button[aria-pressed="true"]{background:#1b7f3b;border-color:#1b7f3b;color:#fff} .updbar .okbar{margin:0}
 .crumbs{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin-left:8px;font-size:14px;color:var(--muted)} .crumbs button{background:none;border:0;padding:2px 4px;color:var(--ink);text-decoration:underline;font-weight:600} .crumbs .here{color:var(--ink);font-weight:700}
 .pact{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .pact button{padding:6px 14px;font-size:13px} .product .open{display:inline-block;margin-top:6px;color:var(--ink);font-weight:700}
 .bigact{background:#FFF1E6;border:2px solid var(--coral)} .bigact button.big{font-size:19px;padding:16px 30px}
 a.btnlink{display:inline-block;font-weight:600;padding:6px 14px;border-radius:999px;border:1px solid var(--coral);color:var(--ink);text-decoration:none;font-size:13px} .jobst{font-weight:600} .plainsum{font-size:16px;margin:4px 0 10px} .report{border-top:1px solid var(--peach);margin-top:12px;padding-top:10px} .report h3{font-size:18px} .bigrow{margin-top:14px} .fcard .fgo{display:inline-block;margin-top:8px;padding:6px 14px;border-radius:9999px;background:var(--coral,#FF7A6B);color:var(--ink,#1A1A2E);font-weight:600}details.more{margin-top:10px} details.more summary{cursor:pointer;color:var(--muted)} .twochoice{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 @media (max-width:560px){header img.maker{height:36px} .company{flex-direction:column;align-items:flex-start}}
-@media (prefers-color-scheme:dark){body{background:var(--night);color:var(--cream)} h1,h2,h3,label{color:var(--cream)} .card,.product,header{background:#1E1A15;border-color:#3A2F22} .meta,.ask,.steps,.company .site,.product .addr,header .lic{color:#E7D9C3} header .app{color:var(--cream)} input,select{background:#1E1A15;color:var(--cream);border-color:#3A2F22} a{color:#9CC8FF} a:visited{color:#C9B3FF} textarea{background:#1E1A15;color:var(--cream);border-color:#3A2F22} .plan{background:#241D14} .okbar{background:#163323;color:#CFF2DD} .bigact,.warn{background:#241D14} #jobbar{background:#1E1A15;border-color:#3A2F22} .redbar{background:#3A1512;color:#FFD9D3} .crumbs button,.crumbs .here{color:var(--cream)}}
+@media (prefers-color-scheme:dark){body{background:var(--night);color:var(--cream)} h1,h2,h3,label{color:var(--cream)} .card,.product,header{background:#1E1A15;border-color:#3A2F22} .meta,.ask,.steps,.company .site,.product .addr,header .lic{color:#E7D9C3} header .app{color:var(--cream)} input,select{background:#1E1A15;color:var(--cream);border-color:#3A2F22} a{color:#9CC8FF} a:visited{color:#C9B3FF} textarea{background:#1E1A15;color:var(--cream);border-color:#3A2F22} .plan{background:#241D14} .okbar{background:#163323;color:#CFF2DD} .bigact,.warn{background:#241D14} #jobbar,.jobcard{background:#1E1A15;border-color:#3A2F22} .redbar{background:#3A1512;color:#FFD9D3} .crumbs button,.crumbs .here{color:var(--cream)}}
 .big.apon{background:#1b7f3b;border-color:#1b7f3b;color:#fff}.big.apoff{background:#c2410c;border-color:#c2410c;color:#fff}.apsw{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
 .jobpics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}.jobpics img{width:100%;height:auto;border:1px solid #d1d5db;border-radius:6px;display:block}
 </style></head>
 <body>
+<div id="page" tabindex="-1">
 <header><img class="maker" src="/brand/almiworld-logo.png" alt="AlmiWorld — live beautifully"><span class="app">Visibility</span><span class="lic" id="lic"></span><span class="hdr"><button class="small" id="guidebtn" type="button" aria-expanded="false">Guide</button> <button class="ghost small" id="helpbtn" type="button">Help</button> <button class="ghost small" id="updchk" type="button">Check for updates</button> <span class="meta" id="updmsg" role="status"></span></span></header>
 <div class="band"></div>
 <div id="guidebox" class="updbar"></div>
 <div id="updbar" class="updbar"></div>
 <div id="aikeybar" class="updbar" role="alert"></div>
 <div id="downbar" class="updbar" role="alert"></div>
-<div id="jobbar" aria-label="Running jobs"></div>
 <div id="backbar" class="backbar"></div>
 <div id="prodbar" class="updbar"></div>
 <main id="app"></main>
 <div id="nextbar" class="nextbar"></div>
 <footer>Made by <b>AlmiWorld</b> · live beautifully · <span id="ver"></span></footer>
+</div>
+<div id="jobbar" role="region" aria-label="Running jobs"></div>
 <script>
 const $ = (s) => document.querySelector(s);
 /* RR-323: a Keyword Planner export is UTF-16 — File.text() reads every file as UTF-8; the byte-order mark decides */
@@ -198,7 +202,7 @@ const SCREEN_GUIDE = {
   searchDataScreen: { line: "Optional: Google's results from your own DataForSEO account, only if you want it. AlmiSEO Data and your own AI in your browser need no other service.", next: OVERVIEW, steps: ["Decide if you want it: it is off until you switch it on.", "Save your login for apps.", "Set the most it may spend, then switch it on."] },
   almiSeoScreen: { line: "What Visibility knows about this product: AlmiWorld's research, what it found on your pages, and the lists to use.", next: OVERVIEW, steps: ["Read what is there.", "Under \"Add more sources\", connect what you have.", "Open Keywords, Titles and Articles to copy what you need."] },
   planScreen: { line: "Your Visibility plan and licence key.", next: PRODUCTS, steps: ["Add your licence key, or manage your plan."] },
-  appSettings: { line: "What every product shares: one GitHub token for publishing.", next: PRODUCTS, steps: ["Paste your GitHub token once.", "Press \"Save and test all products\".", "A product keeps a token of its own only if you set one in its Publish settings."] },
+  appSettings: { line: "What every product shares: one GitHub token for publishing, and which notifications come.", next: PRODUCTS, steps: ["Paste your GitHub token once.", "Press \"Save and test all products\".", "A product keeps a token of its own only if you set one in its Publish settings."] },
   company: { line: "Your company's name, website and logo.", next: PRODUCTS, steps: ["Fill in each box.", "Save."] },
   addProduct: { line: "Add a product: its name and website.", next: PRODUCTS, steps: ["Enter its name and website.", "Press the button. Visibility checks it for you."] },
   googleSignInScreen: { line: "Sign in with Google once, for Search Console.", next: PRODUCTS, steps: ["Follow the steps on this screen.", "Then connect your product under Add more sources."] },
@@ -294,14 +298,18 @@ function notifySwitch() {
   };
 }
 async function todayLines(products) {
+  const fresh = [];
   for (const p of products) {
     const el = [...document.querySelectorAll("[data-today]")].find((x) => x.dataset.today === p.id); if (!el) continue;
     const t = await get(`/api/products/${encodeURIComponent(p.id)}/articles/today`); if (!t || t.refused || !t.line) continue;
     el.textContent = t.line; el.dataset.state = t.state;
     if (t.state !== "ready" || !notifyOn() || !("Notification" in window) || Notification.permission !== "granted") continue;
     const k = `av-told-${p.id}-${new Date().toISOString().slice(0, 10)}`; let told = true; try { told = localStorage.getItem(k) === "1"; localStorage.setItem(k, "1"); } catch {}
-    if (!told) new Notification(`${p.name}: today's article is ready`, { body: t.line });
+    if (!told) fresh.push({ name: p.name, line: t.line });
   }
+  /* RR-501: Off is off for this one too, and several are one */
+  if (!fresh.length || (await get("/api/notices"))?.mode === "off") return;
+  if (fresh.length === 1) new Notification(`${fresh[0].name} — today's article is ready`, { body: fresh[0].line }); else new Notification(`${fresh.length} articles are ready`, { body: fresh.map((x) => x.name).join(" · ") });
 }
 /* RR-344 B1 + B3, RR-474 · today's article: write one now (the next question, or the client's own), where it goes, its export files, its posts for
  * LinkedIn, Facebook and Pinterest, the tone, the product's own claims and a WordPress site for articles only */
@@ -422,27 +430,36 @@ async function goNext(id, action) {
   return work("Overview");
 }
 /* 🔴 RR-362 item 6 · THE BAR ON EVERY SCREEN: how much is done, about how long is left, what is happening now; a long job says the window may be closed */
-const jobHtml = (j) => j.running ? `<div class="jobcard" data-job="${esc(j.key)}"><p style="margin:0"><b>${esc(j.label)}</b>${j.of ? ` — <b data-jobcount>${j.done} of ${j.of}${j.unit ? ` ${esc(j.unit)}` : ""}</b>` : ""}${j.leftLine ? ` · ${esc(j.leftLine)}` : ""}${j.stoppable ? ` <button class="ghost" type="button" data-jobstop="${esc(j.product)}">Stop</button>` : ""}</p><div class="progress"><div style="width:${j.percent ?? 5}%"></div></div><p class="meta" style="margin:0">${esc(j.what ?? "")}${j.canClose ? " · You can close this window. The work goes on, and you get a notification when it is done." : ""}</p></div>` : "";
+/* RR-501: every job says whose it is; the same job again is one entry with its count */
+const jobTitle = (j) => `${j.name ? `${j.name} — ` : ""}${j.label}`, jobRuns = (j) => (j.runs > 1 ? ` <span class="meta" data-jobruns>run ${j.runs}</span>` : "");
+const jobHtml = (j) => j.running ? `<div class="jobcard" data-job="${esc(j.key)}"><p style="margin:0"><b>${esc(jobTitle(j))}</b>${jobRuns(j)}${j.of ? ` — <b data-jobcount>${j.done} of ${j.of}${j.unit ? ` ${esc(j.unit)}` : ""}</b>` : ""}${j.leftLine ? ` · ${esc(j.leftLine)}` : ""}${j.stoppable ? ` <button class="ghost" type="button" data-jobstop="${esc(j.product)}">Stop</button>` : ""}</p><div class="progress"><div style="width:${j.percent ?? 5}%"></div></div><p class="meta" style="margin:0">${esc(j.what ?? "")}</p></div>` : "";
+/* what is promised about a notice is what the setting really sends */
+const LEAVE = { all: "You can close this window. The work goes on, and you get a notification when it is done.", important: "You can close this window. The work goes on. You get a notification only if something fails or needs you.", off: "You can close this window. The work goes on. Notifications are off." };
 /* 🔴 RR-372: why the app stopped, in plain words, with what the owner can send */
 function crashNotice(c) { const box = $("#downbar"); if (!c || !box || $("#crashline")) return; const d = document.createElement("div"); d.className = "warn"; d.id = "crashline"; d.innerHTML = `<p style="margin:0 0 8px">${esc(c.line)}</p><button class="ghost" id="crashcopy" type="button">Send this to support (copy)</button> <button class="ghost" id="crashok" type="button">OK</button>`; box.parentElement.insertBefore(d, box); $("#crashcopy").onclick = async () => { try { await navigator.clipboard.writeText(c.support); $("#crashcopy").textContent = "Copied. Paste it to support."; } catch { $("#crashcopy").textContent = "Could not copy."; } }; $("#crashok").onclick = () => { d.remove(); fetch("/api/crash/seen", { method: "POST" }).catch(() => {}); }; }
-let DOWN = 0, APP_VERSION = null, JOBS_LAST = [], JOB_OPEN = null, JOBS_MIN = (() => { try { return localStorage.getItem("av-jobs-min") === "yes"; } catch { return false; } })();
-/* 🔴 RR-474b · the corner panel: how many run, ONE full card, one line for each other job; an ended job goes by itself */
+let DOWN = 0, APP_VERSION = null, JOBS_LAST = [], NOTICE_MODE = "important", JOBS_OPEN = (() => { try { return localStorage.getItem("av-jobs-open") === "yes"; } catch { return false; } })();
+/* 🔴 RR-474b, RR-501 · the job bar: how many run, on one line; opened, every job; an ended job goes by itself */
 /* 🔴 RR-373 item 6: Stop keeps what is written */
 const jobStops = (root) => root?.querySelectorAll("[data-jobstop]").forEach((b) => (b.onclick = async () => { b.disabled = true; b.textContent = "Stopping…"; await post(`/api/products/${encodeURIComponent(b.dataset.jobstop)}/publish/stop`, {}); }));
 /* a short job that went well says nothing when it ends; a long one, or a failure, does */
 const jobShown = (j) => j.running || (j.ok === false ? (j.ago ?? 0) < 30 : j.seconds >= 20 && (j.ago ?? 0) < 8);
-function jobsPanel(jobs, { min = false, open = null } = {}) {
-  const run = jobs.filter((j) => j.running), ended = jobs.filter((j) => !j.running && jobShown(j)).slice(-3); if (!run.length && !ended.length) return "";
-  const head = `<div class="jobhead"><b data-jobsrunning>${run.length ? `${run.length} job${run.length === 1 ? "" : "s"} running` : "Finished"}</b><button class="ghost" type="button" data-jobmin aria-expanded="${min ? "false" : "true"}">${min ? "Show" : "Minimise"}</button></div>`; if (min) return head;
-  const top = run.find((j) => j.key === open) ?? run[0] ?? null;
-  return `${head}${top ? jobHtml(top) : ""}${run.filter((j) => j !== top).map((j) => `<button class="ghost jobmini" type="button" data-jobopen="${esc(j.key)}">${esc(j.label)}${j.of ? ` — ${j.done} of ${j.of}` : ""}</button>`).join("")}${ended.map((j) => `<p class="jobend ${j.ok ? "" : "err"}">${j.ok ? "✓" : "!"} <b>${esc(j.label)}</b>${j.line ? ` — ${esc(j.line)}` : ""}</p>`).join("")}`;
+function jobsPanel(jobs, { open = false, mode = "important" } = {}) {
+  const run = jobs.filter((j) => j.running), ended = jobs.filter((j) => !j.running && jobShown(j)), bad = ended.filter((j) => j.ok === false); if (!run.length && !ended.length) return "";
+  const n = (k, w) => `${k} job${k === 1 ? "" : "s"} ${w}`, now = bad.at(-1) ?? run[0] ?? ended.at(-1);
+  const head = `<button class="jobline" type="button" data-jobtoggle aria-expanded="${open}" aria-controls="joblist"><b data-jobsrunning>${run.length ? n(run.length, "running") : n(ended.length, bad.length ? "ended" : "finished")}</b><span class="jobnow ${now.ok === false ? "err" : ""}">${open ? "" : `${now.running ? "" : now.ok ? "✓ " : "! "}${esc(jobTitle(now))}${now.running && now.of ? ` ${now.done} of ${now.of}` : !now.running && now.line ? `: ${esc(now.line)}` : ""}`}</span><span class="jobtog">${open ? "Close" : "Show"}</span></button>`; if (!open) return head;
+  return `${head}<div id="joblist">${ended.reverse().map((j) => `<p class="jobend ${j.ok ? "" : "err"}">${j.ok ? "✓" : "!"} <b>${esc(jobTitle(j))}</b>${jobRuns(j)}${j.line ? ` — ${esc(j.line)}` : ""}</p>`).join("")}${run.map(jobHtml).join("")}${run.some((j) => j.canClose) ? `<p class="meta jobleave">${LEAVE[mode] ?? LEAVE.important}</p>` : ""}</div>`;
 }
 function drawJobs(jobs = JOBS_LAST) {
-  JOBS_LAST = jobs; const box = $("#jobbar"); if (!box) return; const html = jobsPanel(jobs, { min: JOBS_MIN, open: JOB_OPEN }); if (box.dataset.was === html) return;
-  box.innerHTML = html; box.dataset.was = html; box.className = JOBS_MIN ? "min" : ""; document.body.style.paddingBottom = html ? `${box.offsetHeight + 24}px` : ""; /* the end of a page can always be scrolled clear of the panel */
-  const m = box.querySelector("[data-jobmin]"); if (m) m.onclick = () => { JOBS_MIN = !JOBS_MIN; try { localStorage.setItem("av-jobs-min", JOBS_MIN ? "yes" : "no"); } catch {} drawJobs(); };
-  box.querySelectorAll("[data-jobopen]").forEach((b) => (b.onclick = () => { JOB_OPEN = b.dataset.jobopen; drawJobs(); })); jobStops(box);
+  JOBS_LAST = jobs; const box = $("#jobbar"); if (!box) return; const html = jobsPanel(jobs, { open: JOBS_OPEN, mode: NOTICE_MODE }); if (box.dataset.was === html) return;
+  const held = document.activeElement?.closest?.("#jobbar") ? document.activeElement.dataset : null, at = $("#joblist")?.scrollTop ?? 0; box.innerHTML = html; box.dataset.was = html; if ($("#joblist")) $("#joblist").scrollTop = at;
+  const m = box.querySelector("[data-jobtoggle]"); if (m) m.onclick = () => jobsOpen(!JOBS_OPEN); jobStops(box);
+  if (held) (held.jobstop && [...box.querySelectorAll("[data-jobstop]")].find((b) => b.dataset.jobstop === held.jobstop) || m)?.focus({ preventScroll: true }); /* the count moves every second: the keyboard keeps its place */
 }
+function jobsOpen(on) { JOBS_OPEN = on; try { localStorage.setItem("av-jobs-open", on ? "yes" : "no"); } catch {} drawJobs(); }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && JOBS_OPEN && document.activeElement?.closest?.("#jobbar")) return jobsOpen(false);
+  if (document.activeElement === document.body && /^(?:PageDown|PageUp|Home|End|ArrowDown|ArrowUp| )$/.test(e.key)) $("#page").focus({ preventScroll: true }); /* the scroll keys work before anything was clicked */
+});
 /* 🔴 RR-474b: a refused AI key, in red on every screen, until a key works */
 function aiKeyBar(ai) {
   const box = $("#aikeybar"), was = ai?.line ?? ""; if (!box || box.dataset.was === was) return; box.dataset.was = was;
@@ -456,7 +473,7 @@ async function jobLoop() {
   const down = $("#downbar");
   /* the app itself stopped: said, with what to do; the work starts again by itself (a run in progress is remembered) */
   if (!J && down && DOWN >= 3 && !$("#updback")) { down.innerHTML = `<div class="warn" id="appdown">Visibility stopped working just now. Open it again from its desktop icon. Nothing is lost, and work that was running starts again by itself.</div>`; drawJobs([]); }
-  if (J) { if (DOWN) { DOWN = 0; if (down) down.innerHTML = ""; } drawJobs(J.jobs); aiKeyBar(J.ai); }
+  if (J) { if (DOWN) { DOWN = 0; if (down) down.innerHTML = ""; } NOTICE_MODE = J.notices ?? NOTICE_MODE; drawJobs(J.jobs); aiKeyBar(J.ai); }
   if (J) { pagesAfterJobs(J.jobs); crashNotice(J.crash); }
   setTimeout(jobLoop, J?.jobs?.some(jobShown) ? 1500 : 5000);
 }
@@ -468,7 +485,7 @@ const readyWords = (n) => `${n.newReady} new page${n.newReady === 1 ? "" : "s"}$
 function cardsHtml(cards, { checking = false } = {}) {
   const sorted = [...cards.filter((c) => c.recommended), ...cards.filter((c) => !c.recommended)];
   /* a check that is running is never offered again — its card says so */
-  return `<div class="fcards">${sorted.map((c) => c.id === "check" && checking ? `<button class="fcard" disabled><h3>${esc(c.title)}</h3><p><b>Running now</b> — see its progress in the corner.</p></button>` : `<button class="fcard" data-f="${esc(c.id)}"><h3>${esc(c.title)} ${c.recommended ? `<span class="rec">Recommended for you now</span>` : ""}</h3><p>${esc(c.does)}</p><p><b>You get:</b> ${esc(c.youGet)}</p><p class="meta">${esc(c.time)}</p>${c.needs?.length ? `<p class="needs">Needs: ${esc(c.needs.map((n) => n.what).join("; "))}</p>` : ""}<span class="fgo">${c.id === "google" ? "Connect" : "Open"} →</span></button>`).join("")}</div>`;
+  return `<div class="fcards">${sorted.map((c) => c.id === "check" && checking ? `<button class="fcard" disabled><h3>${esc(c.title)}</h3><p><b>Running now</b> — see its progress at the bottom of the window.</p></button>` : `<button class="fcard" data-f="${esc(c.id)}"><h3>${esc(c.title)} ${c.recommended ? `<span class="rec">Recommended for you now</span>` : ""}</h3><p>${esc(c.does)}</p><p><b>You get:</b> ${esc(c.youGet)}</p><p class="meta">${esc(c.time)}</p>${c.needs?.length ? `<p class="needs">Needs: ${esc(c.needs.map((n) => n.what).join("; "))}</p>` : ""}<span class="fgo">${c.id === "google" ? "Connect" : "Open"} →</span></button>`).join("")}</div>`;
 }
 async function tour() {
   if (!(await get("/api/tour")).show) return;
@@ -584,7 +601,15 @@ async function appSettings() {
   $("#ghsave").onclick = async () => { const token = $("#ghtk").value; $("#ghtk").value = ""; const r = await post("/api/github-token", { token }); if (r.refused) return note($("#err"), r.refused, "err"); DIRTY = false; await appSettings(); note($("#err"), r.line, "ok"); $("#ghtest").click(); };
   $("#ghtest").onclick = async () => { $("#ghtest").disabled = $("#ghsave").disabled = true; try { await testAll(); } finally { if ($("#ghtest")) $("#ghtest").disabled = $("#ghsave").disabled = false; } };
   if ($("#ghdel")) $("#ghdel").onclick = async () => { const r = await post("/api/github-token", { remove: true }); await appSettings(); note($("#err"), r.line ?? r.refused, r.refused ? "err" : "ok"); };
-  await connectionsCard();
+  await noticesCard(); await connectionsCard();
+}
+/* 🔴 RR-501 · which Windows (or Mac) notifications come; kept on this computer, for every product */
+const NOTICE_HELP = { all: "Also when a job of 2 minutes or more finishes well.", important: "A job failed, or something waits for you: an approval, a refused AI key, a new bad review.", off: "No notification at all. The app still shows everything on its screens." };
+async function noticesCard() {
+  const N = await get("/api/notices"), box = document.createElement("div"); box.className = "card"; box.id = "notices";
+  box.innerHTML = `<h2>System notifications</h2><p class="ask">Choose what Windows or your Mac tells you while Visibility works. Jobs that end close together come as one notification.</p><fieldset style="border:0;padding:0;margin:0"><legend class="sr" style="position:absolute;clip-path:inset(50%)">System notifications</legend>${N.choices.map((c) => `<label class="check" style="display:block;margin:8px 0"><input type="radio" class="nodirty" name="notices" value="${esc(c.id)}" ${c.id === N.mode ? "checked" : ""}> <b>${esc(c.label)}</b><br><span class="meta">${esc(NOTICE_HELP[c.id] ?? "")}</span></label>`).join("")}</fieldset><p class="meta" role="status" id="noticemsg"></p>`;
+  $("#app").append(box);
+  for (const i of box.querySelectorAll("input[name=notices]")) i.onchange = async () => { const r = await post("/api/notices", { mode: i.value }); if (r.refused) return note($("#noticemsg"), r.refused, "err"); NOTICE_MODE = r.mode; drawJobs(); note($("#noticemsg"), "Saved.", "ok"); };
 }
 /* RR-496 · CONNECTIONS: each network is connected by the client on its own sign-in page; app ids and keys are kept on this computer, never shown again */
 const CONN_FIELDS = { twilio: [["sid", "Account SID (AC…)"], ["from", "Your Twilio phone number (+…)"], ["secret", "Auth token", true]], appstore: [["issuer", "Issuer ID"], ["kid", "Key ID"], ["vendor", "Vendor number"], ["secret", "The .p8 key (open the file, paste all of it)", true]], appleads: [["clientId", "Client ID (SEARCHADS.…)"], ["teamId", "Team ID (SEARCHADS.…)"], ["kid", "Key ID"], ["orgId", "Organisation ID"], ["secret", "The private key (paste all of it)", true]] };
@@ -1567,7 +1592,7 @@ async function pagesBox(waitingOnly = false) {
   document.querySelectorAll("[data-fixpage]").forEach((b) => (b.onclick = () => fixAll(msg(b.dataset.fixpage), b.dataset.fixpage)));
   if ($("#fixall")) $("#fixall").onclick = () => fixAll($("#allmsg"));
   if ($("#chgappr")) $("#chgappr").onclick = (e) => { e.preventDefault(); work("Overview"); }; // RR-355: the choice is changed where it was asked
-  if ($("#puball")) $("#puball").onclick = async () => { $("#puball").disabled = true; note($("#allmsg"), "Checking every page again, once, then publishing. The count is in the corner."); const r = await post(`/api/products/${encodeURIComponent(P)}/do`, { what: "publish", approved: true, background: true }); if (r.open === "publish-settings") return publishScreen(); if (r.refused) { $("#puball").disabled = false; return note($("#allmsg"), r.refused, "err"); } };
+  if ($("#puball")) $("#puball").onclick = async () => { $("#puball").disabled = true; note($("#allmsg"), "Checking every page again, once, then publishing. The count is at the bottom of the window."); const r = await post(`/api/products/${encodeURIComponent(P)}/do`, { what: "publish", approved: true, background: true }); if (r.open === "publish-settings") return publishScreen(); if (r.refused) { $("#puball").disabled = false; return note($("#allmsg"), r.refused, "err"); } };
   document.querySelectorAll("[data-pub]").forEach((b) => (b.onclick = async () => { b.disabled = true; note(msg(b.dataset.pub), "Checking the page again, then publishing…"); const r = await post(`/api/products/${encodeURIComponent(P)}/publish/draft`, { url: b.dataset.pub }); if (r.needsConnection) return publishScreen(b.dataset.pub); note(msg(b.dataset.pub), r.ok ? `${r.line} ${r.sitemap ?? ""} ${r.bing ?? ""}` : r.why ?? r.refused, r.ok ? "ok" : "err"); if (r.ok) setTimeout(() => pagesBox(waitingOnly), 1500); else b.disabled = false; }));
   document.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = async () => { const r = await post(`/api/products/${encodeURIComponent(P)}/publish/undo`, { url: b.dataset.undo }); note(msg(b.dataset.undo), r.line ?? r.refused, r.ok ? "ok" : "err"); if (r.ok) setTimeout(() => pagesBox(waitingOnly), 1500); }));
   document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => editScreen(b.dataset.edit)));

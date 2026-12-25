@@ -48,10 +48,10 @@ test("1a · ALERT: the first read only learns; a NEW 1–2 star review on Google
   await J.press("p", "reviews", "seen", {}); assert.deepEqual(J.alerts("p"), []);
   await J.press("p", "reviews", "watch", { watch: "off" }); later(1); assert.equal(await J.reviewsDue("p"), null, "the watch can be switched off");
 });
-test("1a · IN THE APP: the first screen's card carries the alert count; the hourly round runs the watch and sends a Windows notification", () => {
+test("1a · IN THE APP: the first screen's card carries the alert count; the hourly round runs the watch and sends a Windows notification (RR-501: through the client's choice of notifications)", () => {
   const main = readFileSync(join(REPO, "desktop", "main.mjs"), "utf8"), ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8");
   assert.match(main, /reviewAlerts: \(pread\(s\.id, "seo-reviews\.json", \{\}\)\?\.alerts \?\? \[\]\)\.length/);
-  assert.match(main, /JOBS_RUN\(\)\.reviewsDue\(p\.id\); if \(a\?\.length && CONFIG\.toasts !== false\) windowsToast\(/);
+  assert.match(main, /JOBS_RUN\(\)\.reviewsDue\(p\.id\); if \(a\?\.length\) NOTICES\.add\(\{ kind: "action"/);
   assert.match(ui, /data-revalert="\$\{esc\(p\.id\)\}"/); assert.match(ui, /new bad review/);
 });
 

@@ -56,7 +56,7 @@ import { sharedGithubKeys, fallbackLine, SHARED_GITHUB, SHARED_SCREEN, GITHUB_RE
 import { aiKeyWatch, REFUSED_FILE } from "./ai-key.mjs"; // RR-474b: one watch over every AI call
 import { aiBridge } from "./ai-bridge.mjs"; // RR-493
 import { coverPicture } from "./article-extras.mjs"; // RR-493
-import { oneCycle, nextDue, apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
+import { drySteps, dryKeys, oneCycle, nextDue, apState, isDue, runCycle, weeklyReport, costPlan, AP_FILE, AP_RUNS, AP_WEEKLY, EVERY_MS, MODES } from "./autopilot.mjs"; // RR-386
 import { githubApi, goLive } from "./go-live.mjs"; // RR-386
 import { apClient, packFiles, unpackFiles, joinBundles, hashesOf, baseOf } from "./autopilot-sync.mjs"; // RR-386
 import { LICENCE_HEADER, licenceHeaderOf } from "./keyword-service.mjs"; // RR-386
@@ -199,7 +199,8 @@ let updateFound = null, updateReady = null, updateDownloading = null; // RR-355:
 /* RR-306 A3: the client's own keys — pasted in the app, kept in Windows' secure store (Credential Manager); this computer's settings by NAME
  * as a fallback. A memory store only for tests (config testSecretsInMemory) — nothing persists there. */
 /* 🔴 RR-386: the runner's headless app (secretsFromEnvOnly) never opens a secure store — not even on Windows: its keys come from its own process only */
-const OWN_KEYS = keyStore({ backend: CONFIG.secretsFromEnvOnly === true ? null : CONFIG.testSecretsInMemory === true ? memoryBackend() : secureBackendFor(process.platform, { windows: () => windowsBackend() }) /* RR-388 C: Windows unchanged; the Keychain on a Mac */, env: process.env });
+const ALL_KEYS = keyStore({ backend: CONFIG.secretsFromEnvOnly === true ? null : CONFIG.testSecretsInMemory === true ? memoryBackend() : secureBackendFor(process.platform, { windows: () => windowsBackend() }) /* RR-388 C: Windows unchanged; the Keychain on a Mac */, env: process.env });
+const OWN_KEYS = CONFIG.dryCycle === true ? dryKeys(ALL_KEYS, Object.values(KEY_NAMES.ai)) : ALL_KEYS; /* a dry cycle's app can read the AI key and no other */
 /* 🔴 RR-474c: a product's GitHub token is its own where one was set, else the shared one; a refused own token gives way to the shared one at the call itself */
 const GH = sharedGithubKeys({ keys: OWN_KEYS, fetchImpl: globalThis.fetch, bases: [CONFIG.testPublishBase ?? "https://api.github.com"],
   load: () => { try { const x = JSON.parse(readFileSync(join(DATA, GITHUB_REFUSED_FILE), "utf8")); return Array.isArray(x) ? x : []; } catch { return []; } }, save: (x) => { try { writeFileSync(join(DATA, GITHUB_REFUSED_FILE), JSON.stringify(x)); } catch { /* known until the app closes */ } } });
@@ -675,7 +676,7 @@ async function cycleNow(id, { approved, where }) {
     /* the key is asked about first, at no cost: a refused one stops the AI steps before the first of them */
     if (usesClaude(id)) { const good = await aiKeyGood(aiOf(store.read(id)).key); if (good === false) AI_KEY.refuse(); else if (good === true && AI_KEY.state()?.kind === "key") AI_KEY.clear(); }
     await pageCounts(id, { fresh: true }).catch(() => null);
-    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
+    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: CONFIG.dryCycle === true ? drySteps(autopilotSteps(id)) : autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
     if (c.waiting) { end = { ok: true, line: c.line }; return c; }
     end = { ok: c.ok, line: c.aiStopped ?? (c.ok ? "Autopilot cycle finished: see Autopilot." : "Autopilot cycle finished, but a step needs you: see Autopilot.") };
     const runs = [...pread(id, AP_RUNS, []), c].slice(-60); pwrite(id, AP_RUNS, runs);
@@ -721,17 +722,27 @@ async function apSyncProduct(id) {
     return { ok: true, version, pulled: Boolean(from), from, sent: changed };
   } catch (e) { return { ok: false, why: scrub(e?.message ?? e) }; } finally { AP_SYNCING.delete(id); }
 }
+/** the keys typed for our server, tried at once: { refused: why } or { line: what is good }. No answer from a service = not known, said, and kept. Never a key in the words */
+async function triedKeys(id, keys) {
+  const said = [];
+  if (keys.ANTHROPIC_API_KEY) { const good = await aiKeyGood(keys.ANTHROPIC_API_KEY); if (good === false) return { refused: "Nothing was saved: Anthropic refused this AI key. Copy the whole key again from the Anthropic Console (API keys), or make a new one, and paste it here." }; said.push(good ? "AI key: OK." : "AI key: saved, not checked (Anthropic did not answer)."); }
+  const conn = withKnownFolder(pread(id, "publish.json"));
+  if (keys.GITHUB_TOKEN && conn?.kind === "github") { const t = await testGithubConnection({ target: conn, key: keys.GITHUB_TOKEN, allowLocal, testBase: CONFIG.testPublishBase ?? null }), no = t.rows.find((x) => !x.ok); if (no && [401, 403, 404].includes(no.status)) return { refused: `Nothing was saved. GitHub token: ${no.line}` }; said.push(t.ok ? "GitHub token: OK." : "GitHub token: saved, not checked (GitHub did not answer)."); }
+  return { line: said.length ? `${said.join(" ")} ` : "" };
+}
 /** GET: what the server keeps; POST { on, keys, email }: autopilot on our server on/off, the keys the runner needs (typed here once, sealed there, never shown again) */
 async function autopilotServer(id, body) {
   const c = apServer(); if (!c) return { ok: false, why: "No licence: the server cannot keep your product." };
   if (body?.phone === true) { const p = await c.phone(id).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) })); return p.ok ? { ok: true, link: p.link, until: p.until, mailed: p.mailed, line: `Your phone link (works until ${String(p.until).slice(0, 10)}; a new one replaces it): open it on your phone to see the last cycle and the weekly report, and to turn autopilot OFF.${p.mailed ? " It was also sent to your report e-mail." : ""} It is shown only now — keep it to yourself.` } : { ok: false, why: p.why ?? "Turn on our server first." }; }
   if (!body) { const info = await c.info(id).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) })); return { ...info, local: (() => { try { return JSON.parse(readFileSync(apSyncFile(id), "utf8")).version; } catch { return 0; } })() }; }
-  const st = apRead(id), keys = body.keys && typeof body.keys === "object" ? Object.fromEntries(Object.entries(body.keys).filter(([, v]) => typeof v === "string")) : undefined;
-  const r = await c.set(id, { ...(body.on === true ? { mode: "autopilot" } : body.on === false ? { mode: "review" } : {}), ...(keys ? { keys } : {}), ...(typeof body.email === "string" ? { email: body.email } : {}) }).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) }));
+  const st = apRead(id), keys = body.keys && typeof body.keys === "object" ? Object.fromEntries(Object.entries(body.keys).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.trim()])) : undefined;
+  /* 🔴 26 Dec 2026 (all keys changed; the server kept the old ones and was refused every day): a key is tried before it is sent, and one its own service refuses is not kept */
+  const tried = await triedKeys(id, keys ?? {}); if (tried.refused) return { ok: false, why: tried.refused };
+  const r = await c.set(id, { ...(body.on === true ? { mode: st.mode } : body.mode === MODES.AUTO || body.mode === MODES.REVIEW ? { mode: body.mode } : body.on === false ? { mode: "review" } : {}), ...(keys ? { keys } : {}), ...(typeof body.email === "string" ? { email: body.email } : {}) }).catch((e) => ({ ok: false, why: scrub(e?.message ?? e) }));
   if (r.ok === false || (r.status && r.status >= 400)) return { ok: false, why: r.why ?? "The server did not keep it." };
   if (typeof body.on === "boolean") pwrite(id, AP_FILE, { ...st, server: { on: body.on, since: new Date().toISOString() } });
   const s = body.on === true ? await apSyncProduct(id) : null;
-  return { ok: true, keys: r.keys ?? [], mode: r.mode, sync: s, line: body.on === true ? (s?.ok ? `Our server keeps your product (version ${s.version}) and runs its cycle once a day, also while this computer is off.` : `Turned on, but your product could not be sent yet: ${s?.why}. It is sent again in 10 minutes.`) : body.on === false ? "Our server no longer runs this product's cycle." : "Saved. The keys are never shown again." };
+  return { ok: true, keys: r.keys ?? [], mode: r.mode, sync: s, line: body.on === true ? (s?.ok ? `${tried.line}Our server keeps your product (version ${s.version})${st.mode === MODES.AUTO ? " and runs its cycle once a day, also while this computer is off." : ". Review first is chosen, so it runs nothing by itself."}` : `Turned on, but your product could not be sent yet: ${s?.why}. It is sent again in 10 minutes.`) : body.on === false ? "Our server no longer runs this product's cycle." : "Saved. The keys are never shown again." };
 }
 function autopilotSyncTick() { for (const p of store.list()) { try { if (apRead(p.id).server?.on) apSyncProduct(p.id).catch(() => null); } catch { /* no folder */ } } }
 const planStarted = new Map(); // RR-386 item 3
@@ -2029,7 +2040,10 @@ const server = createServer((req, res) => {
       { const r = /^\/api\/products\/([^/]+)\/(autopilot|autopilot\/run|autopilot\/secret|autopilot\/server|scan|issues|setup-guide)$/.exec(u.pathname);
         if (r && store.list().some((p) => p.id === decodeURIComponent(r[1]))) { const id = decodeURIComponent(r[1]);
           if (r[2] === "autopilot" && req.method === "GET") { await pageCounts(id).catch(() => null); const st = apRead(id), cost = costPlan(apEstimate(id), apBudget().left); return send(200, { state: st, mode: st.mode, busy: AP.running(id), busyOther: AP.busy() && !AP.running(id) ? AP.ask(id).line : null, ai: usesClaude(id) ? AI_KEY.state() : null, target: (() => { const t = withKnownFolder(pread(id, "publish.json")); return t?.kind ? { kind: t.kind, site: t.site ?? null, repo: t.repo ?? null, branch: t.branch ?? null, preview: t.kind === "github" && Boolean(previewOf(t)) } : null; })(), cost, budget: apBudget(), cycle: pread(id, "autopilot-cycle.json", null), runs: pread(id, AP_RUNS, []).slice(-10).reverse().map((c) => ({ on: c.on, ok: c.ok, usd: c.usd, where: c.where, aiStopped: c.aiStopped ?? null, steps: c.steps.map((s) => ({ name: s.name, ok: s.ok, line: s.line })) })), weekly: pread(id, AP_WEEKLY, null), scan: pread(id, SCAN_FILE, null), bypassSaved: KEYS.status(vercelBypassName(id)).saved, goLive: pread(id, "go-live.json", null) }); }
-          if (r[2] === "autopilot" && req.method === "POST") { const v = json(), mode = v.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, st = apRead(id); pwrite(id, AP_FILE, { ...st, mode, since: mode !== st.mode ? new Date().toISOString() : st.since }); didIt(id, mode === MODES.AUTO ? "Autopilot: Go live (on)." : "Autopilot: Review first (off)."); return send(200, { ok: true, mode, line: mode === MODES.AUTO ? "Go live is chosen. Autopilot is on: once a day the app finds answers, rebuilds, checks, publishes, takes the pages live after the preview passes the scan, tells Google and Bing, and reports — inside your Monthly AI limit. One press turns it off." : "Review first is chosen: nothing runs or goes out by itself. Autopilot is off." }); }
+          if (r[2] === "autopilot" && req.method === "POST") { const v = json(), mode = v.mode === MODES.AUTO ? MODES.AUTO : MODES.REVIEW, st = apRead(id); pwrite(id, AP_FILE, { ...st, mode, since: mode !== st.mode ? new Date().toISOString() : st.since }); didIt(id, mode === MODES.AUTO ? "Autopilot: Go live (on)." : "Autopilot: Review first (off).");
+            /* 🔴 26 Dec 2026: our server keeps its own mode, and only it decides what its runner takes: the click goes there at once (before, "Review first" stayed in this app) */
+            const told = st.server?.on === true ? await autopilotServer(id, { mode }) : null; if (told && !told.ok) return send(200, { ok: true, mode, serverTold: false, line: `Saved in this app, but our server did not get it: ${told.why} Press the same button again in a minute.` });
+            return send(200, { ok: true, mode, line: mode === MODES.AUTO ? "Go live is chosen. Autopilot is on: once a day the app finds answers, rebuilds, checks, publishes, takes the pages live after the preview passes the scan, tells Google and Bing, and reports — inside your Monthly AI limit. One press turns it off." : "Review first is chosen: nothing runs or goes out by itself. Autopilot is off." }); }
           if (r[2] === "autopilot/run" && req.method === "POST") { const v = json(), a = AP.ask(id); if (a.joined) return send(200, v.wait === true ? (await AP.ended(id)) ?? { ok: false, joined: true, line: a.line } : { ok: true, joined: true, line: a.line }); if (!a.ok) return send(409, { refused: a.line }); const st = apRead(id); if (st.mode !== MODES.AUTO && v.start !== true) { const cost = costPlan(apEstimate(id), apBudget().left); return send(200, { ok: false, waiting: true, cost, line: `${cost.line} Press Start to run it.` }); }
             const sv = await serverCycle(); if (sv) return send(409, { refused: sv.line }); { const b = AP.ask(id); if (!b.ok) return b.joined ? send(200, { ok: true, joined: true, line: b.line }) : send(409, { refused: b.line }); }
             const p = runAutopilot(id, { approved: v.start === true, where: v.where === "runner" ? "runner" : "app" }).catch((e) => ({ ok: false, line: scrub(e?.message ?? e) })); if (v.wait === true) return send(200, await p); return send(200, { ok: true, started: true, line: "One cycle started: its steps show here as they finish." }); }

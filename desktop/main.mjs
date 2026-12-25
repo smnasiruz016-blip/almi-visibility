@@ -620,7 +620,8 @@ async function scanFor(id, origin, { preview = false, head = null, prod = null, 
 }
 /** after a merge: the pages written to the preview are live now */
 function markLive(id, merged) { const on = new Date().toISOString(); pwrite(id, "published.json", pread(id, "published.json", []).map((x) => (x.state === "PREVIEW" ? { ...x, state: "LIVE", live: x.url, wentLive: { on, pr: merged.pr, sha: merged.sha } } : x))); }
-function autopilotSteps(id) {
+const autopilotSteps = (id) => (CONFIG.dryCycle === true ? drySteps(liveSteps(id)) : liveSteps(id)); /* a dry cycle: the steps that send are replaced */
+function liveSteps(id) {
   const before = { forGoogle: null };
   return {
     newPages: async () => { /* step 4 first, so the same make writes them */ const plans = topicPlansFresh(id), fresh = plans.filter((p) => p.status !== "approved"); for (const p of fresh) p.status = "approved"; if (fresh.length) pwrite(id, PLANS_FILE, { plans }); return { ok: true, line: fresh.length ? `${fresh.length} new page${fresh.length === 1 ? "" : "s"} from topics other sites cover approved; they are made in this cycle (noindex until they have enough answers).` : "No new topic to add.", data: { made: fresh.length, topics: fresh.slice(0, 40).map((p) => p.title ?? p.key) } }; },
@@ -676,7 +677,7 @@ async function cycleNow(id, { approved, where }) {
     /* the key is asked about first, at no cost: a refused one stops the AI steps before the first of them */
     if (usesClaude(id)) { const good = await aiKeyGood(aiOf(store.read(id)).key); if (good === false) AI_KEY.refuse(); else if (good === true && AI_KEY.state()?.kind === "key") AI_KEY.clear(); }
     await pageCounts(id, { fresh: true }).catch(() => null);
-    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: CONFIG.dryCycle === true ? drySteps(autopilotSteps(id)) : autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
+    const c = await runCycle({ mode: st.mode, approved, where, budget: apBudget(), aiStop: () => (usesClaude(id) ? AI_KEY.line() : null), estimate: async () => apEstimate(id), steps: autopilotSteps(id), save: (x) => { pwrite(id, "autopilot-cycle.json", x); const s = x.steps.at(-1); if (s) BOARD.step(key, { what: `${s.name}: ${String(s.line).slice(0, 140)}` }); } });
     if (c.waiting) { end = { ok: true, line: c.line }; return c; }
     end = { ok: c.ok, line: c.aiStopped ?? (c.ok ? "Autopilot cycle finished: see Autopilot." : "Autopilot cycle finished, but a step needs you: see Autopilot.") };
     const runs = [...pread(id, AP_RUNS, []), c].slice(-60); pwrite(id, AP_RUNS, runs);

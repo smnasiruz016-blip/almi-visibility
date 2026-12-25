@@ -63,6 +63,14 @@ export function costPlan(parts, leftUsd) {
 const round = (x) => Math.round((Number(x) || 0) * 10000) / 10000;
 
 /**
+ * 🔴 26 Dec 2026 · A DRY CYCLE (the runner's --dry): the same cycle on a copy of the product's data, with nothing going out. The steps that write
+ * outside the copy are replaced here, and the app of a dry cycle holds no publishing key at all (dryKeys): it could not publish if it tried.
+ */
+export const DRY_LINE = "Dry run: nothing was sent.";
+export const drySteps = (steps) => ({ ...steps, ...Object.fromEntries(["gate", "goLive", "engines", "links"].map((k) => [k, async () => ({ ok: true, line: DRY_LINE })])) });
+export const dryKeys = (keys, allowed) => { const may = (n) => allowed.includes(n), none = Object.freeze({ saved: false, where: "not used in a dry run", ends: null }); return Object.freeze({ available: keys.available, where: keys.where, get: (n) => (may(n) ? keys.get(n) : null), sources: (n) => (may(n) ? keys.sources(n) : []), status: (n) => (may(n) ? keys.status(n) : none), set: () => ({ ok: false, why: DRY_LINE }), remove: () => ({ ok: true }) }); };
+
+/**
  * One cycle. steps: { [key]: async (ctx) => { ok, line, usd?, held?: [{ url, why }], data? } }; estimate: async () => [{ name, usd, divisible?, unitUsd?, units? }];
  * budget: { left } (the Monthly AI limit minus this month's spend); approved: the client's one yes (Show me first) — Autopilot needs none.
  */

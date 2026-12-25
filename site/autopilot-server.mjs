@@ -93,7 +93,7 @@ if(j.weekly&&j.weekly.text){W.hidden=false;W.innerHTML="<b>This week's report</b
 B.onclick=function(){B.disabled=true;post("/autopilot/off").then(function(j){M.innerHTML=j.ok?'<span class="ok">Autopilot is OFF. Nothing more goes out by itself. Your app follows when it next opens.</span>':'<span class="err">'+esc(j.why||"Not turned off.")+"</span>";if(j.ok)B.hidden=true;else B.disabled=false})}})();`;
 
 export async function apHandle({ method, path, query, raw, headers, env, store, lic, now = Date.now(), sendWeekly = null, origin = "https://almivisibility.almiworld.com" }) {
-  const v1 = /^\/v1\/autopilot\/([A-Za-z0-9_-]{1,64})(\/state|\/phone)?$/.exec(path), rn = /^\/runner\/autopilot\/(due|ping|([0-9a-f]{32})\/(state|secrets|done))$/.exec(path), ph = /^\/autopilot(?:\/(view|off|page\.js))?$/.exec(path);
+  const v1 = /^\/v1\/autopilot\/([A-Za-z0-9_-]{1,64})(\/state|\/phone)?$/.exec(path), rn = /^\/runner\/autopilot\/(due|ping|list|([0-9a-f]{32})\/(state|secrets|done))$/.exec(path), ph = /^\/autopilot(?:\/(view|off|page\.js))?$/.exec(path);
   if (!v1 && !rn && !ph) return null;
   if (ph && !ph[1]) return method === "GET" ? { status: 200, html: PHONE_PAGE } : { status: 405, json: { ok: false } };
   if (ph && ph[1] === "page.js") return method === "GET" ? { status: 200, js: PHONE_JS } : { status: 405, json: { ok: false } };
@@ -136,6 +136,7 @@ export async function apHandle({ method, path, query, raw, headers, env, store, 
   /* the runner */
   if (!runnerAllowed(env, headers["x-autopilot-runner"])) return { status: 401, json: { ok: false } };
   if (rn[1] === "ping") return { status: 200, json: { ok: true, runner: "key accepted" } }; /* RR-387 B5: no side effect */
+  if (rn[1] === "list") return { status: 200, json: { ok: true, list: (await store.all()).filter((r) => r.version).map((r) => ({ key: r.key, product: r.product, mode: r.mode, version: r.version })) } }; /* for --keys and --dry: nothing is leased or changed */
   if (rn[1] === "due") { const out = [], locked = []; for (const r of await store.all()) { if (r.mode !== "autopilot" || !r.version || (r.lease_until && Date.parse(r.lease_until) > now) || (r.last?.on && now - Date.parse(r.last.on) < AP_LIMITS.dueMs && !r.last?.locked)) continue; const full = await store.get(r.key);
       /* 🔴 RR-417: a product the server cannot read is never handed out (the runner could only fail on it, every day); it is SAID — in the
        * due answer (the runner prints it as a warning) and in the product's last cycle (the app and the phone page show it) — once per version */

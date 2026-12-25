@@ -12,6 +12,15 @@ on:
         description: "Only check that the server accepts the runner's key (no cycle runs)"
         type: boolean
         default: false
+      look:
+        description: "keys = are the saved keys good (read only); dry = one cycle for one product with nothing sent"
+        type: choice
+        options: ["", keys, dry]
+        default: ""
+      product:
+        description: "dry: the first 6 letters of the product's code, as the log prints it"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -37,4 +46,9 @@ jobs:
         env:
           AUTOPILOT_SERVER: ${{ vars.AUTOPILOT_SERVER }}
           AUTOPILOT_RUNNER_KEY: ${{ secrets.AUTOPILOT_RUNNER_KEY }}
-        run: node desktop/autopilot-runner.mjs ${{ inputs.check && '--check' || '--max-hours=5' }}
+          LOOK: ${{ inputs.look }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          if [ "$LOOK" = keys ]; then node desktop/autopilot-runner.mjs --keys
+          elif [ "$LOOK" = dry ]; then node desktop/autopilot-runner.mjs "--dry=${PRODUCT:?name the product code}"
+          else node desktop/autopilot-runner.mjs ${{ inputs.check && '--check' || '--max-hours=5' }}; fi

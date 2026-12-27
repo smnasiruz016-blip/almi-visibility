@@ -140,6 +140,18 @@ export async function lookOnly({ server, runnerKey, dry = null, log = console.lo
   return out;
 }
 
+/** 28 Dec 2026 · --copy=<from>:<to>[,<to>] --names=ai|github|both: the server copies its own saved key between two products (site/autopilot-server.mjs
+ * copyKeys). Only product codes go out and only words come back: no key passes through this process or its public log */
+export async function copyBetween({ server, runnerKey, from, to, names, log = console.log, fetchImpl = fetch }) {
+  const headers = { "x-autopilot-runner": runnerKey }, r = await fetchImpl(new URL("/runner/autopilot/list", server), { headers, signal: AbortSignal.timeout(60000) }).catch(() => null);
+  if (r?.status !== 200) { log(`The server did not list its products (${r?.status ?? "no answer"}).`); return [{ ok: false }]; }
+  const all = (await r.json()).list ?? [], one = (c) => { const m = /^[0-9a-f]{6,32}$/.test(c) ? all.filter((x) => x.key.startsWith(c)) : []; return m.length === 1 ? m[0] : null; }, src = one(from), out = [];
+  for (const c of to) { const dst = one(c); if (!src || !dst) { log("No such product code (or more than one)."); out.push({ ok: false }); continue; }
+    const x = await fetchImpl(new URL(`/runner/autopilot/${dst.key}/copy`, server), { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ from: src.key, names }), signal: AbortSignal.timeout(120000) }).then((q) => q.json()).catch(() => null);
+    log(`${code(src.key)} to ${code(dst.key)}: ${x?.said ? Object.entries(x.said).map(([k, v]) => `${k === "GITHUB_TOKEN" ? "GitHub token" : "AI key"} ${v}`).join(" | ") : x?.why ?? "no answer (does the server have this action yet?)"}`); out.push({ ok: x?.ok === true, said: x?.said }); }
+  return out;
+}
+
 /** 🔴 RR-387 B5 · does the server accept this runner's key? Without printing it, and with NO cycle: the side-effect-free ping (an older server
  * without it: the due list's answer only — nothing is run, and nothing is due while no product has autopilot on) */
 export async function checkKey({ server, runnerKey, log = console.log, fetchImpl = fetch }) {
@@ -155,6 +167,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const server = process.env.AUTOPILOT_SERVER, runnerKey = process.env.AUTOPILOT_RUNNER_KEY, hours = Number((process.argv.find((a) => a.startsWith("--max-hours=")) ?? "").split("=")[1]) || 5;
   if (!server || !runnerKey) { console.log("Not set up: AUTOPILOT_SERVER and AUTOPILOT_RUNNER_KEY are needed (nothing ran)."); process.exit(process.argv.includes("--check") ? 1 : 0); }
   if (process.argv.includes("--check")) { const c = await checkKey({ server, runnerKey }); process.exit(c.ok ? 0 : 1); }
+  const copy = (process.argv.find((a) => a.startsWith("--copy=")) ?? "").slice(7); if (copy) { const [from, to = ""] = copy.split(":"), n = (process.argv.find((a) => a.startsWith("--names=")) ?? "").slice(8), names = { ai: ["ANTHROPIC_API_KEY"], github: ["GITHUB_TOKEN"], both: ["ANTHROPIC_API_KEY", "GITHUB_TOKEN"] }[n]; if (!names) { console.log("Name the keys: ai, github or both."); process.exit(1); } const l = await copyBetween({ server, runnerKey, from, to: to.split(",").filter(Boolean), names }); process.exit(l.length && l.every((x) => x.ok) ? 0 : 1); }
   const dry = (process.argv.find((a) => a.startsWith("--dry=")) ?? "").slice(6); if (dry || process.argv.includes("--keys")) { const l = await lookOnly({ server, runnerKey, dry: dry || null, maxMs: 60 * 60000 }); process.exit(l.every((x) => x.ok) ? 0 : 1); }
   const r = await runDue({ server, runnerKey, maxMs: hours * 3600e3 }); process.exit(r.some((x) => !x.ok) ? 1 : 0);
 }

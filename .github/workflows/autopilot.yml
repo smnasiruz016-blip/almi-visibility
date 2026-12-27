@@ -13,12 +13,12 @@ on:
         type: boolean
         default: false
       look:
-        description: "keys = are the saved keys good (read only); dry = one cycle for one product with nothing sent"
+        description: "keys = are the saved keys good (read only); dry = one cycle for one product with nothing sent; copy = our server copies its own saved key between two products"
         type: choice
-        options: ["", keys, dry]
+        options: ["", keys, dry, copy-ai, copy-github]
         default: ""
       product:
-        description: "dry: the first 6 letters of the product's code, as the log prints it"
+        description: "dry: the first 6 letters of the product's code, as the log prints it; copy: from:to or from:to,to"
         type: string
         default: ""
 permissions:
@@ -50,5 +50,6 @@ jobs:
           PRODUCT: ${{ inputs.product }}
         run: |
           if [ "$LOOK" = keys ]; then node desktop/autopilot-runner.mjs --keys
+          elif [ "$LOOK" = copy-ai ] || [ "$LOOK" = copy-github ]; then node desktop/autopilot-runner.mjs "--copy=${PRODUCT:?name the codes}" "--names=${LOOK#copy-}"
           elif [ "$LOOK" = dry ]; then node desktop/autopilot-runner.mjs "--dry=${PRODUCT:?name the product code}"
           else node desktop/autopilot-runner.mjs ${{ inputs.check && '--check' || '--max-hours=5' }}; fi

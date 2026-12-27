@@ -128,5 +128,12 @@ test("the red line: a later refusal, no credit and this app's own key still show
   const credit = refusedLine("credit", "runner"); assert.equal(serverKeyBar({ last: { ...last, aiStopped: credit }, server: after }).line, credit); assert.equal(serverKeyBar({ app: "x", last, server: after }).line, "x"); assert.equal(serverKeyBar({ last: { on: OLD_STOP }, server: null }), null); assert.equal(serverKeyBar({ last, server: { on: true } }).line, STOPPED);
 });
 test("the box: names the product, keeps the server's answer on the screen, and sends Review first again when it is pressed already", () => {
-  const ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8"); for (const w of ["data-apfor", 'esc(told?.text ?? "")', "apSaid(id, r); await autopilotBox()", '=== "true" && !(srv && b.dataset.mode === "review")) return;', "data-apkeysaved"]) assert.ok(ui.includes(w), w); assert.ok(!ui.includes("setTimeout(autopilotBox, 1500)"), "the answer is wiped after 1.5 seconds");
+  const ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8"); for (const w of ["data-apfor", 'esc(told?.text ?? "")', "apSaid(id, r, forWhom); await autopilotBox()", '=== "true" && !(srv && b.dataset.mode === "review")) return;', "data-apkeysaved"]) assert.ok(ui.includes(w), w); assert.ok(!ui.includes("setTimeout(autopilotBox, 1500)"), "the answer is wiped after 1.5 seconds");
 });
+const partly = (x) => inApp(async ({ id, post, row }) => {
+  const S = `/api/products/${id}/autopilot/server`; await post(S, { on: true, keys: { ANTHROPIC_API_KEY: GOOD_AI, GITHUB_TOKEN: GOOD_GH, VERCEL_BYPASS: "v1" } });
+  const r = await post(S, { on: true, keys: { ANTHROPIC_API_KEY: GOOD_AI, GITHUB_TOKEN: "ghfake-old-w1-token", VERCEL_BYPASS: "v2" } }); assert.equal(r.ok, true, "one refused key dropped the good ones typed with it"); assert.equal(r.partly, true); assert.match(r.line, /^AI key: OK\. NOT saved: GitHub token: GitHub does not accept this token/);
+  assert.deepEqual(await kept(row), { ANTHROPIC_API_KEY: GOOD_AI, GITHUB_TOKEN: GOOD_GH, VERCEL_BYPASS: "v2" });
+}, x);
+test("IN THE APP · a refused token does not drop the good key typed with it; the good token before it stays", APP, () => partly());
+test("IN THE APP · RED: one refused key drops the whole save (as it was)", APP, () => red(() => partly({ fault: { file: "/desktop/main.mjs", from: "if (bad.length && bad.length === typed.length)", to: "if (bad.length)" } }), /one refused key dropped the good ones/));

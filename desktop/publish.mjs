@@ -490,6 +490,11 @@ export const sitemapNoindexed = (sitemapXml, noindexUrls) => { const listed = ne
  * cannot exist: a token that may write is answered 422 ("Object does not exist": seen on the real almi-oet, 5 Nov 2026, nothing made), one that may not is stopped before that, 403 or 404.
  */
 export const NO_COMMIT = "0".repeat(40);
+/** 28 Dec 2026: may this token open pull requests here? Asked with branches that do not exist: 422 = yes, 403/404 = no, else not known. Nothing is made. */
+export async function pullsRight({ target, key, fetchImpl = fetch, testBase = null }) {
+  const r = await fetchImpl(`${testBase ?? "https://api.github.com"}/repos/${target.repo}/pulls`, { method: "POST", headers: { "content-type": "application/json", ...ghHeaders(key) }, body: JSON.stringify({ title: "access check", head: "almivisibility-no-such-branch", base: "almivisibility-no-such-base" }), signal: AbortSignal.timeout(20000) }).catch(() => null);
+  return r?.status === 422 ? true : r?.status === 403 || r?.status === 404 ? false : null;
+}
 export async function testGithubConnection({ target, key, fetchImpl = fetch, allowLocal = false, testBase = null }) {
   const api = testBase ?? "https://api.github.com", repo = target?.repo ?? "your repository", branch = target?.branch ?? "main", rows = [], gh = ghHeaders(key), send = caller({ target, fetchImpl, allowLocal });
   const row = (check, ok, r, line) => { rows.push({ check, ok, status: r?.status ?? null, message: r?.ok ? null : r?.message || null, line }); return ok; };

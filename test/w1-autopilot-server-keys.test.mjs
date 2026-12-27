@@ -17,6 +17,7 @@ import { lookOnly } from "../desktop/autopilot-runner.mjs";
 import { drySteps, dryKeys, STEPS } from "../desktop/autopilot.mjs";
 import { checksOf } from "../desktop/go-live.mjs";
 import { encode, packFiles } from "../desktop/autopilot-sync.mjs";
+import { serverKeyBar, refusedLine } from "../desktop/ai-key.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), ".."), RK = "runner-key-for-tests-only-0123456789", ENV = { CRON_SECRET: "cron-secret-for-tests-only", AUTOPILOT_RUNNER_KEY: RK }, ACC = "acct-w1";
 const GOOD_AI = "sk-fake-good-w1", GOOD_GH = "ghfake-good-w1-token";
@@ -105,4 +106,27 @@ test("go-live: a check list GitHub refuses to show is not green", async () => {
   const gh = (runs, st) => ({ get: async (p) => (p.includes("/check-runs") ? runs : st) }), ok = (j) => ({ ok: true, status: 200, j }), no = { ok: false, status: 403, j: { message: "Resource not accessible by personal access token" } };
   assert.equal((await checksOf(gh(ok({ check_runs: [{ name: "a", status: "completed", conclusion: "success" }] }), ok({ statuses: [] })), "o/r", "s")).ok, true);
   for (const [a, b, why] of [[no, ok({ statuses: [] }), /checks could not be read \(403\)/], [ok({ check_runs: [] }), no, /commit statuses could not be read \(403\)/]]) { const c = await checksOf(gh(a, b), "o/r", "s"); assert.equal(c.ok, false); assert.match(c.failed.join(), why); }
+});
+
+/* 28 Dec 2026 (owner: a new key saved, the red bar still said "was refused") */
+const OLD_STOP = "2026-12-25T08:04:26.813Z", STOPPED = refusedLine("key", "runner");
+const bar = (x) => inApp(async ({ id, dir, post }) => {
+  const A = `/api/products/${id}/autopilot`, S = `${A}/server`, base = `http://127.0.0.1:${JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).port}`, look = () => fetch(base + A).then((r) => r.json()), done = () => JSON.parse(readFileSync(join(dir, "products", id, "done.json"), "utf8")).map((d) => d.what);
+  writeFileSync(join(dir, "products", id, "autopilot-runs.json"), JSON.stringify([{ on: OLD_STOP, ok: false, usd: 0, where: "runner", aiStopped: STOPPED, steps: [] }]));
+  assert.equal((await look()).keyBar.line, STOPPED);
+  await post(S, { on: true, keys: {} }); assert.equal((await look()).keyBar.line, STOPPED, "an empty save cleared the red line");
+  await post(S, { on: true, keys: { ANTHROPIC_API_KEY: "sk-fake-old-w1" } }); assert.equal((await look()).keyBar.line, STOPPED, "a refused key cleared the red line"); assert.match(done().at(-1), /Keys for our server: Nothing was saved: Anthropic refused this AI key/, "a refused save left no trace");
+  assert.equal((await post(S, { on: true, keys: { ANTHROPIC_API_KEY: GOOD_AI } })).ok, true); const k = (await look()).keyBar; assert.equal(k.line, undefined, "the red line stays after a good key was saved"); assert.match(k.saved, /Anthropic accepted the key now kept on our server/); assert.match(done().at(-1), /Keys saved on our server\. AI key: OK\./);
+  await post(A, { mode: "review" }); await post(S, { on: true, keys: {} }); assert.ok((await look()).keyBar.saved, "a later save without a key brought the red line back");
+  assert.ok(!/sk-fake/.test(JSON.stringify([await look(), done()])), "a key is in the app's own list");
+}, x);
+test("IN THE APP · the red line ends when a good key is saved, not by an empty or a refused save; every save leaves a line", APP, () => bar());
+test("IN THE APP · RED: the red line repeats the last cycle for ever (as it was)", APP, () => red(() => bar({ fault: { file: "/desktop/ai-key.mjs", from: "if (!newer || ", to: "if (true || " } }), /the red line stays after a good key was saved/));
+test("the red line: a later refusal, no credit and this app's own key still show", () => {
+  const last = { on: OLD_STOP, where: "runner", aiStopped: STOPPED }, after = { aiKeyOn: "2026-12-27T20:00:00.000Z" };
+  assert.ok(serverKeyBar({ last, server: after }).saved); assert.equal(serverKeyBar({ last: { ...last, on: "2026-12-28T07:45:00.000Z" }, server: after }).line, STOPPED, "refused again after the save");
+  const credit = refusedLine("credit", "runner"); assert.equal(serverKeyBar({ last: { ...last, aiStopped: credit }, server: after }).line, credit); assert.equal(serverKeyBar({ app: "x", last, server: after }).line, "x"); assert.equal(serverKeyBar({ last: { on: OLD_STOP }, server: null }), null); assert.equal(serverKeyBar({ last, server: { on: true } }).line, STOPPED);
+});
+test("the box: names the product, keeps the server's answer on the screen, and sends Review first again when it is pressed already", () => {
+  const ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8"); for (const w of ["data-apfor", 'esc(told?.text ?? "")', "apSaid(id, r); await autopilotBox()", '=== "true" && !(srv && b.dataset.mode === "review")) return;', "data-apkeysaved"]) assert.ok(ui.includes(w), w); assert.ok(!ui.includes("setTimeout(autopilotBox, 1500)"), "the answer is wiped after 1.5 seconds");
 });

@@ -11,6 +11,7 @@
  * runner with AUTOPILOT_RUNNER_KEY (/runner/autopilot/…), the one value the owner sets in Vercel and in GitHub. Nothing here logs a key,
  * a bundle or a product's data.
  */
+import { gunzipSync } from "node:zlib";
 import { createHash, createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const AP_SCHEMA = `
@@ -92,8 +93,43 @@ S.innerHTML="<b>"+esc(j.product)+"</b>: autopilot is <b>"+(j.mode==="autopilot"?
 if(j.weekly&&j.weekly.text){W.hidden=false;W.innerHTML="<b>This week's report</b><pre>"+esc(j.weekly.text)+"</pre>"}if(j.mode==="autopilot")B.hidden=false});
 B.onclick=function(){B.disabled=true;post("/autopilot/off").then(function(j){M.innerHTML=j.ok?'<span class="ok">Autopilot is OFF. Nothing more goes out by itself. Your app follows when it next opens.</span>':'<span class="err">'+esc(j.why||"Not turned off.")+"</span>";if(j.ok)B.hidden=true;else B.disabled=false})}})();`;
 
-export async function apHandle({ method, path, query, raw, headers, env, store, lic, now = Date.now(), sendWeekly = null, origin = "https://almivisibility.almiworld.com" }) {
-  const v1 = /^\/v1\/autopilot\/([A-Za-z0-9_-]{1,64})(\/state|\/phone)?$/.exec(path), rn = /^\/runner\/autopilot\/(due|ping|list|([0-9a-f]{32})\/(state|secrets|done))$/.exec(path), ph = /^\/autopilot(?:\/(view|off|page\.js))?$/.exec(path);
+/**
+ * 🔴 28 Dec 2026 (owner's order) · A GOOD KEY COPIED BETWEEN TWO PRODUCTS OF ONE ACCOUNT, INSIDE THIS SERVER. The owner's runner names two product
+ * codes; the key is opened here, asked about at its own service FOR THE PRODUCT THAT GETS IT, and sealed again here. The answer holds words and
+ * status numbers only, never a key. Refused: two accounts, a product that is not on Review first, one with a cycle running, a key its service
+ * does not accept (no answer = not copied). Only these two names can be copied.
+ */
+export const COPY_NAMES = Object.freeze(["ANTHROPIC_API_KEY", "GITHUB_TOKEN"]);
+export async function keyWorks({ name, key, target = null, fetchImpl = fetch, ai = "https://api.anthropic.com", gh = "https://api.github.com" }) {
+  const ask = async (url, o) => (await fetchImpl(url, { ...o, signal: AbortSignal.timeout(20000) }).catch(() => null))?.status ?? 0;
+  if (name === "ANTHROPIC_API_KEY") { const s = await ask(`${ai}/v1/models?limit=1`, { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" } }); return { ok: s === 200, line: s === 200 ? "OK" : `refused (${s || "no answer"})` }; }
+  if (target?.kind !== "github" || !/^[\w.-]+\/[\w.-]+$/.test(String(target.repo ?? ""))) return { ok: false, line: "this product does not publish through GitHub" };
+  const h = { authorization: `Bearer ${key}`, accept: "application/vnd.github+json", "user-agent": "AlmiVisibility", "content-type": "application/json" }, repo = `${gh}/repos/${target.repo}`, post = (p, b) => ask(repo + p, { method: "POST", headers: h, body: JSON.stringify(b) });
+  const see = await ask(repo, { headers: h }); if (see !== 200) return { ok: false, line: `cannot see this product's repository (${see || "no answer"})` };
+  /* asked with a commit and branches that do not exist: 422 = the right is there; nothing can be made */
+  const w = await post("/git/refs", { ref: "refs/heads/almivisibility-access-check", sha: "0".repeat(40) }); if (w !== 422) return { ok: false, line: `no Contents write (${w || "no answer"})` };
+  if (target.branch && !/^(?:main|master|production)$/i.test(String(target.branch))) { const p = await post("/pulls", { title: "access check", head: "almivisibility-no-such-branch", base: "almivisibility-no-such-base" }); if (p !== 422) return { ok: false, line: `no Pull requests write (${p || "no answer"})` }; }
+  return { ok: true, line: "OK" };
+}
+async function targetOf(store, key0, row) { const parts = []; for (let i = 0; i < row.chunks; i++) { const b = openOrNull(key0, await store.chunk(row.key, row.version, i)); if (!b) return null; parts.push(b); } try { return JSON.parse(JSON.parse(gunzipSync(Buffer.concat(parts)).toString("utf8")).files[`products/${row.product}/publish.json`]); } catch { return null; } }
+export async function copyKeys({ store, key0, to, from, names, now, fetchImpl, bases = {} }) {
+  const no = (status, why) => ({ status, json: { ok: false, why } }), a = await store.get(from), b = await store.get(to);
+  if (!a || !b || a.key === b.key || a.account !== b.account) return no(404, "Name two products of one account.");
+  if (b.mode !== "review") return no(409, "The product that gets the key must be on Review first.");
+  if (b.lease_until && Date.parse(b.lease_until) > now) return no(423, "A cycle is running for it now.");
+  const src = openOrNull(key0, a.secrets), old = openOrNull(key0, b.secrets); if (!src || (b.secrets && !old)) return no(409, "Saved keys cannot be read: they were sealed with an older server key.");
+  const have = JSON.parse(src.toString("utf8")), target = names.includes("GITHUB_TOKEN") ? await targetOf(store, key0, b) : null, said = {}, good = {};
+  for (const name of names) { if (!have[name]) { said[name] = "not saved at the first product"; continue; } const t = await keyWorks({ name, key: have[name], target, fetchImpl, ...bases }); said[name] = t.ok ? "copied, OK" : `NOT copied: ${t.line}`; if (t.ok) good[name] = have[name]; }
+  if (Object.keys(good).length) { /* read again just before the write: the app may have saved in the meantime */
+    const row = await store.get(to), o = openOrNull(key0, row.secrets); if (row.mode !== "review") return no(409, "The product that gets the key must be on Review first.");
+    const all = { ...(o ? JSON.parse(o.toString("utf8")) : {}), ...good }; row.secrets = seal(key0, Buffer.from(JSON.stringify(all))); row.names = Object.keys(all).sort();
+    if (good.ANTHROPIC_API_KEY && row.last) row.last = { ...row.last, aiKeyOn: new Date(now).toISOString() }; /* the app's red line ends by this time */
+    await store.put(row); }
+  return { status: 200, json: { ok: names.every((n) => good[n]), said } };
+}
+
+export async function apHandle({ method, path, query, raw, headers, env, store, lic, now = Date.now(), fetchImpl = fetch, bases = {}, sendWeekly = null, origin = "https://almivisibility.almiworld.com" }) {
+  const v1 = /^\/v1\/autopilot\/([A-Za-z0-9_-]{1,64})(\/state|\/phone)?$/.exec(path), rn = /^\/runner\/autopilot\/(due|ping|list|([0-9a-f]{32})\/(state|secrets|done|copy))$/.exec(path), ph = /^\/autopilot(?:\/(view|off|page\.js))?$/.exec(path);
   if (!v1 && !rn && !ph) return null;
   if (ph && !ph[1]) return method === "GET" ? { status: 200, html: PHONE_PAGE } : { status: 405, json: { ok: false } };
   if (ph && ph[1] === "page.js") return method === "GET" ? { status: 200, js: PHONE_JS } : { status: 405, json: { ok: false } };
@@ -143,6 +179,7 @@ export async function apHandle({ method, path, query, raw, headers, env, store, 
       const l = await lockedOf(store, key0, full); if (l.any) { locked.push({ key: r.key, keys: l.keys, bundle: l.bundle }); if (full.last?.locked !== full.version) { full.last = { on: new Date(now).toISOString(), ok: false, usd: 0, where: "server", locked: full.version, steps: [{ name: "Server", ok: false, line: LOCKED_LINE }] }; await store.put(full); } continue; }
       full.lease_until = new Date(now + AP_LIMITS.leaseMs).toISOString(); full.lease_by = "runner"; await store.put(full); out.push({ key: r.key, product: r.product, version: r.version, chunks: r.chunks }); } return { status: 200, json: { ok: true, due: out, locked } }; }
   const key = rn[2], row = await store.get(key); if (!row) return { status: 404, json: { ok: false } };
+  if (rn[3] === "copy") { if (method !== "POST") return { status: 405, json: { ok: false } }; const b = json(), names = (Array.isArray(b.names) ? b.names : []).filter((n) => COPY_NAMES.includes(n)); if (!/^[0-9a-f]{32}$/.test(String(b.from ?? "")) || !names.length) return { status: 400, json: { ok: false, why: "Name the product to copy from and the keys." } }; return copyKeys({ store, key0, to: key, from: b.from, names, now, fetchImpl, bases }); }
   if (rn[3] === "secrets") { const o = openOrNull(key0, row.secrets); if (row.secrets && !o) return { status: 409, json: { ok: false, locked: true, why: LOCKED_LINE } }; return { status: 200, json: { ok: true, keys: o ? JSON.parse(o.toString("utf8")) : {} } }; }
   if (rn[3] === "state" && method === "GET") { const c = await store.chunk(key, row.version, Number(query.get("n") ?? 0)); if (!c) return { status: 404, json: { ok: false } }; const b = openOrNull(key0, c); return b ? { status: 200, bytes: b, headers: { "x-version": String(row.version), "x-chunks": String(row.chunks) } } : { status: 409, json: { ok: false, locked: true, why: LOCKED_LINE } }; }
   if (rn[3] === "state" && method === "POST") { const version = Number(query.get("version")), n = Number(query.get("n")), of = Number(query.get("of")); if (!(version === row.version + 1) || !(n >= 0 && n < of && of <= AP_LIMITS.maxChunks) || raw.length > AP_LIMITS.chunkBytes) return { status: 400, json: { ok: false } }; await store.putChunk(key, version, n, seal(key0, raw)); if (n === of - 1) { Object.assign(row, { version, chunks: of, size: Number(query.get("size")) || 0 }); await store.put(row); await store.dropOld(key, version); } return { status: 200, json: { ok: true } }; }

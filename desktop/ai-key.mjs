@@ -15,6 +15,20 @@ export const refusedLine = (kind = "key", where = "app") => {
 /** what an answer says about the key itself: refused (401), or no credit (400 with Anthropic's own words); anything else is not about the key */
 export const refusalOf = (status, text = "") => (status === 401 ? "key" : (status === 400 || status === 402 || status === 403) && /credit balance is too low/i.test(text) ? "credit" : null);
 
+/**
+ * 🔴 28 Dec 2026 (owner: "I saved a new key; the red bar still says it was refused") · THE RED LINE OF THE AUTOPILOT BOX. It repeated the last
+ * cycle's stop, and in Review first no cycle ever runs again, so a good key never cleared it. A key our server holds that Anthropic ACCEPTED after
+ * that cycle ends the line and says so instead. "No credit" is not ended by this: the free question we ask does not show an account's credit.
+ * app = this app's own refusal; last = the last cycle; server = autopilot.json's server part. → { line } red | { saved } good | null
+ */
+export function serverKeyBar({ app = null, last = null, server = null } = {}) {
+  if (app) return { line: app };
+  if (!last?.aiStopped) return null;
+  const newer = last.where === "runner" && Date.parse(server?.aiKeyOn ?? "") > Date.parse(last.on);
+  if (!newer || /no credit left/.test(String(last.aiStopped))) return { line: String(last.aiStopped) };
+  return { saved: "Anthropic accepted the key now kept on our server. The last cycle ran before you saved it, with the old key." };
+}
+
 export function aiKeyWatch({ fetchImpl, bases = [], where = "app", now = () => Date.now(), load = () => null, save = () => {}, retryMs = RETRY_MS }) {
   let refused = load() ?? null, lastHit = 0, lastTry = 0;
   const roots = bases.filter(Boolean).map((b) => String(b).replace(/\/+$/, ""));

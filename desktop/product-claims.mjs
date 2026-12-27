@@ -10,14 +10,14 @@ const OET = "https://almioet.almiworld.com/";
 /* AlmiOET: its live home page, read 2026-12-19; the comparison: its comparison file (src/content/comparison.ts), each cell read on the provider's own page */
 const ALMIOET = Object.freeze([
   ["product", "AlmiOET covers all 12 OET professions.", OET, "AlmiOET", "2026-12-19"],
-  ["product", "AlmiOET costs $12/month and you can cancel anytime.", OET, "AlmiOET", "2026-12-19"],
+  ["product", "AlmiOET costs $15/month and you can cancel anytime.", OET, "AlmiOET", "2026-12-26"],
   ["product", "You can try AlmiOET free for 48 hours, with no card.", OET, "AlmiOET", "2026-12-19"],
   ["product", "AlmiOET has 20 full timed mock exams.", OET, "AlmiOET", "2026-12-19"],
   ["product", "AlmiOET has 203 Listening and 193 Reading practice items, each question with an explanation.", OET, "AlmiOET", "2026-12-19"],
   ["product", "AlmiOET has at least 30 Writing letters and 40 Speaking role-plays for your own profession.", OET, "AlmiOET", "2026-12-19"],
   ["product", "AlmiOET gives a model letter with commentary for every Writing task, and AI feedback on your Writing and Speaking when you submit.", OET, "AlmiOET", "2026-12-19"],
   ["product", "AlmiOET's scores are practice estimates, not official OET results.", OET, "AlmiOET", "2026-12-19"],
-  ["compare", "Oplo's price is $24.99/month or $149.99/year in the US App Store; AlmiOET is $12/month.", "https://apps.apple.com/us/app/id6772713510", "Oplo, US App Store", "2026-12-18"],
+  ["compare", "Oplo's price is $24.99/month or $149.99/year in the US App Store; AlmiOET is $15/month.", "https://apps.apple.com/us/app/id6772713510", "Oplo, US App Store", "2026-12-18"],
   ["compare", "E2 Language's OET courses start from 75.90 USD (Express).", "https://www.e2language.com/en/oet", "E2 Language", "2026-12-18"],
   ["compare", "Benchmark Education's OET course starts from $79 for 3 months (Essentials).", "https://edubenchmark.com/course/oet", "Benchmark Education", "2026-12-18"],
 ].map(([kind, text, url, source, readOn]) => Object.freeze({ kind, text, url, source, readOn })));

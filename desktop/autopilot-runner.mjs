@@ -16,7 +16,7 @@ import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { apClient, unpackFiles, packFiles } from "./autopilot-sync.mjs";
-import { TARGETS } from "./publish.mjs";
+import { TARGETS, testGithubConnection, previewOf, withKnownFolder } from "./publish.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const code = (key) => String(key).slice(0, 6);
@@ -49,7 +49,7 @@ export async function runOne({ item, keys, files, node = process.execPath, main 
     const url = `http://127.0.0.1:${JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).port}`;
     /* started, then watched: one request may not wait a whole cycle (an HTTP client gives up on headers after 300 s — the first real proof) */
     const base = `${url}/api/products/${encodeURIComponent(product)}/autopilot`, t0 = Date.now();
-    const s = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ where: "runner" }), signal: AbortSignal.timeout(60000) }).then((x) => x.json()).catch((e) => ({ ok: false, line: String(e?.message ?? e) }));
+    const s = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ where: "runner", ...(extraConfig.dryCycle === true ? { start: true } : {}) }) /* a dry cycle runs in Review first too: it sends nothing */, signal: AbortSignal.timeout(60000) }).then((x) => x.json()).catch((e) => ({ ok: false, line: String(e?.message ?? e) }));
     if (!s.started) { result = { ok: false, why: s.line ?? s.refused ?? "the cycle did not start" }; return result; }
     let cycle = null;
     while (Date.now() - t0 < maxMs) { await new Promise((r) => setTimeout(r, pollMs)); const a = await fetch(base, { signal: AbortSignal.timeout(60000) }).then((x) => x.json()).catch(() => null); if (a && !a.busy) { const c = a.cycle; if (c?.done && Date.parse(c.on) >= t0 - 5000) { cycle = c; break; } } }
@@ -105,6 +105,41 @@ export async function runDue({ server, runnerKey, log = console.log, ...o }) {
   return out;
 }
 
+/** 🔴 26 Dec 2026 · ARE THE SAVED KEYS GOOD? One read-only question to each service with each product's own saved key: OK or refused, a token's
+ * scopes and expiry — never a key, a name or a repository (this log is public). GitHub's two write rights are asked with requests that can
+ * never succeed (a commit and a branch that do not exist): 422 = allowed, 403 = not */
+export async function keysOf({ keys, conn, fetchImpl = fetch, ai = "https://api.anthropic.com", gh = "https://api.github.com" }) {
+  const out = { ai: "not saved", github: "not saved" };
+  if (keys.ANTHROPIC_API_KEY) { const r = await fetchImpl(`${ai}/v1/models?limit=1`, { headers: { "x-api-key": keys.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(20000) }).catch(() => null); out.ai = r?.ok ? "OK" : r ? `REFUSED (${r.status})` : "no answer"; }
+  if (keys.GITHUB_TOKEN && conn?.kind !== "github") out.github = "saved, but this product does not publish through GitHub";
+  else if (keys.GITHUB_TOKEN) {
+    const h = { authorization: `Bearer ${keys.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "user-agent": "AlmiVisibility" };
+    const t = await testGithubConnection({ target: conn, key: keys.GITHUB_TOKEN, fetchImpl, testBase: gh, allowLocal: gh !== "https://api.github.com" }), no = t.rows.find((x) => !x.ok);
+    const seen = await fetchImpl(`${gh}/repos/${conn.repo}`, { headers: h, signal: AbortSignal.timeout(20000) }).catch(() => null), classic = seen?.headers.get("x-oauth-scopes"), ends = seen?.headers.get("github-authentication-token-expiration");
+    let pulls = null; if (t.ok && previewOf(conn)) { const p = await fetchImpl(`${gh}/repos/${conn.repo}/pulls`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ title: "access check", head: "almivisibility-no-such-branch", base: "almivisibility-no-such-base" }), signal: AbortSignal.timeout(20000) }).catch(() => null); pulls = p?.status === 422 ? "yes" : `NO (${p?.status ?? "no answer"})`; }
+    out.github = `${t.ok && !String(pulls ?? "").startsWith("NO") ? "OK" : `REFUSED (${no ? `${no.check} ${no.status}` : "pull requests"})`}; contents write: ${t.ok ? "yes" : "no"}${pulls ? `; pull requests write: ${pulls}` : ""}; ${classic ? `scopes: ${classic}` : "fine-grained token"}; ${ends ? `expires ${String(ends).slice(0, 10)}` : "no expiry named"}`;
+  }
+  out.ok = out.ai === "OK" && (out.github.startsWith("OK") || conn?.kind !== "github"); return out;
+}
+/** --keys: every product's saved keys; --dry=<first letters of a product's code>: one whole cycle with nothing sent and nothing kept, $0 of AI */
+export async function lookOnly({ server, runnerKey, dry = null, log = console.log, ...o }) {
+  const headers = { "x-autopilot-runner": runnerKey }, r = await fetch(new URL("/runner/autopilot/list", server), { headers, signal: AbortSignal.timeout(60000) }).catch(() => null);
+  if (r?.status !== 200) { log(`The server did not list its products (${r?.status ?? "no answer"}).`); return [{ ok: false }]; }
+  const all = (await r.json()).list ?? [], items = dry ? all.filter((x) => x.key.startsWith(dry) || x.product === dry) : all, c = apClient({ base: server, headers, prefix: "/runner/autopilot" }), out = [];
+  if (!items.length) { log("No such product on the server."); return [{ ok: false }]; }
+  for (const item of items) {
+    try {
+      const keys = (await answerOf(await fetch(new URL(`/runner/autopilot/${item.key}/secrets`, server), { headers, signal: AbortSignal.timeout(60000) }), "keys")).keys ?? {};
+      const got = await c.pull(item.key, { statePath: `/runner/autopilot/${item.key}/state` }); let conn = null; try { conn = withKnownFolder(JSON.parse(got.files[`products/${item.product}/publish.json`])); } catch { conn = null; }
+      if (!dry) { const k = await keysOf({ keys, conn, ...(o.bases ?? {}) }); log(`${code(item.key)} (${item.mode}): AI key ${k.ai} | GitHub token ${k.github}`); out.push({ key: item.key, ...k }); continue; }
+      const x = await runOne({ item, keys: keys.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: keys.ANTHROPIC_API_KEY } : {}, files: got.files, ...o, extraConfig: { ...(o.extraConfig ?? {}), dryCycle: true, aiMonthlyCapUSD: 0 } });
+      const steps = x.cycle?.steps ?? []; for (const s of steps) log(`  ${s.name}: ${s.notRun ? "NOT RUN" : s.ok ? "ok" : "needs a look"}`);
+      const end = Boolean(x.ok && !x.cycle?.aiStopped && steps.at(-1)?.key === "report"); log(`${code(item.key)} (${item.mode}): dry cycle ${end ? "REACHED THE END" : `did NOT reach the end (${x.cycle?.aiStopped ? "the AI key was refused" : x.why ?? "a step stopped it"})`}; nothing sent, nothing kept`); out.push({ key: item.key, ok: end, cycle: x.cycle });
+    } catch (e) { log(`${code(item.key)}: ${String(e?.message ?? e).replace(/https?:\/\/\S+/g, "<address>").slice(0, 90)}`); out.push({ key: item.key, ok: false }); }
+  }
+  return out;
+}
+
 /** 🔴 RR-387 B5 · does the server accept this runner's key? Without printing it, and with NO cycle: the side-effect-free ping (an older server
  * without it: the due list's answer only — nothing is run, and nothing is due while no product has autopilot on) */
 export async function checkKey({ server, runnerKey, log = console.log, fetchImpl = fetch }) {
@@ -120,5 +155,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const server = process.env.AUTOPILOT_SERVER, runnerKey = process.env.AUTOPILOT_RUNNER_KEY, hours = Number((process.argv.find((a) => a.startsWith("--max-hours=")) ?? "").split("=")[1]) || 5;
   if (!server || !runnerKey) { console.log("Not set up: AUTOPILOT_SERVER and AUTOPILOT_RUNNER_KEY are needed (nothing ran)."); process.exit(process.argv.includes("--check") ? 1 : 0); }
   if (process.argv.includes("--check")) { const c = await checkKey({ server, runnerKey }); process.exit(c.ok ? 0 : 1); }
+  const dry = (process.argv.find((a) => a.startsWith("--dry=")) ?? "").slice(6); if (dry || process.argv.includes("--keys")) { const l = await lookOnly({ server, runnerKey, dry: dry || null, maxMs: 60 * 60000 }); process.exit(l.every((x) => x.ok) ? 0 : 1); }
   const r = await runDue({ server, runnerKey, maxMs: hours * 3600e3 }); process.exit(r.some((x) => !x.ok) ? 1 : 0);
 }

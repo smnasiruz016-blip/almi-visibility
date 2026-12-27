@@ -100,7 +100,7 @@ test("ITEM 2 · the writer's orders: BOLD unless the client chose another tone; 
 });
 
 test("ITEM 9 · the product's own claims: AlmiOET's come with their page and day; a comparison read too long ago is left out; the client's list replaces the seed", () => {
-  const seed = claimsOfProduct({ site: "https://almioet.almiworld.com", today: TODAY }); assert.ok(seed.length >= 9 && seed.every((c) => /^https:/.test(c.url) && /^2026-12-1\d$/.test(c.readOn))); assert.ok(seed.some((c) => /\$12\/month/.test(c.text)) && seed.some((c) => c.kind === "compare" && /\$24\.99/.test(c.text)));
+  const seed = claimsOfProduct({ site: "https://almioet.almiworld.com", today: TODAY }); assert.ok(seed.length >= 9 && seed.every((c) => /^https:/.test(c.url) && /^2026-12-(1\d|26)$/.test(c.readOn))); assert.ok(seed.every((c) => !/\$12\b/.test(c.text)), "AlmiOET costs $15 since 26 Dec 2026"); assert.ok(seed.some((c) => /AlmiOET costs \$15\/month/.test(c.text)) && seed.some((c) => c.kind === "compare" && /\$24\.99/.test(c.text)));
   assert.equal(usableClaims({ site: "https://almioet.almiworld.com", today: "2027-06-01" }).some((c) => c.kind === "compare"), false, "an old comparison was used");
   assert.deepEqual(usableClaims({ saved: { claims: [{ kind: "product", text: "It is free.", url: "https://a.example", source: "a", readOn: TODAY }] }, today: TODAY }).map((c) => [c.id, c.text]), [["P1", "It is free."]]);
   assert.match(claimFrom({ text: "We are the best", url: "nowhere", readOn: TODAY }).refused, /full web address/); assert.ok(claimFrom({ text: "We are the best in town", url: "https://a.example/x", readOn: TODAY }).claim, "a strong claim with its source was refused");

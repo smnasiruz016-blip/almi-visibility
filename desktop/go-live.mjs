@@ -31,6 +31,8 @@ export const outsideFolder = (files, folder) => (files ?? []).map((f) => f.filen
 export async function checksOf(gh, repo, sha) {
   const [runs, st] = await Promise.all([gh.get(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`), gh.get(`/repos/${repo}/commits/${sha}/status`)]);
   const pending = [], failed = [];
+  /* 26 Dec 2026: a list GitHub refuses to show is not an empty list. Before, a token without this right saw no checks, and that read as green */
+  for (const [what, r] of [["checks", runs], ["commit statuses", st]]) if (!r.ok) failed.push(`the ${what} could not be read (${r.status})`);
   for (const c of runs.j?.check_runs ?? []) { if (c.status !== "completed") pending.push(c.name); else if (!["success", "skipped", "neutral"].includes(c.conclusion)) failed.push(`${c.name} (${c.conclusion})`); }
   for (const s of st.j?.statuses ?? []) { if (s.state === "pending") pending.push(s.context); else if (s.state !== "success") failed.push(`${s.context} (${s.state})`); }
   return { done: !pending.length, ok: !pending.length && !failed.length, pending, failed };

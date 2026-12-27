@@ -74,7 +74,7 @@ test("IN THE APP · Review first and Go live reach our server at once; saving ke
 test("IN THE APP · RED: the click that stays in the app", APP, () => red(() => modes({ fault: { file: "/desktop/main.mjs", from: "st.server?.on === true ? await autopilotServer(id, { mode })", to: "false ? await autopilotServer(id, { mode })" } }), /Review first did not reach our server/));
 test("IN THE APP · RED: saving keys sends 'autopilot' whatever was chosen (as it was)", APP, () => red(() => modes({ fault: { file: "/desktop/main.mjs", from: "{ mode: st.mode } : body.mode", to: "{ mode: \"autopilot\" } : body.mode" } }), /saving keys turned Go live back on/));
 test("IN THE APP · a key its own service refuses is not sent; the good ones before it stay; no key in any answer", APP, () => refusals());
-test("IN THE APP · RED: keys kept without a try", APP, () => red(() => refusals({ fault: { file: "/desktop/main.mjs", from: "if (tried.refused) return", to: "if (false) return" } }), /a refused AI key was kept/));
+test("IN THE APP · RED: keys kept without a try", APP, () => red(() => refusals({ fault: { file: "/desktop/main.mjs", from: "if (tried.refused) {", to: "if (false) {" } }), /a refused AI key was kept/));
 
 test("--keys: OK or refused, scopes and expiry; no key, name or repository in the log; nothing leased or changed", async () => {
   const w = await world(); try {

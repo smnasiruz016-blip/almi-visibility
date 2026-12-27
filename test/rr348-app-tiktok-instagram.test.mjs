@@ -90,7 +90,7 @@ test("RR-348 b · the UI: one screen with Copy on every text; and a card on the 
   const ui = readFileSync(join(REPO, "desktop", "ui.html"), "utf8");
   assert.match(ui, /if \(r\.open === "tiktok-instagram"\) return socialScreen\(\);/);
   assert.match(ui, /if \(H\.products\.length === 1\) return openProduct\(H\.products\[0\]\.id\)\.then\(\(\) => openFeature\(b\.dataset\.f\)\);/);
-  assert.ok(ui.includes('async function openProduct(id) { P = id; S = await get(`/api/products/${encodeURIComponent(id)}/state`); await work("Overview"); }'));
+  assert.ok(/async function openProduct\(id\) \{[^}]*await get\(`\/api\/products\/\$\{encodeURIComponent\(id\)\}\/state`\);[^\n]*P = id; S = st; await work\("Overview"\); \}/.test(ui));
   assert.match(ui, /if \(tab === "Overview"\) await overview\(\);/);
   assert.match(ui, /never reads TikTok or Instagram pages and never posts for you/);
   const build = readFileSync(join(REPO, "desktop", "build.mjs"), "utf8");

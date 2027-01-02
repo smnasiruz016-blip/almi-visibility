@@ -37,7 +37,7 @@ const PAGES = 5, STORE_LINKS = 3;
 
 const clean = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const signs = (t) => String(t ?? "").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-const good = (line) => ({ ok: true, line }), note = (line) => ({ ok: null, line });
+const good = (line) => ({ ok: true, line }), note = (line) => ({ ok: null, line }), unread = (line) => ({ ok: null, line, unread: true }); /* unread: there is something to measure and it could not be read: never shown as "nothing to measure" */
 const fix = (line, solution, ready = []) => ({ ok: false, line, problem: line, solution, ready });
 const some = (list) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
 const pathOf = (u) => { try { return new URL(u).pathname; } catch { return u; } };
@@ -117,7 +117,7 @@ export function everywhereJob({ d, load, keep, today, now, fetchImpl, pace, summ
     let L = null, why = null;
     if (s.store === "apple") { const r = await fetchImpl(lookupUrl(s.id, s.country), { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null); L = appleListingOf(r, { country: s.country }); if (!L) why = "Apple's Lookup service did not find it"; }
     else { const p = await open(msPageUrl(s.id), rb); L = p.html ? msListingOf(p.html, { id: s.id }) : null; if (!L) why = p.why ?? "the page holds no listing text"; }
-    if (!L) return [note(`${STORES[s.store].name}: ${s.id} could not be read (${why}).`)];
+    if (!L) return [unread(`${STORES[s.store].name}: ${s.id} could not be read (${why}). Press again later.`)];
     const r = listingScore(L, { today: today() }); return [note(s.store === "ms" ? `${STORES.ms.name}: ${L.title}. Only its title and description stand on the store's public page, so only those were checked; paste your keywords in App stores (ASO).` : `${STORES[s.store].name}: ${L.title}, listing score ${r.score} of 100, read from ${L.from.name}.`), ...r.lines.filter((l) => l.ok !== null)];
   }
   async function check(id) {
@@ -126,7 +126,7 @@ export function everywhereJob({ d, load, keep, today, now, fetchImpl, pace, summ
     /* without an earlier check, the home page's own links give the other pages */
     for (let i = 0; i < want.length && pages.length < PAGES && i < PAGES * 3; i++) { if (i) await pace(d.pageMs ?? 700); const r = await open(want[i], rb); if (!r.html) { notRead.push(`${want[i]} ${r.why}`); if (!i) break; continue; } pages.push(r); if (i === 0 && want.length === 1) { const host = new URL(r.url).host; want.push(...new Set(linksIn(r.html, r.url).map((l) => l.replace(/[#?].*$/, "")).filter((l) => new URL(l).host === host && pathOf(l) !== "/" && !/\.[a-z0-9]{2,5}$/i.test(pathOf(l))))); } }
     if (!pages.length) return { refused: `Your home page could not be read: ${notRead[0]}.` };
-    const F = await import("./features.mjs"), card = d.pread(id, "check.json", null)?.card ?? d.pread(id, "check.json", null) ?? {}, last = (await summaries(id)) ?? {}, L = {}, first = note("Your whole site was not checked yet: press Check my site now, then this again.");
+    const F = await import("./features.mjs"), card = d.pread(id, "check.json", null)?.card ?? d.pread(id, "check.json", null) ?? {}, last = (await summaries(id)) ?? {}, L = {}, first = unread("Your whole site was not checked yet: press Check my site now, then this again.");
     L.seo = site?.pages?.length ? F.seoCheck(site, { fixFirst: [], ...card }).lines : [first];
     L.aeo = site?.pages?.length ? F.aeoCheck(site).lines : [first];
     L.geo = [...(site?.pages?.length ? F.geoCheck(site).lines : [first]), last.aiv ? note(`The assistants themselves, last asked: ${last.aiv}`) : note("Whether the assistants really name you is asked in AI search visibility; that uses your own keys, so it is never run from here.")];
@@ -134,7 +134,7 @@ export function everywhereJob({ d, load, keep, today, now, fetchImpl, pace, summ
     const stores = storeLinksOf(pages); L.aso = []; for (const s of stores.slice(0, STORE_LINKS)) L.aso.push(...await listing(s, rb)); if (!stores.length) L.aso.push(note("No app store link on the pages read. If you have an app, paste its store link in App stores (ASO)."));
     L.vseo = vseoLines(pages, { channel: d.channelOf?.(id) ?? null, tube: last.tube }); L.social = socialLines(pages, { profile: last.social });
     const lo = load(id, "local"); L.local = localLines(pages, { nap: lo.nap ?? null, profile: lo.profile ?? null });
-    const slim = (l) => ({ ok: l.ok ?? null, line: clean(l.line), ...(l.ok === false ? { problem: clean(l.problem ?? l.line), solution: clean(l.solution), ready: l.ready ?? [] } : {}) });
+    const slim = (l) => ({ ok: l.ok ?? null, line: clean(l.line), ...(l.unread ? { unread: true } : {}), ...(l.ok === false ? { problem: clean(l.problem ?? l.line), solution: clean(l.solution), ready: l.ready ?? [] } : {}) });
     const kinds = NINE.map((k) => { const lines = L[k.id].map(slim), measured = lines.filter((l) => l.ok !== null).length, bad = lines.filter((l) => l.ok === false).length; return { id: k.id, lines, measured, bad, score: linesScore(lines) }; });
     const was = load(id, "everywhere").last ?? null, x = { last: { on: today(), pages: pages.map((q) => ({ url: q.url, ms: q.ms })), notRead, kinds }, before: was ? { on: was.on, kinds: was.kinds.map(({ id: i, bad, measured }) => ({ id: i, bad, measured })) } : null }; keep(id, "everywhere", x);
     return { ok: true, line: said(x.last) };
@@ -144,7 +144,7 @@ export function everywhereJob({ d, load, keep, today, now, fetchImpl, pace, summ
     const x = load(id, "everywhere"), l = x.last, sections = [];
     if (l) {
       const was = new Map((x.before?.kinds ?? []).map((k) => [k.id, k]));
-      sections.push({ title: "The nine places people search", read: `Measured ${l.on} on ${l.pages.length} of your own pages${l.notRead?.length ? ` (not read: ${l.notRead.join("; ")})` : ""}. A count is the number of checks that failed; it is not a position and promises none.`, table: { cols: ["Kind", "What it means", "Checked now", "To fix", "Before", "Where to work on it"], rows: NINE.map((n) => { const k = l.kinds.find((y) => y.id === n.id), w = was.get(n.id); return [`${n.short}: ${n.name}`, n.means, k.measured ? `${k.measured} ${k.measured === 1 ? "check" : "checks"}` : "nothing to measure here", k.measured ? k.bad : "–", w?.measured ? w.bad : "–", n.where]; }) } });
+      sections.push({ title: "The nine places people search", read: `Measured ${l.on} on ${l.pages.length} of your own pages${l.notRead?.length ? ` (not read: ${l.notRead.join("; ")})` : ""}. A count is the number of checks that failed; it is not a position and promises none.`, table: { cols: ["Kind", "What it means", "Checked now", "To fix", "Before", "Where to work on it"], rows: NINE.map((n) => { const k = l.kinds.find((y) => y.id === n.id), w = was.get(n.id); return [`${n.short}: ${n.name}`, n.means, k.measured ? `${k.measured} ${k.measured === 1 ? "check" : "checks"}` : k.lines.some((y) => y.unread) ? "not read yet" : "nothing to measure here", k.measured ? k.bad : "–", w?.measured ? w.bad : "–", n.where]; }) } });
       for (const n of NINE) sections.push({ title: `${n.short}: ${n.means}`, read: `Work on it in: ${n.where}.`, lines: l.kinds.find((y) => y.id === n.id).lines });
     }
     return { job: "everywhere", ...EVERYWHERE_JOB, money: "Free. Nothing is bought here.", sections, fields: [], buttons: [{ press: "check", label: "Check all nine", cost: "Free" }] };

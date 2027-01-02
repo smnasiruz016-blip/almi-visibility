@@ -122,8 +122,13 @@ export function aeoCheck(site, plan = null) {
 
 export function geoCheck(site) {
   const ticks = aiReadiness(site);
-  const names = [...new Set(site.pages.map((p) => (p.title ?? "").split(/[|—–-]/).pop().trim()).filter(Boolean))];
-  const counts = new Map(); for (const p of site.pages) { const n = (p.title ?? "").split(/[|—–-]/).pop().trim(); if (n) counts.set(n, (counts.get(n) ?? 0) + 1); }
+  /* 2 Jan 2027: the name may stand first ("AlmiWorld — honest tools") or last ("Fees | AlmiWorld"). Taking only the last part called 25 blog titles of
+   * one real site "25 different names". The part most titles share is the name; a hyphen inside a word never splits it */
+  const partsOf = (p) => (p.title ?? "").split(/\s*[|—–]\s*|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+  const shared = new Map(); for (const p of site.pages) for (const x of new Set(partsOf(p))) shared.set(x, (shared.get(x) ?? 0) + 1);
+  const common = [...shared.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null, nameOf = (p) => { const x = partsOf(p); return common && x.includes(common) ? common : x.at(-1) ?? ""; };
+  const names = [...new Set(site.pages.map(nameOf).filter(Boolean))];
+  const counts = new Map(); for (const p of site.pages) { const n = nameOf(p); if (n) counts.set(n, (counts.get(n) ?? 0) + 1); }
   const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return { title: "AI search", read: `${plural(site.pages.length, "page")} read on ${String(site.readOn).slice(0, 10)}`,
     lines: [
@@ -132,7 +137,7 @@ export function geoCheck(site) {
       ...ticks.filter((t) => !(t.fix === "robots" && t.tick === false && site.robots.aiAccess?.some((b) => b.search && !b.allowed))).map((t) => { const fx = t.fix && t.tick === false ? fixForMe(t.fix === "robots" ? "ai:robots" : "structured-data", site) : [];
         return { ok: t.tick, line: t.line, fixForMe: fx, solution: t.fix === "robots" ? "Allow the AI search bots in your robots.txt — paste these lines into it." : t.fix === "faq" ? "Answer the questions your customers ask on your pages — a question as a heading, the answer right under it." : "Paste this block into your home page's header (your website builder's \"custom code\" box).",
           ready: readyFromFix(fx, t.fix === "robots" ? "robots.txt lines" : "structured data", t.fix === "robots" ? "Add to robots.txt" : "Structured data", site.readOn) }; }),
-      { ok: names.length <= 2, line: names.length <= 2 ? `Your pages name you the same way (${names[0] ?? "—"}).` : `Your pages name you in ${names.length} different ways (${names.slice(0, 4).join(" · ")}) — AI assistants trust one consistent name.`,
+      { ok: names.length <= 2, line: names.length > 2 && common ? `${site.pages.filter((p) => nameOf(p) !== common).length} of ${site.pages.length} page titles do not carry your name (${common}), so an assistant that reads one of them alone cannot tell whose page it is.` : names.length <= 2 ? `Your pages name you the same way (${names[0] ?? "—"}).` : `Your pages name you in ${names.length} different ways (${names.slice(0, 4).join(" · ")}) — AI assistants trust one consistent name.`,
         solution: "End every page title with the same name — the one most of your pages use already.", ready: main ? [ready(main, "Your name, as most of your pages write it", `the titles of ${counts.get(main)} of your pages`)] : [] },
       { ok: site.pages.some((p) => p.facts.length), line: site.pages.some((p) => p.facts.length) ? "Your pages state facts with numbers (prices, dates, scores) that AI answers can quote." : "Your pages hold few facts with numbers for AI answers to quote.",
         solution: "Write your real facts on your pages — prices, dates, how many, how long — in plain sentences.", note: "Visibility does not write your facts: only you know them, and an invented number would be worse than none." },

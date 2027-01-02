@@ -44,7 +44,7 @@ export function ldNodes(html) {
   while ((m = re.exec(String(html ?? "")))) { let j; try { j = JSON.parse(m[1].trim()); } catch { continue; } const walk = (n) => { if (Array.isArray(n)) return n.forEach(walk); if (!n || typeof n !== "object") return; if (n["@graph"]) walk(n["@graph"]); if (n["@type"]) out.push(n); }; walk(j); }
   return out;
 }
-const typed = (n, re) => [].concat(n["@type"] ?? []).some((t) => re.test(String(t)));
+export const typed = (n, re) => [].concat(n["@type"] ?? []).some((t) => re.test(String(t)));
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 const urlOfImage = (v) => { const x = first(v); return typeof x === "string" ? x : x?.url ?? x?.contentUrl ?? null; };
 

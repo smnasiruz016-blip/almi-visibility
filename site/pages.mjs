@@ -42,6 +42,7 @@ export const PLANS = Object.freeze([
  * list — a feature that does not work has no card). A line that needs the client's own connection says so. */
 export const INCLUDES = Object.freeze([
   "Site check: a score, broken links, security basics and what to fix first",
+  "Search Everywhere Optimization: one check of eight kinds of search, from Google to app stores, video and social networks",
   "The questions people ask about your product",
   "Page and article plans, and drafts with their sources",
   "Your Google Search Console searches (with your own Google sign-in)",
@@ -318,9 +319,24 @@ ${r.skipped.length ? `<h3>Pages not read</h3><ul class="nmtext">${r.skipped.slic
 <p class="note">${esc(r.noPromise)}</p></div></section>`;
 }
 
+/** SEARCH EVERYWHERE OPTIMIZATION (owner, 2 Jan 2027): only the kinds the app really checks today. Local SEO is not here: it is an early version and not
+ * part of what is sold (owner, 20 Dec 2026). test/search-everywhere.test.mjs holds this list against the app's own (desktop/everywhere-job.mjs). */
+export const EVERYWHERE = Object.freeze([
+  ["SEO: Google and Bing", "Pages that cannot be found, titles, descriptions, sitemap and links."],
+  ["AEO: direct answers", "Which questions your pages answer, and whether the answer stands right under the question."],
+  ["GEO: AI assistants", "Whether the search bots of ChatGPT, Claude and Perplexity may read you. With your own key, whether they name you."],
+  ["LLMO: language models", "Whether a model can read your text, your markup says what the page says, and one sentence says what you are."],
+  ["SXO: the page after the click", "How fast your pages answer, whether they fit a phone, and whether they open with what the title promises."],
+  ["ASO: app stores", "Your listing on Google Play, the App Store or the Microsoft Store, with what to fix."],
+  ["VSEO: video", "Your YouTube channel, with your own free YouTube key, and the videos on your site."],
+  ["Social SEO: social networks", "How your pages look when shared, which profiles you name, and whether your captions say what people search."],
+]);
+const everywhereBand = () => section("paper", `<h2>Search Everywhere Optimization</h2><p class="sub">People search in more places than Google. One free check in the app looks at eight of them and says what to fix first. It promises no position in any of them.</p>${cardList(EVERYWHERE)}`);
+
 export const features = () => frame({ path: "/features", title: "Features — AlmiVisibility", description: "One page builder in your own design, daily articles, auto-refresh when a source changes, captions you post yourself, a monthly report, ten languages, YouTube, three ways to bring your search data, and a Windows app.",
   body: `<section class="hero"><div class="wrap"><p class="eyebrow">Features</p><h1>Everything your visibility needs, in one app</h1><p class="lead">${BUILT_ON} Every plan has every feature.</p></div></section>
 ${section("paper", `<h2>What it does for you</h2>${cardList(FEATURES)}`)}
+${everywhereBand()}
 ${section("", `<h2>YouTube, too</h2><div class="card tick-card" style="max-width:820px;margin:32px auto 0"><span class="t" aria-hidden="true">✓</span><p style="margin:0">${esc(YOUTUBE)}</p></div>`)}
 ${section("peach", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`)}
 ${section("", `<div class="final"><h2>Start with the free test</h2><p>See your score before you decide.</p><p><a class="pill big" href="/#test">Test my site</a></p></div>`)}` });
@@ -458,7 +474,7 @@ ${youtubeBand(BUY_NOW.href, { ...title, gauge, guidance: TITLE_TOOL.guidance, pe
 <div>${liteScoreCard({ result, error, values, scoreOn, ticket })}</div></div></section>`}
 ${result ? resultDetail(result, left) : ""}
 ${sales && !owner ? "" /* RR-498: a visitor reads its words above the score card itself */ : section("paper", finderSection(finder, owner) + (sales && owner ? IMG.finder : ""))}
-${sales ? section("appband", `<h2 id="app">The AlmiVisibility app</h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`) + section("paper plansband", `<h2 id="plans">${esc(PLANS_BAND.heading)}</h2><p class="sub">${esc(PLANS_BAND.sub)}</p>${priceCards(true)}<p class="center" style="margin-top:16px"><a class="pill ghost" href="/download">Download for Windows</a></p>`) + faqSection()
+${sales ? section("appband", `<h2 id="app">The AlmiVisibility app</h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`) + everywhereBand() + section("paper plansband", `<h2 id="plans">${esc(PLANS_BAND.heading)}</h2><p class="sub">${esc(PLANS_BAND.sub)}</p>${priceCards(true)}<p class="center" style="margin-top:16px"><a class="pill ghost" href="/download">Download for Windows</a></p>`) + faqSection()
     : section("", `<h2 id="app">AlmiVisibility app<span class="soon">Coming soon</span></h2><p class="sub">${esc(APP_LINE)}</p>${cardList(FEATURES)}`)}
 ${section("peach langs", `<h2>Ten languages, one page at a time</h2><p class="sub">Your own AI translates a page you choose. Numbers, sources and dates are checked against the original. Ask someone who speaks the language to read it before you publish.</p><ul class="chips">${LANGS.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p class="made">Made by <a href="https://almiworld.com/">AlmiWorld</a> · live beautifully</p>`)}
 ${sales ? `${finalCta(BUY_NOW.href)}<div class="wrap"><p class="fine footnote" data-footnote>The app runs on your Windows computer and works while it is on. ${esc(NO_PROMISE)}</p></div>` : ""}

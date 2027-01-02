@@ -26,7 +26,7 @@ test("RR-339 · pricing: the owner's heading and line; each plan says who it is 
 test("RR-339 · Every plan includes: each line stands on a card the app has today (a feature that does not work has no card)", () => {
   const ids = new Set(APP_FEATURES.map((f) => f.id)), card = (id) => APP_FEATURES.find((f) => f.id === id);
   const proof = {
-    "Site check": ids.has("check") && ids.has("links"), "The questions people ask": ids.has("keywords") && ids.has("aeo"),
+    "Site check": ids.has("check") && ids.has("links"), "Search Everywhere Optimization": ids.has("everywhere"), "The questions people ask": ids.has("keywords") && ids.has("aeo"),
     "Page and article plans": ids.has("seo-pages") && ids.has("articles"), "Your Google Search Console": ids.has("google") && ids.has("search-power"),
     "YouTube advice": ids.has("youtube"), "Send your finished pages to WordPress": /WordPress/.test(card("publish")?.does ?? ""), "Pages in 10 languages": LANGUAGES.length === 10 && ids.has("languages"),
     "Your data stays on your computer": true,

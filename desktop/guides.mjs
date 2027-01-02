@@ -135,8 +135,15 @@ export const HELP_GUIDES = Object.freeze({
     ],
   },
   /* 🔴 RR-379: one guide per new kind of SEO (each job screen links "How this works") */
+  "seo-everywhere": { title: "Search Everywhere Optimization: the nine places people search", for: "For a first look at where you can be found, and what to fix first. Free.", steps: [
+    "Open your product → Check my site now, once. The Google, answer and AI parts use that check.",
+    "Open Every kind of SEO → Search Everywhere Optimization and press Check all nine. Visibility reads up to five of your own pages and the public page of an app you link to.",
+    "Read the table: for each of the nine places, how many checks were made and how many failed. \"Nothing to measure here\" means you have nothing there yet, for example no app; it is not a good mark.",
+    "Below it, each problem has its fix, and ready text where your own page gives it. The last column names the screen that goes deeper.",
+    "Press it again after you changed something: the table shows the count from before next to the new one.",
+  ] },
   "seo-aso": { title: "App stores (ASO): get your app found", for: "For an app on Google Play, the Apple App Store or the Microsoft Store. Visibility never changes your store listing: you copy what you like.", steps: [
-    "Open your product → Every kind of SEO → App stores (ASO). Paste your app's store link and press Read my listing. Apple's listing is read free from Apple's own Lookup service; Google Play's through your search-data account (about a cent). The Microsoft Store has no listing service, so paste its title, description and keywords.",
+    "Open your product → Every kind of SEO → App stores (ASO). Paste your app's store link and press Read my listing. Apple's listing is read free from Apple's own Lookup service; Google Play's through your search-data account (about a cent). The Microsoft Store's title and description are read free from the app's public page; paste your keywords, they are not shown there.",
     "Read the listing score. Each problem says what is wrong, how to fix it, and the store's own limit (with the store page it comes from).",
     "Type the words people search for your app (or let Visibility pick them from your keywords) and press Check my words and competitors: your rank for each word, the apps above you, and which words are worth going for.",
     "Press Write a better listing with AI: a new title, subtitle or short description, description, Apple keyword field, screenshot captions and What's new, inside the limits, only from what your listing already says. Check it, then copy it into the store's own console.",
